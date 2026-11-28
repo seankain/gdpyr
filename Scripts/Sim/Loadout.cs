@@ -227,6 +227,109 @@ public static class Loadout
 	public static int ReserveFor(in LoadoutSelection kit, in CarryStats primary) =>
 		kit.Large == NoPrimary ? 0 : kit.Magazines * primary.PouchRounds;
 
+	// ---- loadout v2 (docs/LOADOUT_V2.md §4.3, §4.4, LR-D10–LR-D14, #115) ------------
+	// The kit as a build, an armour set and a rig. These read LoadoutSelection's v2 fields
+	// only; the v1 rules above stay what the game runs on until LR3 (#120).
+
+	/// <summary>Rounds in one pistol magazine, loaded or spare (LR-D14).</summary>
+	public const int PistolMagazineRounds = 12;
+
+	/// <summary>One loaded pistol magazine on the rig [kg].</summary>
+	public const float PistolMagazineWeightKg = 0.25f;
+
+	/// <summary>
+	/// The default kit (LR-D10): the default build, a standard helmet, no vest, no modules,
+	/// and the default rig — 11.2 kg, the speed line's reference. The v1 fields and the
+	/// melee and sidearm ids are left at zero: they are the catalog's, which this does not know.
+	/// </summary>
+	public static LoadoutSelection DefaultKit => new()
+	{
+		Build = PrimaryBuild.Default,
+		Helmet = BodyArmourTier.Light,
+		Armour = BodyArmourTier.None,
+		Modules = ArmourModules.None,
+		Rig = Rig.Default,
+	};
+
+	/// <summary>The armour a kit puts on at a spawn: every piece full.</summary>
+	public static ArmourSet ArmourOf(in LoadoutSelection kit) => ArmourSet.Full(kit.Helmet, kit.Armour, kit.Modules);
+
+	/// <summary>Whether a kit's v2 choices can be worn: the build valid, the rig fitting it, each armour tier a piece its region has.</summary>
+	public static bool IsValid(in LoadoutSelection kit, PrimaryParts parts) =>
+		PrimaryBuild.IsValid(kit.Build, parts) && Rig.Fits(kit.Rig, kit.Build)
+		&& BodyArmour.HasPiece(HitRegion.Head, kit.Helmet) && BodyArmour.HasPiece(HitRegion.Torso, kit.Armour)
+		&& (kit.Modules & ~ArmourModules.All) == 0;
+
+	/// <summary>
+	/// A kit's v2 choices trimmed to ones that can be worn: the build sanitized, the rig
+	/// trimmed to fit it (<see cref="Rig.Sanitize"/>), a helmet or vest tier without a piece
+	/// none, unknown module bits dropped. The v1 fields are left as they are.
+	/// </summary>
+	public static LoadoutSelection Sanitize(LoadoutSelection kit, PrimaryParts parts)
+	{
+		kit.Build = PrimaryBuild.Sanitize(kit.Build, parts);
+		kit.Rig = Rig.Sanitize(kit.Rig, kit.Build);
+		if (!BodyArmour.HasPiece(HitRegion.Head, kit.Helmet))
+		{
+			kit.Helmet = BodyArmourTier.None;
+		}
+
+		if (!BodyArmour.HasPiece(HitRegion.Torso, kit.Armour))
+		{
+			kit.Armour = BodyArmourTier.None;
+		}
+
+		kit.Modules &= ArmourModules.All;
+		return kit;
+	}
+
+	/// <summary>
+	/// What a kit weighs [kg] (§4.4): the base kit, the build loaded, each primary spare (a
+	/// magazine, a drum or a shell carrier), each pistol magazine, each grenade, and the
+	/// armour pieces. Where an item sits on the rig does not change it.
+	/// </summary>
+	public static float WeightKg(in LoadoutSelection kit, PrimaryParts parts)
+	{
+		PrimaryStats primary = PrimaryBuild.Stats(kit.Build, parts);
+		RigCounts counts = Rig.Counts(kit.Rig, kit.Build);
+		return BaseKitWeightKg + primary.WeightKg + (counts.Primary * primary.Carry.PouchWeightKg)
+			+ (counts.Pistol * PistolMagazineWeightKg) + (counts.Grenades * GrenadeWeightKg) + ArmourOf(kit).WeightKg;
+	}
+
+	/// <summary>The default kit's weight: the speed line's reference (LR-D19), computed so the default kit is exactly 1.</summary>
+	public static float ReferenceKg(PrimaryParts parts) => WeightKg(DefaultKit, parts);
+
+	/// <summary>The primary's spare rounds when full: its spares on the rig × what one holds (LR-D15: a pool).</summary>
+	public static int PrimaryReserve(in LoadoutSelection kit, PrimaryParts parts) =>
+		kit.Build.HasPrimary
+			? Rig.Counts(kit.Rig, kit.Build).Primary * PrimaryBuild.Stats(kit.Build, parts).Carry.PouchRounds
+			: 0;
+
+	/// <summary>
+	/// The pistol's spare rounds (LR-D14): twelve for each pistol magazine on the rig, on top
+	/// of the twelve loaded. A unit's weapon, a mounted gun and the hammer keep the
+	/// unlimited reserve (<see cref="WeaponState.Ready"/>'s -1); only a player's pistol is
+	/// armed from this.
+	/// </summary>
+	public static int PistolReserve(in LoadoutSelection kit) => kit.Rig.Count(RigItem.Pistol) * PistolMagazineRounds;
+
+	/// <summary>The grenades a life starts with: the rig's.</summary>
+	public static int GrenadesOf(in LoadoutSelection kit) => kit.Rig.Count(RigItem.Grenade);
+
+	/// <summary>A player's pistol at a spawn: a loaded magazine and the rig's spares (LR-D14).</summary>
+	public static WeaponState ArmSidearm(byte pistol, in WeaponStats stats, in LoadoutSelection kit) =>
+		WeaponState.Ready(pistol, stats, PistolReserve(kit));
+
+	/// <summary>
+	/// A player's primary at a spawn: the build's stats, a full magazine or tube, and the
+	/// rig's spares as the reserve. <paramref name="definitionId"/> is the receiver's catalog
+	/// id, which LR2 (#119) assigns.
+	/// </summary>
+	public static WeaponState ArmPrimary(byte definitionId, in LoadoutSelection kit, PrimaryParts parts) =>
+		kit.Build.HasPrimary
+			? WeaponState.Ready(definitionId, PrimaryBuild.Stats(kit.Build, parts).Weapon, PrimaryReserve(kit, parts))
+			: WeaponState.Empty;
+
 	/// <summary>
 	/// Reads a kit spelt out — by a console line, a scenario or an agent's request —
 	/// into a selection, refusing rather than trimming one that breaks a rule, so that

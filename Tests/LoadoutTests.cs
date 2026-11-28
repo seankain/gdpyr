@@ -362,4 +362,203 @@ public class LoadoutTests
 		var vest = new BodyArmourState(worn, 1);
 		Assert.Equal(BodyArmourState.Full(taken), Loadout.RefitVest(vest, Kit(Rifle, 5, 3, taken)));
 	}
+
+	// ---- loadout v2: build, armour set and rig (docs/LOADOUT_V2.md §4.3, §4.4, #115) --
+
+	private static readonly PrimaryParts Parts = PrimaryParts.Plan;
+
+	private const RigItem E = RigItem.Empty;
+	private const RigItem P = RigItem.Primary;
+	private const RigItem M = RigItem.Pistol;
+	private const RigItem G = RigItem.Grenade;
+
+	private const float WalkSpeed = 5f;
+	private const float SprintSpeed = 8f;
+	private const float SlideMinSpeed = 6f;
+
+	private static LoadoutSelection KitV2(PrimaryBuild build, Rig rig, BodyArmourTier helmet, BodyArmourTier vest,
+		ArmourModules modules = ArmourModules.None) => new()
+	{
+		Build = build,
+		Rig = rig,
+		Helmet = helmet,
+		Armour = vest,
+		Modules = modules,
+	};
+
+	public static TheoryData<string, LoadoutSelection, double, double, bool, int> KitTable => new()
+	{
+		// T8: kit, kg, speed scale, slides, spare rounds.
+		{ "stripped: pistol only", KitV2(PrimaryBuild.None, Rig.Empty, BodyArmourTier.None, BodyArmourTier.None),
+			2.0, 1.12, true, 0 },
+		{ "default", Loadout.DefaultKit, 11.2, 1.00, true, 150 },
+		{ "rifleman", KitV2(PrimaryBuild.Default, Rig.Of(P, P, P, P, G, G, M, M), BodyArmourTier.Light,
+			BodyArmourTier.Light), 13.3, 0.958, true, 120 },
+		{ "marksman", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver308, PrimaryBuild.BarrelMarksman,
+				PrimaryBuild.StockStandard, PrimaryBuild.OpticSniper, PrimaryBuild.MagazineStandard, FireMode.Semi),
+			Rig.Of(P, P, P, P, P, G, M, M), BodyArmourTier.Light, BodyArmourTier.None, ArmourModules.Neck),
+			13.54, 0.9532, true, 50 },
+		{ "breacher", KitV2(PrimaryBuild.Pump(PrimaryBuild.Receiver12Gauge, PrimaryBuild.BarrelCompact,
+				PrimaryBuild.StockPistolGrip, PrimaryBuild.TubeShort), Rig.Of(P, P, P, P, G, G, G, G, M, M),
+			BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Arms | ArmourModules.Groin),
+			17.816, 0.8677, true, 24 },
+		{ "anti-armour", KitV2(PrimaryBuild.Pump(PrimaryBuild.ReceiverHesh, PrimaryBuild.BarrelStandard,
+				PrimaryBuild.StockFull, PrimaryBuild.TubeFull), Rig.Of(P, P, P, E, G, G, M, M), BodyArmourTier.Light,
+			BodyArmourTier.Medium), 20.35, 0.817, true, 6 },
+		{ "automatic rifle, two drums", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard,
+				PrimaryBuild.StockStandard, PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum),
+			Rig.Of(P, P, P, P, M, M, G, G), BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Neck),
+			24.6, 0.732, false, 400 },
+		{ "juggernaut", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver308, PrimaryBuild.BarrelStandard,
+				PrimaryBuild.StockStandard, PrimaryBuild.OpticMedium, PrimaryBuild.MagazineExtended),
+			Rig.Of(P, P, P, P, P, P, G, G, M, M), BodyArmourTier.Heavy, BodyArmourTier.Heavy, ArmourModules.All),
+			33.8, 0.70, false, 120 },
+		{ "anti-materiel", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver50, PrimaryBuild.BarrelMarksman,
+				PrimaryBuild.StockStandard, PrimaryBuild.OpticSniper, PrimaryBuild.MagazineStandard),
+			Rig.Of(P, P, P, P, P, P, G, G, M, M), BodyArmourTier.Light, BodyArmourTier.Light),
+			23.18, 0.7604, true, 30 },
+	};
+
+	[Theory]
+	[MemberData(nameof(KitTable))]
+	public void TheWeightAndSpeedTableHolds(string name, LoadoutSelection kit, double kg, double scale, bool slides,
+		int spare)
+	{
+		Assert.True(Loadout.IsValid(kit, Parts), name);
+		float weight = Loadout.WeightKg(kit, Parts);
+		float speed = Loadout.SpeedScale(weight, Loadout.ReferenceKg(Parts));
+		Assert.Equal(kg, weight, 0.005);
+		Assert.Equal(scale, speed, 0.001);
+		Assert.Equal(slides, SprintSpeed * speed > SlideMinSpeed);
+		Assert.Equal(spare, Loadout.PrimaryReserve(kit, Parts));
+	}
+
+	[Fact]
+	public void TheDefaultKit_Is112Kilograms_AndExactlyTheSpeedReference()
+	{
+		LoadoutSelection kit = Loadout.DefaultKit;
+		Assert.True(Loadout.IsValid(kit, Parts));
+		Assert.Equal(PrimaryBuild.Default, kit.Build);
+		Assert.Equal(BodyArmourTier.Light, kit.Helmet);
+		Assert.Equal(BodyArmourTier.None, kit.Armour);
+		Assert.Equal(ArmourModules.None, kit.Modules);
+		Assert.Equal(Rig.Default, kit.Rig);
+
+		Assert.Equal(11.2f, Loadout.ReferenceKg(Parts), 4);
+		Assert.Equal(1f, Loadout.SpeedScale(Loadout.WeightKg(kit, Parts), Loadout.ReferenceKg(Parts)));
+		Assert.Equal(WalkSpeed, WalkSpeed * Loadout.SpeedScale(Loadout.WeightKg(kit, Parts), Loadout.ReferenceKg(Parts)));
+
+		// 30 loaded + 150 spare rifle rounds, 12 + 24 pistol, three grenades.
+		Assert.Equal(150, Loadout.PrimaryReserve(kit, Parts));
+		Assert.Equal(24, Loadout.PistolReserve(kit));
+		Assert.Equal(3, Loadout.GrenadesOf(kit));
+	}
+
+	[Fact]
+	public void TheSpeedLine_KeepsItsSlope_AndReachesTheFloorAt262Kilograms()
+	{
+		float reference = Loadout.ReferenceKg(Parts);
+		Assert.Equal(0.70f, Loadout.SpeedScale(26.2f, reference), 4);
+		Assert.True(Loadout.SpeedScale(26.0f, reference) > Loadout.MinSpeedScale);
+		Assert.Equal(Loadout.MinSpeedScale, Loadout.SpeedScale(40f, reference));
+		Assert.Equal(0.98f, Loadout.SpeedScale(reference + 1f, reference), 4);
+		Assert.Equal(Loadout.MaxSpeedScale, Loadout.SpeedScale(Loadout.BaseKitWeightKg, reference));
+	}
+
+	[Fact]
+	public void TheWeight_IsEachPartOfTheKit()
+	{
+		LoadoutSelection kit = Loadout.DefaultKit;
+		float baseKit = Loadout.WeightKg(KitV2(PrimaryBuild.None, Rig.Empty, BodyArmourTier.None, BodyArmourTier.None),
+			Parts);
+		Assert.Equal(Loadout.BaseKitWeightKg, baseKit);
+
+		// The build 3.6, five magazines 2.5, two pistol magazines 0.5, three grenades 1.2, a helmet 1.4.
+		Assert.Equal(2f + 3.6f + 2.5f + 0.5f + 1.2f + 1.4f, Loadout.WeightKg(kit, Parts), 4);
+
+		kit.Rig[Rig.W6] = RigItem.Grenade;
+		Assert.Equal(11.2f - 0.25f + 0.4f, Loadout.WeightKg(kit, Parts), 4);
+	}
+
+	[Fact]
+	public void ThePistolsReserve_IsTwelveAPistolMagazine()
+	{
+		const byte PistolId = 1;
+		var pistol = new WeaponStats(FireMode.Semi, 9, 12, 84, 0f);
+		for (int magazines = 0; magazines <= Rig.Slots; magazines++)
+		{
+			LoadoutSelection kit = KitV2(PrimaryBuild.None, Rig.Empty, BodyArmourTier.None, BodyArmourTier.None);
+			for (int slot = 0; slot < magazines; slot++)
+			{
+				kit.Rig[slot] = RigItem.Pistol;
+			}
+
+			Assert.Equal(12 * magazines, Loadout.PistolReserve(kit));
+			WeaponState armed = Loadout.ArmSidearm(PistolId, pistol, kit);
+			Assert.Equal(12, armed.Ammo);
+			Assert.Equal(12 * magazines, armed.Reserve);
+			Assert.False(armed.HasUnlimitedReserve);
+		}
+	}
+
+	[Fact]
+	public void UnitAndMountedWeapons_KeepTheUnlimitedReserve()
+	{
+		// Ready's default, which every unit's weapon and mounted gun is armed with.
+		var gun = new WeaponStats(FireMode.Auto, 6, 30, 132, 0f);
+		Assert.True(WeaponState.Ready(7, gun).HasUnlimitedReserve);
+		Assert.Equal(-1, WeaponState.Ready(7, gun).Reserve);
+	}
+
+	[Fact]
+	public void APrimary_IsArmedFromItsBuild_WithTheRigsSpares()
+	{
+		WeaponState rifle = Loadout.ArmPrimary(3, Loadout.DefaultKit, Parts);
+		Assert.Equal(3, rifle.DefinitionId);
+		Assert.Equal(30, rifle.Ammo);
+		Assert.Equal(150, rifle.Reserve);
+		Assert.Equal(FireMode.Auto, rifle.Mode);
+
+		LoadoutSelection none = Loadout.DefaultKit;
+		none.Build = PrimaryBuild.None;
+		Assert.True(Loadout.ArmPrimary(3, none, Parts).IsEmpty);
+	}
+
+	[Fact]
+	public void SanitizeV2_TrimsTheBuildTheRigAndTheArmour()
+	{
+		LoadoutSelection kit = Loadout.DefaultKit;
+		kit.Build.Optic = 200;
+		kit.Helmet = BodyArmourTier.Medium;
+		kit.Armour = (BodyArmourTier)6;
+		kit.Modules = (ArmourModules)0xFF;
+		kit.Rig = Rig.Of(G, G, G, G, G, P, P, M, M, M);
+		Assert.False(Loadout.IsValid(kit, Parts));
+
+		LoadoutSelection sane = Loadout.Sanitize(kit, Parts);
+		Assert.True(Loadout.IsValid(sane, Parts));
+		Assert.Equal(PrimaryBuild.Default.Optic, sane.Build.Optic);
+		Assert.Equal(BodyArmourTier.None, sane.Helmet);
+		Assert.Equal(BodyArmourTier.None, sane.Armour);
+		Assert.Equal(ArmourModules.All, sane.Modules);
+		Assert.Equal(Rig.Of(G, G, G, G, E, P, P, M, M, M), sane.Rig);
+		Assert.Equal(Loadout.DefaultKit, Loadout.Sanitize(Loadout.DefaultKit, Parts));
+	}
+
+	[Fact]
+	public void TheV2Fields_TakePartInAKitsEquality()
+	{
+		LoadoutSelection a = Loadout.DefaultKit;
+		LoadoutSelection b = a;
+		b.Rig[Rig.W6] = RigItem.Empty;
+		Assert.NotEqual(a, b);
+		b = a;
+		b.Modules = ArmourModules.Neck;
+		Assert.NotEqual(a, b);
+		b = a;
+		b.Build.Stock = PrimaryBuild.StockStandard;
+		Assert.NotEqual(a, b);
+		Assert.Equal(Loadout.DefaultKit, a);
+		Assert.Equal(Loadout.DefaultKit.GetHashCode(), a.GetHashCode());
+	}
 }
