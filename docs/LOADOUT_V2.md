@@ -1,6 +1,6 @@
 # Ground-force loadout v2: the loadout screen, primary builds, armour by region, the chest rig — design plan
 
-Status: **signed off (#111), LR0 measured (§11); LR1 onward not built.** Planned from the code at
+Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2); LR2 onward not built.** Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -643,6 +643,33 @@ Total ≈ 19½ days.
   a listen host or a dedicated server. The hit logs are not committed; `python3
   docs/loadout-v2/lr0_spread.py build/lr0` reads them, and its output for these rounds is
   [`loadout-v2/lr0-result.md`](loadout-v2/lr0-result.md).
+
+### 11.2 LR1 — result (#113–#118)
+
+**Done: the rules are engine-free and pinned by `dotnet test`** (4,397 tests pass; LR1 adds 257).
+Nothing in the game reads them yet: the record, the requests, the spawn and live shooting move
+across in LR2–LR5.
+
+| Issue | Built | Pinned |
+|---|---|---|
+| #113 | `PrimaryBuild`, `PrimaryParts` (`Plan` holds §4.1's table), `PrimaryStats` | The default build equals `rifle.tres` field for field (read from the file); T1–T3 to 0.005; every invalid combination refused by `Check` and trimmed by `Sanitize` (20 000 hostile builds); each stat monotonic along each part. |
+| #114 | `HitRegion`, `HitRegions.Of` (§4.2's bone bands), `ArmourSet`, `BodyArmour.Absorb` by region with penetration, `HitsToKill` per region, `ExpectedHitsToKill` | Bands per pose and arms at 0°, 90°, 180°; T4–T6 (the 5.56 row is LOADOUT §4.3's); T7 to 0.01 — computed exactly rather than sampled, the default kit 4.954. |
+| #115 | `Rig`, `RigItem`, `LoadoutSelection`'s build, helmet, modules and rig; `Loadout.WeightKg` v2, `PrimaryReserve`, `PistolReserve`, `DefaultKit` | The item rules with a fault for each; `Convert` (in place, to a drum with a count, to a pump); T8 to 0.005 kg; the default kit exactly 1.0; 26.2 kg on the floor; the consumption order. |
+| #116 | `Recoil`, `RecoilStats`, the kick in `WeaponState`, `FireDirection` with kick and cones, select fire (LR-D26) | T11; the tenth round 2.7° (1.41 m at 30 m); the 8-tick wait; bit-identical repeats; units unchanged. |
+| #117 | `FireMode.Pump`, the shell-by-shell reload (`WeaponAction.ReloadShell`), `Buckshot.Expand` | 80 / 40 rpm; shells, interruption, an empty reserve, the tube's cap; T10 exactly. |
+| #118 | `LoadoutEditor`, `EditorCatalog` | Each action's enabled state; each mode's action; the mode on reach, death, side change and round end; drag targets per slot; a valid kit after every edit over 40 random runs of 400. |
+
+Where LR1 departs from the issues as written, after the sign-off:
+
+- **No bipod** (D4): no field, and no ×0.4.
+- **No cummerbund penalty** (D13): placement changes nothing but which slot the HUD shows spent.
+- **Bands from the bones** (D9), not capsule fractions; head × 2.15 (LR0).
+- **`LoadoutDraft` stays**, marked superseded: `LoadoutPanel` draws it and sends v1 requests, so
+  it goes with the panel when the screen replaces it (#126).
+- **Choices the plan left open**, each in one place to change: the eight-step yaw patterns
+  (`PrimaryParts.Plan`); a pump has no aimed cone of its own, so its pattern is its spread
+  aimed; a pistol grip's magnification is 1 (D42 decides whether it can aim, #123); a shot's
+  pattern step is its index in the life, not in the burst.
 
 ## 12. Risks
 
