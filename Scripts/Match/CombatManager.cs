@@ -933,6 +933,13 @@ public partial class CombatManager : Node
 
 		if (victim != null)
 		{
+			if (!stats.IsExplosive)
+			{
+				// The round's own weapon, not the stream's: a unit's is 0 on the stream, and
+				// which unit weapon struck is what LR0 sorts the spread by.
+				RecordHit(victim, point, attacker, segment.DefinitionId, tick);
+			}
+
 			flags |= Damage(victim, stats.Damage, stats.IsExplosive, attacker, ownerId, weapon, tick);
 		}
 		else if (unitVictim != null)
@@ -1682,8 +1689,100 @@ public partial class CombatManager : Node
 			+ $" | tickets {Match.GroundTickets}"
 			+ $" | {WeaponCatalog.NameOf(victim.Loadout.Large)} {victim.PrimaryRoundsThisLife} rounds this life"
 			+ (dry ? ", dry" : string.Empty));
+		LogLife(victim, "death", dry, tick);
 		return HitFlags.Killed;
 	}
+
+	// ---- LR0's hit spread (docs/LOADOUT_V2.md §11) --------------------------
+
+	/// <summary>
+	/// Every bullet that strikes a player this round, binned by shooter, pose and height
+	/// (LR0, D1): printed at the round's end and cleared. Blasts and explosive contacts are
+	/// not counted — a blast has no point on the body.
+	/// </summary>
+	public HitSpreadCounter HitSpread { get; } = new();
+
+	/// <summary>
+	/// Where <c>GDPYR_HIT_LOG</c> names a file, each counted hit, each ground life's end, each
+	/// round's end and each agent reset is appended to it as one JSON line: LR0's probe reads
+	/// that file. Off
+	/// unless the variable is set; a server with no such variable writes nothing.
+	/// </summary>
+	private System.IO.StreamWriter _hitLog;
+
+	private bool _hitLogOpened;
+
+	private void RecordHit(PlayerCombat victim, Vector3 point, PlayerCombat attacker, byte weapon, uint tick)
+	{
+		fps_controller body = victim.Character;
+		if (body == null || !victim.History.TrySample(tick, out HitCapsule capsule))
+		{
+			return;
+		}
+
+		HitSample sample = HitSample.Of(capsule, body.SimPosition, body.Yaw, point, body.HitPose,
+			attacker != null ? HitShooter.Player : HitShooter.Unit, weapon);
+		HitSpread.Record(sample);
+		WriteHitLog(sample.ToJson(tick, victim.PeerId));
+	}
+
+	/// <summary>A ground life's end in the hit log: its primary and the rounds it fired (LR0's rounds per life by role).</summary>
+	private void LogLife(PlayerCombat combat, string kind, bool dry, uint tick)
+	{
+		if (HitLog == null)
+		{
+			return;
+		}
+
+		WriteHitLog(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+			$"{{\"kind\":\"{kind}\",\"tick\":{tick},\"victim\":{combat.PeerId},"
+			+ $"\"primary\":\"{WeaponCatalog.NameOf(combat.Loadout.Large)}\","
+			+ $"\"rounds\":{combat.PrimaryRoundsThisLife},\"dry\":{(dry ? "true" : "false")}}}"));
+	}
+
+	/// <summary>At a round's end: the counter to the log, the lives still running as censored ones, a marker line.</summary>
+	private void EndHitSpread(uint tick)
+	{
+		GD.Print($"[combat] {HitSpread.Summary()}");
+		HitSpread.Clear();
+		if (HitLog == null)
+		{
+			return;
+		}
+
+		for (int i = 0; i < _ordered.Count; i++)
+		{
+			PlayerCombat combat = _ordered[i];
+			if (combat.IsAlive)
+			{
+				WeaponState primary = combat.Weapons[SimConfig.LargeSlot];
+				LogLife(combat, "alive", !primary.IsEmpty && primary.Ammo <= 0 && primary.Reserve == 0, tick);
+			}
+		}
+
+		WriteHitLog($"{{\"kind\":\"round_end\",\"tick\":{tick}}}");
+	}
+
+	private System.IO.StreamWriter HitLog
+	{
+		get
+		{
+			if (!_hitLogOpened)
+			{
+				_hitLogOpened = true;
+				string path = System.Environment.GetEnvironmentVariable("GDPYR_HIT_LOG");
+				if (!string.IsNullOrEmpty(path))
+				{
+					_hitLog = new System.IO.StreamWriter(path, append: true) { AutoFlush = true };
+					GD.Print($"[combat] hit log: {path}");
+				}
+			}
+
+			return _hitLog;
+		}
+	}
+
+	private void WriteHitLog(string line) => HitLog?.WriteLine(line);
 
 	/// <summary>
 	/// How far apart two players were, for the kill record. Zero when the attacker
@@ -1854,6 +1953,7 @@ public partial class CombatManager : Node
 			AgentEventBus.Emit(AgentEventKind.RoundEnd, tick, (int)Match.Outcome, Match.GroundTickets,
 				UnitManager.Instance?.UnitsLost ?? 0, _summary.Minutes,
 				UnitManager.Instance?.UnitsProduced ?? 0);
+			EndHitSpread(tick);
 			GD.Print($"[match] round over: {Match.Outcome} | winner {Match.Winner?.ToString() ?? "nobody"}"
 				+ $" | tickets {Match.GroundTickets} | deaths {Match.GroundDeaths} | kits taken {KitsTaken}"
 				+ $" | resupplied {PlayersResupplied} players: {RoundsResupplied} rounds, {GrenadesResupplied} grenades,"
@@ -1964,9 +2064,11 @@ public partial class CombatManager : Node
 			AgentEventBus.Emit(AgentEventKind.RoundEnd, tick, (int)Match.Outcome, Match.GroundTickets,
 				UnitManager.Instance?.UnitsLost ?? 0, Match.ElapsedTicks(tick) / (float)SimConfig.TickRate / 60f,
 				UnitManager.Instance?.UnitsProduced ?? 0);
+			EndHitSpread(tick);
 		}
 
 		GD.Print($"[match] round reset by the agent api at tick {tick}");
+		WriteHitLog($"{{\"kind\":\"reset\",\"tick\":{tick}}}");
 		RestartRound(tick);
 	}
 

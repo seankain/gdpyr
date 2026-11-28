@@ -479,6 +479,16 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	/// </summary>
 	private void ApplyPresentation() => Visible = (!_deadPresentation || _corpse) && !_fogHidden;
 
+	/// <summary>What the body is doing for a hit's region (docs/LOADOUT_V2.md LR0): from the movement state.</summary>
+	public HitPose HitPose => IsSeated ? HitPose.Seated : _stateMachine?.CurrentState switch
+	{
+		PlayerSlidingState => HitPose.Sliding,
+		PlayerCrouchingState => HitPose.Crouched,
+		PlayerJumpingState or PlayerFallingState => HitPose.Airborne,
+		PlayerClimbingState => HitPose.Climbing,
+		_ => HitPose.Standing,
+	};
+
 	/// <summary>The body's pose (<see cref="HumanoidRig"/>): from the movement state, and where the eyes point.</summary>
 	public BodyPose ReadPose()
 	{
