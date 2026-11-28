@@ -153,6 +153,10 @@ public sealed class DraftCatalog
 /// question <c>dotnet test</c> answers without a window. The kit it holds is always
 /// one <see cref="Loadout.IsValid"/> accepts as it stands: a panel that could ask for a
 /// kit the validator would refuse as <c>invalid</c> would be a panel that lies.
+///
+/// Superseded by <see cref="LoadoutEditor"/> (docs/LOADOUT_V2.md §7, #118). It stays only
+/// while <c>LoadoutPanel</c> draws it and sends v1 kit requests; the two go together when
+/// the loadout screen replaces the panel (#126).
 /// </summary>
 public sealed class LoadoutDraft
 {

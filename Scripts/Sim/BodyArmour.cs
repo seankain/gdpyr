@@ -368,33 +368,46 @@ public static class BodyArmour
 			return 0d;
 		}
 
-		// alive[n, d]: the probability that the first n hits did d damage in all (d < health),
-		// counting only the regions folded in so far.
-		var alive = new double[maxHits + 1, health];
-		alive[0, 0] = 1d;
-		var cumulative = new int[maxHits + 1];
+		// What c hits on each region alone do, for c = 0 until they reach the health. A
+		// region's damage depends only on how many hits it has taken, so these are fixed.
+		var cumulative = new int[HitRegions.Count][];
+		int most = 0;
 		for (int r = 0; r < HitRegions.Count; r++)
 		{
-			var region = (HitRegion)r;
-			double p = MathF.Max(spread[r], 0f) / total;
-			if (p <= 0d)
+			if (MathF.Max(spread[r], 0f) <= 0f)
 			{
 				continue;
 			}
 
-			// The damage c hits on this region alone do, for c = 0 until it reaches the health.
 			ArmourSet worn = armour;
-			int hits = 0;
-			cumulative[0] = 0;
-			while (hits < maxHits && cumulative[hits] < health)
+			var dealt = new System.Collections.Generic.List<int> { 0 };
+			while (dealt.Count <= maxHits && dealt[^1] < health)
 			{
-				cumulative[hits + 1] = cumulative[hits]
-					+ (int)MathF.Round(Absorb(ref worn, region, damage, penetration, explosive));
-				hits++;
+				dealt.Add(dealt[^1] + (int)MathF.Round(Absorb(ref worn, (HitRegion)r, damage, penetration, explosive)));
 			}
 
-			var next = new double[maxHits + 1, health];
-			for (int n = 0; n <= maxHits; n++)
+			cumulative[r] = dealt.ToArray();
+			most += dealt.Count - 1;
+		}
+
+		// No life takes more hits than every region's own count before it kills.
+		most = Math.Min(most, maxHits);
+
+		// alive[n, d]: the probability that the first n hits did d damage in all (d < health),
+		// counting only the regions folded in so far.
+		var alive = new double[most + 1, health];
+		alive[0, 0] = 1d;
+		for (int r = 0; r < HitRegions.Count; r++)
+		{
+			int[] dealt = cumulative[r];
+			if (dealt == null)
+			{
+				continue;
+			}
+
+			double p = MathF.Max(spread[r], 0f) / total;
+			var next = new double[most + 1, health];
+			for (int n = 0; n <= most; n++)
 			{
 				for (int d = 0; d < health; d++)
 				{
@@ -406,20 +419,20 @@ public static class BodyArmour
 
 					// C(n + c, c) · p^c, built up as c grows.
 					double weight = 1d;
-					for (int c = 0; c <= hits && n + c <= maxHits; c++)
+					for (int c = 0; c < dealt.Length && n + c <= most; c++)
 					{
 						if (c > 0)
 						{
 							weight *= p * (n + c) / c;
 						}
 
-						int dealt = d + cumulative[c];
-						if (dealt >= health)
+						int sum = d + dealt[c];
+						if (sum >= health)
 						{
 							break;
 						}
 
-						next[n + c, dealt] += before * weight;
+						next[n + c, sum] += before * weight;
 					}
 				}
 			}
@@ -429,7 +442,7 @@ public static class BodyArmour
 
 		// E[hits] = Σ over n ≥ 0 of P(still alive after n hits).
 		double expected = 0d;
-		for (int n = 0; n <= maxHits; n++)
+		for (int n = 0; n <= most; n++)
 		{
 			for (int d = 0; d < health; d++)
 			{
