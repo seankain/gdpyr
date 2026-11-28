@@ -1,0 +1,109 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loadout: entry points</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .entry { position: absolute; left: 24px; width: 470px; height: 206px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #0b0d0f; }
+  .entry .lbl { position: absolute; left: 12px; top: 10px; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; color: var(--muted); z-index: 2; }
+  .entry .when { position: absolute; right: 12px; top: 8px; z-index: 2; }
+  .mbtn { width: 190px; padding: 6px 10px; margin: 4px 0; border: 1px solid var(--line-2); border-radius: 3px; font-size: 12px; background: var(--panel); color: var(--muted); }
+  .mbtn.hot { border-color: var(--accent); color: var(--text); background: #221c14; box-shadow: 0 0 0 3px rgba(226,163,68,.14); display: flex; justify-content: space-between; }
+  .mode { position: absolute; top: 736px; width: 310px; height: 244px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 14px 16px; }
+  .mode h4 { font-size: 10.5px; letter-spacing: .14em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .mode p { font-size: 12.5px; line-height: 1.55; color: var(--muted); margin-top: 8px; }
+  .mode p b { color: var(--text); font-weight: 600; }
+</style></head>
+<body><div class="screen">
+
+<div class="top">
+  <div class="brand">LOADOUT</div>
+  <div class="note" style="font-size:13px;">One screen, four ways in, three modes</div>
+  <div class="spacer"></div>
+  <div class="note mono">bind <span class="kbd">L</span> · <span class="kbd">loadout</span> action, unbound today</div>
+</div>
+
+<!-- 1. main menu -->
+<div class="entry" style="top:80px;">
+  <div class="lbl">BEFORE A GAME · MAIN MENU</div><div class="when pill">saved kit</div>
+  <div style="position:absolute;left:24px;top:40px;">
+    <div style="font-weight:700;font-size:20px;letter-spacing:.06em;">gdpyr</div>
+    <div class="note" style="font-size:11px;margin-bottom:6px;width:200px;">asymmetric 6v2</div>
+    <div class="mbtn">Join selected</div><div class="mbtn">Host…</div>
+    <div class="mbtn hot"><span>Loadout</span><span class="mono acc" style="font-size:10px;">NEW</span></div>
+  </div>
+  <div class="note" style="position:absolute;left:250px;top:92px;width:204px;">Edits the kit kept in <span class="mono">user://loadouts.cfg</span>, with four named presets. Sent as the next-spawn kit the moment you join a side.</div>
+</div>
+
+<!-- 2. pause menu -->
+<div class="entry" style="top:298px;">
+  <div class="lbl">IN A GAME · ESC</div><div class="when pill info">next spawn / take now</div>
+  <div style="position:absolute;left:0;top:0;right:0;bottom:0;background:radial-gradient(400px 200px at 50% 60%, #1f2a22, #0b0d0f);opacity:.8"></div>
+  <div style="position:absolute;left:24px;top:56px;">
+    <div class="mbtn">Resume</div>
+    <div class="mbtn hot"><span>Loadout</span><span class="kbd">L</span></div>
+    <div class="mbtn">Quit</div>
+  </div>
+  <div class="note" style="position:absolute;left:244px;top:56px;width:210px;">The pause menu gains one row; <span class="kbd">L</span> opens the screen straight from play. The screen does not pause the game: it holds you still, as the locker panel does today.</div>
+</div>
+
+<!-- 3. death screen -->
+<div class="entry" style="top:516px;">
+  <div class="lbl">DEAD · RESPAWN TIMER</div><div class="when pill info">next spawn</div>
+  <div style="position:absolute;inset:0;background:radial-gradient(300px 160px at 50% 50%, #2a1614, #0b0d0f);"></div>
+  <div style="position:absolute;left:0;right:0;top:60px;text-align:center;">
+    <div style="font-size:15px;font-weight:600;color:#f2c2b9;">killed by a .308 · 3 hits</div>
+    <div class="mono muted" style="font-size:12px;margin-top:4px;">respawn in 4</div>
+    <div class="mono" style="font-size:12px;margin-top:22px;display:inline-block;padding:7px 10px;border:1px solid var(--accent-dim);border-radius:4px;background:#1a1610;">
+      next spawn: Rifleman · 17.7 kg · 87 % &nbsp;<span class="kbd">E</span> edit</div>
+  </div>
+</div>
+
+<!-- 4. weapon locker -->
+<div class="entry" style="top:734px; height:246px;">
+  <div class="lbl">AT A WEAPON LOCKER · WITHIN 1 M</div><div class="when pill accent">take now</div>
+  <svg style="position:absolute;left:0;top:0" width="470" height="246">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d252b"/><stop offset="1" stop-color="#0f1316"/></linearGradient></defs>
+    <rect width="470" height="246" fill="url(#sky)"/>
+    <path d="M0 176 L470 150 L470 246 L0 246 Z" fill="#1a2018"/>
+    <ellipse cx="372" cy="178" rx="90" ry="18" fill="none" stroke="#72c48f" stroke-opacity=".6" stroke-dasharray="6 5"/>
+    <rect x="324" y="76" width="96" height="100" rx="3" fill="#2c3338" stroke="#56636d"/>
+    <rect x="334" y="86" width="36" height="80" fill="#23292d" stroke="#3a444c"/><rect x="374" y="86" width="36" height="80" fill="#23292d" stroke="#3a444c"/>
+    <text x="372" y="70" text-anchor="middle" fill="#8b979f" font-size="10" letter-spacing="2" font-family="Inter">RESUPPLY</text>
+    <circle cx="170" cy="118" r="2" fill="#dfe4e7"/>
+  </svg>
+  <div class="mono" style="position:absolute;left:20px;width:300px;top:136px;text-align:center;font-size:12px;"><span class="kbd">E</span> weapon locker</div>
+  <div class="mono muted" style="position:absolute;left:20px;width:300px;top:160px;text-align:center;font-size:11px;">resupplying — 3/4 mags · 40/60 vest</div>
+</div>
+
+<!-- arrows -->
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1600" height="1000">
+  <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#8b979f"/></marker>
+  <marker id="ahA" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#e2a344"/></marker>
+  <marker id="ahB" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#72aede"/></marker></defs>
+  <path d="M494 183 C560 183 540 220 590 230" stroke="#8b979f" stroke-width="1.6" fill="none" marker-end="url(#ah)"/>
+  <path d="M494 401 C560 401 540 360 590 350" stroke="#72aede" stroke-width="1.6" fill="none" marker-end="url(#ahB)"/>
+  <path d="M494 619 C560 619 540 480 590 470" stroke="#72aede" stroke-width="1.6" fill="none" marker-end="url(#ahB)"/>
+  <path d="M494 857 C570 857 540 600 590 590" stroke="#e2a344" stroke-width="1.6" fill="none" marker-end="url(#ahA)"/>
+</svg>
+
+<!-- the screen -->
+<div style="position:absolute;left:600px;top:92px;width:976px;height:610px;border:1px solid var(--line-2);border-radius:6px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5);">
+  <img src="../01-kit.png" style="width:976px;height:610px;display:block;">
+</div>
+
+<div class="mode" style="left:600px;">
+  <h4><span>SAVED KIT</span><span class="pill">main menu</span></h4>
+  <div class="btn" style="font-size:12px;">SAVE <span class="k">ENTER</span></div>
+  <p>No server. Writes the kit and its presets to <b>user://loadouts.cfg</b>. Joining a side sends it as the next-spawn kit (<span class="mono">ClientSelectLoadout</span>), so the first spawn is already yours.</p>
+</div>
+<div class="mode" style="left:933px;">
+  <h4><span>NEXT SPAWN</span><span class="pill info">alive or dead</span></h4>
+  <div class="btn" style="font-size:12px;border-color:#2c4a63;color:#9fc6e8;">SAVE FOR NEXT SPAWN <span class="k">ENTER</span></div>
+  <p>Accepted at any time and applied at the next spawn; also saved locally. Walking into a locker's reach with the screen open <b>switches it to take now</b>; walking out switches it back instead of closing it.</p>
+</div>
+<div class="mode" style="left:1266px;">
+  <h4><span>TAKE NOW</span><span class="pill accent">at a locker</span></h4>
+  <div class="btn primary" style="font-size:12px;">TAKE KIT <span class="k">ENTER</span></div>
+  <p>One validator for a person, a bot and an agent (<span class="mono">ClientLockerLoadout</span>): alive, ground force, within reach, not mounted or carrying, a kit the rules accept. Applied: closes. Refused: the reason in the footer, left open.</p>
+</div>
+
+</div></body></html>

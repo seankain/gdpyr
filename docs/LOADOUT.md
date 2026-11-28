@@ -1,5 +1,8 @@
 # Ground-force loadout: the locker panel, body armour and weight — implementation plan
 
+> Planned successor: [`LOADOUT_V2.md`](LOADOUT_V2.md) replaces this plan's primary choice (§4.1),
+> single vest (§4.3), locker panel (§7.2) and death-screen line (§7.3). Nothing in it is built yet.
+
 Status: **L0 built and measured, L1–L8 built (§10; L1–L5's listen-host and dedicated-server checks not yet taken, L6's taken headless by a probe and not yet by a person; L7 measured in bot-only rounds, and its bots' dry share is over the 5 % it aimed for; L8's engine-side checks — the suite against `gdpyr-agent-obs-4`, the legacy baseline's re-measure and the PPO smoke run — not yet taken).** Planned from the code at `dd579dd`. Phases
 L0–L8 (§10); decisions L-D1 to L-D15 (§3) are the defaults the plan is written against — flag any
 you disagree with before L1 starts. L0's measurement raised the default kit to five magazines;

@@ -1,0 +1,95 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loadout: HUD</title>
+<link rel="stylesheet" href="style.css"><script src="art.js"></script>
+<style>
+  .hud { position: absolute; color: #e8ecee; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+  .hudbox { background: rgba(10, 13, 15, 0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; backdrop-filter: blur(2px); }
+  .ann { position: absolute; font-size: 12px; color: #f1d6a8; line-height: 1.45; width: 260px; }
+  .ann b { color: #e2a344; font-family: var(--mono); margin-right: 6px; }
+  .ann span { color: #c9ced2; }
+  .pt { display: grid; grid-template-columns: 56px 1fr 52px; gap: 6px; align-items: center; font-family: var(--mono); font-size: 11px; margin: 3px 0; }
+  .pt .b { height: 5px; background: rgba(255,255,255,.12); border-radius: 3px; position: relative; }
+  .pt .b i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+</style></head>
+<body><div class="screen" style="background:#0e1113">
+
+<!-- a dimmed game view -->
+<svg style="position:absolute;left:0;top:0" width="1600" height="1000">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4a55"/><stop offset="1" stop-color="#7c8a86"/></linearGradient>
+    <linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5640"/><stop offset="1" stop-color="#262c22"/></linearGradient>
+  </defs>
+  <rect width="1600" height="560" fill="url(#sky)"/>
+  <path d="M0 470 L180 420 L380 452 L620 398 L860 440 L1080 410 L1300 446 L1600 404 L1600 560 L0 560 Z" fill="#56645b"/>
+  <path d="M0 540 L1600 520 L1600 1000 L0 1000 Z" fill="url(#gnd)"/>
+  <path d="M960 520 L1060 520 L1052 488 L968 488 Z" fill="#4a524f"/><rect x="990" y="498" width="40" height="8" fill="#1d2226"/>
+  <path d="M300 560 L520 548 L540 600 L280 620 Z" fill="#3c4535"/>
+  <rect width="1600" height="1000" fill="#000" opacity="0.22"/>
+</svg>
+
+<!-- reticle and prompt -->
+<svg class="hud" style="left:780px;top:480px" width="40" height="40"><circle cx="20" cy="20" r="2" fill="#fff"/><path d="M20 4 V12 M20 28 V36 M4 20 H12 M28 20 H36" stroke="#fff" stroke-width="2"/></svg>
+<div class="hud mono" style="left:0;right:0;top:540px;text-align:center;font-size:13px;">reload <span class="muted">· from the cummerbund +0.3 s</span></div>
+
+<!-- 1. armour doll + health -->
+<div class="hud hudbox" style="left:32px;bottom:32px;width:330px;height:236px;">
+  <svg style="position:absolute;left:22px;top:10px" width="80" height="216" viewBox="100 28 200 712" preserveAspectRatio="xMidYMid meet" id="doll"></svg>
+  <div style="position:absolute;left:132px;top:16px;right:14px;">
+    <div style="display:flex;align-items:baseline;gap:8px;"><span class="mono" style="font-size:30px;font-weight:700;">72</span><span class="mono muted" style="font-size:12px;">HP</span></div>
+    <div class="b" style="height:6px;background:rgba(255,255,255,.12);border-radius:3px;margin:4px 0 12px;"><div style="width:72%;height:100%;background:#e8ecee;border-radius:3px;"></div></div>
+    <div class="pt"><span>helmet</span><div class="b"><i style="width:100%;background:#b9a77a"></i></div><span>30/30</span></div>
+    <div class="pt"><span>neck</span><div class="b"><i style="width:100%;background:#b9a77a"></i></div><span>20/20</span></div>
+    <div class="pt"><span>vest</span><div class="b"><i style="width:63%;background:#e2a344"></i></div><span>38/60</span></div>
+    <div class="pt"><span>groin</span><div class="b"><i style="width:45%;background:#e2a344"></i></div><span>9/20</span></div>
+    <div class="pt muted"><span>arms</span><div class="b"></div><span>—</span></div>
+    <div class="pt muted"><span>legs</span><div class="b"></div><span>—</span></div>
+  </div>
+</div>
+
+<!-- 4. load line -->
+<div class="hud mono" style="left:380px;bottom:32px;font-size:12px;" ><span class="muted">load</span> 17.7 kg · 87 %</div>
+
+<!-- 2 + 3. ammo and rig strip -->
+<div class="hud hudbox" style="right:32px;bottom:32px;width:420px;height:200px;">
+  <div style="position:absolute;left:18px;top:14px;font-size:11px;letter-spacing:.14em;font-weight:700;color:#c9ced2;">5.56 · RIFLE <span class="pill" style="margin-left:8px;padding:1px 6px;font-size:10px;color:#c9ced2;">AUTO</span> <span class="pill" style="padding:1px 6px;font-size:10px;color:#c9ced2;">REFLEX</span></div>
+  <div style="position:absolute;right:18px;top:8px;display:flex;align-items:baseline;gap:8px;">
+    <span class="mono" style="font-size:40px;font-weight:700;">27</span><span class="mono muted" style="font-size:16px;">/ 90</span></div>
+  <svg style="position:absolute;left:18px;top:62px" width="384" height="94" id="strip"></svg>
+  <div class="mono" style="position:absolute;left:18px;bottom:12px;right:18px;display:flex;justify-content:space-between;font-size:12px;color:#c9ced2;">
+    <span>pistol 12 + 24</span><span>grenades 1 <span class="muted">of 2</span></span></div>
+</div>
+
+<!-- annotations -->
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1600" height="1000">
+  <g stroke="#e2a344" stroke-width="1.3" fill="none">
+    <path d="M150 560 L150 640 L90 752"/><circle cx="90" cy="752" r="3" fill="#e2a344"/>
+    <path d="M1260 600 L1260 700 L1240 828"/><circle cx="1240" cy="828" r="3" fill="#e2a344"/>
+    <path d="M1490 600 L1490 720 L1520 784"/><circle cx="1520" cy="784" r="3" fill="#e2a344"/>
+    <path d="M600 862 L560 942"/><circle cx="560" cy="942" r="3" fill="#e2a344"/>
+    <path d="M800 600 L800 566"/><circle cx="800" cy="566" r="3" fill="#e2a344"/>
+  </g>
+</svg>
+<div class="ann" style="left:40px;top:470px;"><b>1</b>Armour by region, coloured by what each piece has left: its class colour when full, amber under two thirds, red under one third, outlined when spent; uncovered regions stay dark. <span>Replaces <span class="mono">vest 60</span>.</span></div>
+<div class="ann" style="left:1130px;top:500px;width:240px;"><b>2</b>The rig strip: the ten slots as they sit on the chest. Spent magazines and thrown grenades go hollow, in the order a reload and a throw take them — chest first.</div>
+<div class="ann" style="left:1390px;top:500px;width:190px;"><b>3</b>Magazine / spare rounds of the primary; fire mode and optic from the build.</div>
+<div class="ann" style="left:570px;top:820px;width:300px;"><b>4</b>Load and speed, as the locker panel shows them today (<span class="mono">load 15.3 kg · 88 %</span>).</div>
+<div class="ann" style="left:720px;top:600px;width:200px;text-align:center;"><b>5</b>The reload prompt names a slower reload.</div>
+
+</div>
+<script>
+// doll: region fills from what each piece has left (kit_model.py's Rifleman kit after a fight)
+const fills = { head: "#b9a77a", neck: "#b9a77a", torso: "#e2a344", groin: "#e2a344" };
+document.getElementById("doll").innerHTML = soldier({}, { regionFill: fills });
+// strip: chest C1..C4 then W1..W6; hollow = spent
+const slots = [["mag", 0], ["mag", 1], ["mag", 1], ["mag", 1], ["pmag", 1], ["pmag", 1], [null, 0], ["frag", 0], ["frag", 1], [null, 0]];
+let s = "";
+slots.forEach(([k, full], i) => {
+  const x = i < 4 ? i * 34 : 150 + (i - 4) * 38, w = i < 4 ? 30 : 32, h = i < 4 ? 70 : 52, y = i < 4 ? 4 : 22;
+  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${k && full ? "rgba(255,255,255,.08)" : "none"}" stroke="${k ? (full ? "#9aa5ad" : "#5d6870") : "#3a444c"}" stroke-dasharray="${k ? "" : "3 3"}"/>`;
+  if (k) s += `<g opacity="${full ? 1 : 0.28}">${item(k, x, y + 4, w, h - 4)}</g>`;
+});
+s += `<text x="66" y="90" text-anchor="middle" fill="#8b979f" font-size="9" font-family="JetBrains Mono">CHEST</text>`;
+s += `<text x="261" y="90" text-anchor="middle" fill="#8b979f" font-size="9" font-family="JetBrains Mono">CUMMERBUND</text>`;
+document.getElementById("strip").innerHTML = s;
+</script>
+</body></html>
