@@ -108,7 +108,7 @@ public static class Spread
 	/// has to be a function of <paramref name="forward"/> alone, so that two peers
 	/// with the same shot build the same frame.
 	/// </summary>
-	private static void Basis(Vector3 forward, out Vector3 right, out Vector3 up)
+	internal static void Basis(Vector3 forward, out Vector3 right, out Vector3 up)
 	{
 		// Up is degenerate as a reference when the shot is (nearly) vertical.
 		Vector3 reference = MathF.Abs(forward.Y) < 0.99f ? Vector3.Up : Vector3.Right;
