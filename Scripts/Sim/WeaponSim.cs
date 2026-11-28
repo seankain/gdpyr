@@ -448,7 +448,25 @@ public struct LoadoutSelection : IEquatable<LoadoutSelection>
 	/// <summary>Pouches holding a hand grenade, and so the grenades a life starts with.</summary>
 	public byte Grenades;
 
+	/// <summary>The vest: v1's single piece of armour, and v2's piece over the torso.</summary>
 	public BodyArmourTier Armour;
+
+	// ---- loadout v2 (docs/LOADOUT_V2.md §4.3, #115) ---------------------------------
+	// The build, the rest of the armour set and the rig. Only the v2 rules read them
+	// (Loadout's overloads taking PrimaryParts, LoadoutEditor); the record, the requests and
+	// the spawn still read Large, Magazines and Grenades until LR3 (#120) moves them across.
+
+	/// <summary>The primary as a build (LR-D2); <see cref="PrimaryBuild.None"/> for no primary.</summary>
+	public PrimaryBuild Build;
+
+	/// <summary>The helmet: none, standard (<see cref="BodyArmourTier.Light"/>) or heavy (LR-D7).</summary>
+	public BodyArmourTier Helmet;
+
+	/// <summary>The armour modules worn (LR-D7).</summary>
+	public ArmourModules Modules;
+
+	/// <summary>The chest rig's ten slots (LR-D11).</summary>
+	public Rig Rig;
 
 	public readonly byte this[int slot] => slot switch
 	{
@@ -461,11 +479,13 @@ public struct LoadoutSelection : IEquatable<LoadoutSelection>
 
 	public readonly bool Equals(LoadoutSelection other) =>
 		Melee == other.Melee && Sidearm == other.Sidearm && Large == other.Large
-		&& Magazines == other.Magazines && Grenades == other.Grenades && Armour == other.Armour;
+		&& Magazines == other.Magazines && Grenades == other.Grenades && Armour == other.Armour
+		&& Build == other.Build && Helmet == other.Helmet && Modules == other.Modules && Rig == other.Rig;
 
 	public override readonly bool Equals(object obj) => obj is LoadoutSelection other && Equals(other);
 
-	public override readonly int GetHashCode() => HashCode.Combine(Melee, Sidearm, Large, Magazines, Grenades, Armour);
+	public override readonly int GetHashCode() =>
+		HashCode.Combine(HashCode.Combine(Melee, Sidearm, Large, Magazines, Grenades, Armour), Build, Helmet, Modules, Rig);
 
 	public static bool operator ==(LoadoutSelection a, LoadoutSelection b) => a.Equals(b);
 
