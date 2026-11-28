@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ProjectileDefinition" format=3]
+
+[ext_resource type="Script" path="res://Scripts/Fps/ProjectileDefinition.cs" id="1_projdef"]
+
+[resource]
+script = ExtResource("1_projdef")
+Name = &"buckshot_12"
+MassGrams = 3.5
+RadiusMillimeters = 4.2
+DragCoefficient = 0.47
+MuzzleVelocity = 200.0
+LifetimeSeconds = 2.0
+Damage = 12.0
+ExplosionRadiusMeters = 0.0
+ExplosionDamage = 0.0
+SweepRadiusMeters = 0.0
+Penetration = 0.0
+TracerColor = Color(1, 0.8, 0.5, 1)
+TracerLengthMeters = 0.5
+TracerRadiusMeters = 0.015
+Flyby = 1

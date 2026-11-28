@@ -1,0 +1,150 @@
+[gd_resource type="Resource" script_class="PrimaryPartsDefinition" format=3]
+
+[ext_resource type="Script" path="res://Scripts/Fps/PrimaryPartsDefinition.cs" id="1_parts"]
+[ext_resource type="Script" path="res://Scripts/Fps/PrimaryPartDefinition.cs" id="2_part"]
+
+[sub_resource type="Resource" id="RifleBarrel_compact"]
+script = ExtResource("2_part")
+Name = "compact"
+AimSeconds = -0.02
+MuzzleVelocityFactor = 0.88
+WeightFactor = 0.67
+ConeDegrees = 0.25
+KickFactor = 1.1
+
+[sub_resource type="Resource" id="RifleBarrel_standard"]
+script = ExtResource("2_part")
+Name = "standard"
+AimSeconds = 0.0
+MuzzleVelocityFactor = 1.0
+WeightFactor = 1.0
+ConeDegrees = 0.1
+KickFactor = 1.0
+
+[sub_resource type="Resource" id="RifleBarrel_marksman"]
+script = ExtResource("2_part")
+Name = "marksman"
+AimSeconds = 0.03
+MuzzleVelocityFactor = 1.1
+WeightFactor = 1.45
+ConeDegrees = 0.03
+KickFactor = 0.92
+
+[sub_resource type="Resource" id="PumpBarrel_compact"]
+script = ExtResource("2_part")
+Name = "compact"
+AimSeconds = -0.02
+MuzzleVelocityFactor = 0.9
+WeightFactor = 0.67
+ConeDegrees = 3.0
+KickFactor = 1.1
+
+[sub_resource type="Resource" id="PumpBarrel_standard"]
+script = ExtResource("2_part")
+Name = "standard"
+AimSeconds = 0.0
+MuzzleVelocityFactor = 1.0
+WeightFactor = 1.0
+ConeDegrees = 2.2
+KickFactor = 1.0
+
+[sub_resource type="Resource" id="PumpBarrel_long"]
+script = ExtResource("2_part")
+Name = "long"
+AimSeconds = 0.03
+MuzzleVelocityFactor = 1.08
+WeightFactor = 1.45
+ConeDegrees = 1.6
+KickFactor = 0.95
+
+[sub_resource type="Resource" id="RifleStock_none"]
+script = ExtResource("2_part")
+Name = "none"
+WeightKg = 0.0
+AimSeconds = -0.03
+KickFactor = 1.6
+HipConeFactor = 1.3
+RaisesSights = true
+
+[sub_resource type="Resource" id="RifleStock_telescoping"]
+script = ExtResource("2_part")
+Name = "telescoping"
+WeightKg = 0.3
+AimSeconds = 0.0
+KickFactor = 1.0
+HipConeFactor = 1.0
+RaisesSights = true
+
+[sub_resource type="Resource" id="RifleStock_standard"]
+script = ExtResource("2_part")
+Name = "standard"
+WeightKg = 0.6
+AimSeconds = 0.02
+KickFactor = 0.85
+HipConeFactor = 1.1
+RaisesSights = true
+
+[sub_resource type="Resource" id="PumpStock_full"]
+script = ExtResource("2_part")
+Name = "full"
+WeightKg = 0.6
+AimSeconds = 0.0
+KickFactor = 1.0
+HipConeFactor = 1.0
+RaisesSights = true
+
+[sub_resource type="Resource" id="PumpStock_pistol_grip"]
+script = ExtResource("2_part")
+Name = "pistol grip"
+WeightKg = 0.2
+AimSeconds = -0.06
+KickFactor = 1.8
+HipConeFactor = 1.4
+RaisesSights = false
+
+[sub_resource type="Resource" id="Optic_iron"]
+script = ExtResource("2_part")
+Name = "iron"
+WeightKg = 0.0
+AimSeconds = 0.0
+Magnification = 1.1
+Scoped = false
+
+[sub_resource type="Resource" id="Optic_reflex"]
+script = ExtResource("2_part")
+Name = "reflex"
+WeightKg = 0.2
+AimSeconds = 0.0
+Magnification = 1.25
+Scoped = false
+
+[sub_resource type="Resource" id="Optic_medium"]
+script = ExtResource("2_part")
+Name = "medium"
+WeightKg = 0.5
+AimSeconds = 0.06
+Magnification = 2.5
+Scoped = false
+
+[sub_resource type="Resource" id="Optic_sniper"]
+script = ExtResource("2_part")
+Name = "sniper"
+WeightKg = 0.6
+AimSeconds = 0.14
+Magnification = 4.0
+Scoped = true
+
+[resource]
+script = ExtResource("1_parts")
+RifleBarrels = Array[ExtResource("2_part")]([SubResource("RifleBarrel_compact"), SubResource("RifleBarrel_standard"), SubResource("RifleBarrel_marksman")])
+RifleStocks = Array[ExtResource("2_part")]([SubResource("RifleStock_none"), SubResource("RifleStock_telescoping"), SubResource("RifleStock_standard")])
+Optics = Array[ExtResource("2_part")]([SubResource("Optic_iron"), SubResource("Optic_reflex"), SubResource("Optic_medium"), SubResource("Optic_sniper")])
+MagazineNames = PackedStringArray("standard", "extended", "drum")
+ReloadFactors = PackedFloat32Array(1.0, 1.15, 1.6)
+HipConeDegrees = 1.5
+PumpBarrels = Array[ExtResource("2_part")]([SubResource("PumpBarrel_compact"), SubResource("PumpBarrel_standard"), SubResource("PumpBarrel_long")])
+PumpStocks = Array[ExtResource("2_part")]([SubResource("PumpStock_full"), SubResource("PumpStock_pistol_grip")])
+TubeNames = PackedStringArray("short", "full")
+PumpAimSeconds = 0.12
+PumpMagnification = 1.1
+BaseAimSeconds = 0.18

@@ -300,6 +300,11 @@ public class WeaponSoundTests
 	[InlineData(18, ShotKind.SuppressedPistol)] // the operative's pistol
 	[InlineData(19, ShotKind.None)]           // smoke grenade
 	[InlineData(20, ShotKind.None)]           // the scout drone's charge
+	[InlineData(21, ShotKind.Rifle)]          // .300 receiver (docs/LOADOUT_V2.md LR-D3)
+	[InlineData(22, ShotKind.Dmr)]            // .308 receiver
+	[InlineData(23, ShotKind.HeavyMachineGun)] // .50 receiver
+	[InlineData(24, ShotKind.Dmr)]            // 12 ga pump, until it has a sound of its own (LR8)
+	[InlineData(25, ShotKind.Launcher)]       // 2-bore HESH: the launcher's thump
 	public void EachWeapon_NamesItsShot(int id, ShotKind kind)
 	{
 		Assert.Equal(kind, (ShotKind)IntOrZero(WeaponFile(id), "Shot"));
@@ -319,6 +324,11 @@ public class WeaponSoundTests
 	[InlineData("pistol_9mm_subsonic", FlybyKind.Bullet)] // no crack, still a whiz
 	[InlineData("smoke_grenade", FlybyKind.None)]
 	[InlineData("scout_charge", FlybyKind.None)]
+	[InlineData("rifle_300", FlybyKind.Bullet)]
+	[InlineData("rifle_308", FlybyKind.Bullet)]
+	[InlineData("rifle_50", FlybyKind.HeavyBullet)]
+	[InlineData("buckshot_12", FlybyKind.Bullet)]
+	[InlineData("hesh_2bore", FlybyKind.Shell)]
 	public void EachRound_NamesItsFlyby(string round, FlybyKind kind)
 	{
 		Dictionary<string, string> file = TrainedUnitResourceTests.Resource($"Weapons/projectiles/{round}.tres");
@@ -334,6 +344,7 @@ public class WeaponSoundTests
 		{
 			"pistol_9mm", "rifle_556", "dmr_762", "hmg_127", "grenade_40mm", "cannon_76", "mortar_81",
 			"mortar_81_launcher", "hand_grenade", "fpv_drone", "pistol_9mm_subsonic", "smoke_grenade", "scout_charge",
+			"rifle_300", "rifle_308", "rifle_50", "buckshot_12", "hesh_2bore",
 		};
 
 		string[] files = Directory.GetFiles(directory, "*.tres").Select(Path.GetFileNameWithoutExtension).ToArray();
@@ -367,7 +378,8 @@ public class WeaponSoundTests
 			weapons++;
 		}
 
-		Assert.Equal(21, weapons);
+		// Twenty-one, and LR2's five receivers (docs/LOADOUT_V2.md LR-D3).
+		Assert.Equal(26, weapons);
 	}
 
 	// ---- helpers --------------------------------------------------------------------------

@@ -54,6 +54,10 @@ public class CrewVehicleResourceTests
 			// docs/OUTPOST.md: appended after the mortar launcher.
 			"res://Weapons/knife/knife.tres", "res://Weapons/suppressed_pistol/suppressed_pistol.tres",
 			"res://Weapons/smoke_grenade/smoke_grenade.tres", "res://Weapons/scout_charge/scout_charge.tres",
+			// docs/LOADOUT_V2.md LR-D3: the primaries' receivers, appended after the scout charge.
+			"res://Weapons/rifle_300/rifle_300.tres", "res://Weapons/rifle_308/rifle_308.tres",
+			"res://Weapons/rifle_50/rifle_50.tres", "res://Weapons/pump_12ga/pump_12ga.tres",
+			"res://Weapons/pump_hesh/pump_hesh.tres",
 		};
 
 		for (int id = 0; id < expected.Length; id++)

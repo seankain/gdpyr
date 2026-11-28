@@ -180,6 +180,115 @@ public partial class WeaponDefinition : Resource
 	[Export]
 	public float PouchWeightKg;
 
+	[ExportCategory("Receiver")]
+
+	/// <summary>
+	/// What a request, a log and the bench call this weapon as a primary's receiver
+	/// (docs/LOADOUT_V2.md LR-D3): <c>556</c>, <c>300</c>, <c>308</c>, <c>50</c>, <c>12ga</c>,
+	/// <c>hesh</c>. Empty for a weapon that is not one. A receiver is the cartridge and the
+	/// action; every other part of a build only scales what it sets, and the numbers it
+	/// sets are this definition's: the cadence (<see cref="RoundsPerMinute"/>), the reload
+	/// with the standard magazine or of one shell (<see cref="ReloadSeconds"/>), and the
+	/// round's damage, penetration, muzzle velocity and blast (<see cref="Projectile"/>).
+	/// The rest of this definition — its mode, magazine, sights and carry — is its
+	/// reference build's (<c>WeaponCatalog.ReferenceBuild</c>), so that a demo, a unit or an
+	/// old request naming the id gets the gun the build would be.
+	/// </summary>
+	[Export]
+	public string ReceiverName = string.Empty;
+
+	/// <summary>What the bench prints: <c>5.56 mm / .223</c>.</summary>
+	[Export]
+	public string ReceiverLabel = string.Empty;
+
+	/// <summary>Projectiles one shot puts out: one, or buckshot's nine (LR-D18).</summary>
+	[Export]
+	public int Pellets = 1;
+
+	/// <summary>Vertical kick of one shot with the telescoping (rifle) or full (pump) stock and the standard barrel [deg] (§4.5).</summary>
+	[Export]
+	public float KickDegrees;
+
+	/// <summary>How fast the kick comes back once the shooting stops [deg/s].</summary>
+	[Export]
+	public float KickRecoveryDegreesPerSecond;
+
+	/// <summary>The sideways kick of shot <c>n</c>, as a share of its vertical kick's sideways part: eight values in [-1, 1], repeated.</summary>
+	[Export]
+	public float[] KickYawPattern = System.Array.Empty<float>();
+
+	/// <summary>The receiver group: upper and lower, or the action [kg].</summary>
+	[Export]
+	public float ReceiverWeightKg;
+
+	/// <summary>The standard barrel [kg]; a compact or long one is a factor of it (parts.tres).</summary>
+	[Export]
+	public float BarrelWeightKg;
+
+	/// <summary>
+	/// Rounds a magazine holds — standard, extended, drum — or a pump's tube — short, full
+	/// (LR-D5, LR-D6). Empty for a weapon that is not a receiver. The index is the build's
+	/// magazine or tube byte, a protocol value: append, never reorder.
+	/// </summary>
+	[Export]
+	public int[] Capacities = System.Array.Empty<int>();
+
+	/// <summary>One loaded magazine or tube [kg], in <see cref="Capacities"/>' order.</summary>
+	[Export]
+	public float[] CapacityWeightsKg = System.Array.Empty<float>();
+
+	/// <summary>A pump's shell carrier: the shells one rig slot holds. 0 for a rifle, whose rig items are its magazines.</summary>
+	[Export]
+	public int CarrierRounds;
+
+	/// <summary>One loaded shell carrier [kg].</summary>
+	[Export]
+	public float CarrierWeightKg;
+
+	/// <summary>What this receiver adds to the time it takes to raise the sights, before the other parts [s].</summary>
+	[Export]
+	public float ReceiverAimSeconds;
+
+	/// <summary>Whether this weapon is a primary's receiver: it has magazine or tube sizes.</summary>
+	public bool IsReceiver => Capacities is { Length: > 0 };
+
+	/// <summary>
+	/// This weapon as a receiver (docs/LOADOUT_V2.md LR-D3), for <see cref="PrimaryParts"/>:
+	/// its own receiver numbers and its round's damage, penetration, muzzle velocity and
+	/// blast. Null for a weapon that is not one, or one with no round.
+	/// </summary>
+	public ReceiverPart ToReceiverPart()
+	{
+		if (!IsReceiver || Projectile == null)
+		{
+			return null;
+		}
+
+		ProjectileStats round = Projectile.ToStats();
+		return new ReceiverPart
+		{
+			Name = ReceiverName ?? string.Empty,
+			Label = ReceiverLabel ?? string.Empty,
+			TicksBetweenShots = WeaponStats.TicksPerShot(RoundsPerMinute),
+			Damage = round.Damage,
+			Pellets = Mathf.Max(Pellets, 1),
+			Penetration = round.IsExplosive ? 0f : round.Penetration,
+			Explosive = round.IsExplosive,
+			MuzzleVelocity = round.MuzzleVelocity,
+			KickDegrees = KickDegrees,
+			RecoveryDegreesPerSecond = KickRecoveryDegreesPerSecond,
+			YawPattern = (float[])(KickYawPattern ?? System.Array.Empty<float>()).Clone(),
+			WeightKg = ReceiverWeightKg,
+			BarrelWeightKg = BarrelWeightKg,
+			Capacities = (int[])Capacities.Clone(),
+			MagazineWeightsKg = (float[])(CapacityWeightsKg ?? System.Array.Empty<float>()).Clone(),
+			CarrierRounds = CarrierRounds,
+			CarrierWeightKg = CarrierWeightKg,
+			ReloadSeconds = ReloadSeconds,
+			AimSeconds = ReceiverAimSeconds,
+		};
+	}
+
 	[ExportCategory("Sound")]
 
 	/// <summary>

@@ -43,7 +43,16 @@ public static class WeaponCatalog
 		"res://Weapons/suppressed_pistol/suppressed_pistol.tres", // 18 — the operative's pistol
 		"res://Weapons/smoke_grenade/smoke_grenade.tres", // 19 — smoke grenade, thrown
 		"res://Weapons/scout_charge/scout_charge.tres",   // 20 — the scout drone's charge
+		// docs/LOADOUT_V2.md LR-D3: the primaries' receivers, after the 5.56 (the rifle, 3).
+		"res://Weapons/rifle_300/rifle_300.tres", // 21 — .300 receiver
+		"res://Weapons/rifle_308/rifle_308.tres", // 22 — .308 receiver
+		"res://Weapons/rifle_50/rifle_50.tres",   // 23 — .50 receiver
+		"res://Weapons/pump_12ga/pump_12ga.tres", // 24 — 12 ga pump receiver
+		"res://Weapons/pump_hesh/pump_hesh.tres", // 25 — 2-bore HESH pump receiver
 	};
+
+	/// <summary>The barrels, stocks, optics and shared numbers builds are made of (docs/LOADOUT_V2.md §4.1).</summary>
+	private const string PartsPath = "res://Weapons/primary/parts.tres";
 
 	public const byte Hammer = 0;
 	public const byte Pistol = 1;
@@ -163,6 +172,36 @@ public static class WeaponCatalog
 	public const byte ScoutCharge = 20;
 
 	/// <summary>
+	/// The .300 receiver (docs/LOADOUT_V2.md §4.1, LR-D3): 514 rpm, 26 damage, penetration 1.5,
+	/// the 5.56's magazines. A primary's receiver is a catalog weapon, so the spawn record's
+	/// weapon id names the cartridge and the audio, the kill stream and the agent's events key
+	/// on it as they do on every other weapon. The 5.56 receiver is <see cref="Rifle"/>.
+	/// </summary>
+	public const byte Rifle300 = 21;
+
+	/// <summary>The .308 receiver: 120 rpm, 60 damage, penetration 3.0, 10 / 20 / 50. The marksman build's (LR-D26).</summary>
+	public const byte Rifle308 = 22;
+
+	/// <summary>The .50 receiver: 60 rpm, 110 damage, penetration 5.0, 5 / 10 / 20.</summary>
+	public const byte Rifle50 = 23;
+
+	/// <summary>The 12 ga pump receiver: nine pellets of 12, a 45-tick cycle, a tube of 5 or 8 (LR-D6).</summary>
+	public const byte Pump12Gauge = 24;
+
+	/// <summary>The 2-bore HESH pump receiver: one explosive round, 150 direct and 80 over 3 m, the launcher's job (LR-D6).</summary>
+	public const byte PumpHesh = 25;
+
+	/// <summary>
+	/// A rifle build's receiver byte → its catalog id, by index (docs/LOADOUT_V2.md §4.1):
+	/// 5.56, .300, .308, .50. A protocol constant, as <see cref="LargeWeapons"/> was: the
+	/// record and the kit requests name a receiver by its index here (§10.1). Append only.
+	/// </summary>
+	public static readonly byte[] RifleReceivers = { Rifle, Rifle300, Rifle308, Rifle50 };
+
+	/// <summary>A pump build's receiver byte → its catalog id: 12 ga, 2-bore HESH. Append only.</summary>
+	public static readonly byte[] PumpReceivers = { Pump12Gauge, PumpHesh };
+
+	/// <summary>
 	/// No primary (docs/LOADOUT.md L-D1): the large slot's id when a kit carries none.
 	/// <see cref="Loadout.NoPrimary"/>, which lives in <c>Scripts/Sim</c> so that the
 	/// rules testable without the engine can name it.
@@ -179,11 +218,14 @@ public static class WeaponCatalog
 	public static readonly byte[] LargeWeapons = { Dmr, Rifle, Launcher };
 
 	/// <summary>
-	/// The primaries in the loadout panel's order, keys 1 to 4 (docs/LOADOUT.md §7.2):
-	/// none, then the default kit's rifle, then the rest. Presentation only; what a
-	/// record or a request names a primary by is <see cref="LargeWeapons"/>.
+	/// The primaries in the loadout panel's order, keys 1 and 2 (docs/LOADOUT.md §7.2): none,
+	/// then the default kit's rifle. The DMR and the launcher are no longer a player's to
+	/// choose (docs/LOADOUT_V2.md LR-D2, LR2): the marksman build and the HESH pump take their
+	/// jobs, and their ids stay in the catalog for demos, units and the agent's old
+	/// <c>loadout</c> form. Presentation only; what a record or a request names a primary by
+	/// is <see cref="LargeWeapons"/>.
 	/// </summary>
-	public static readonly byte[] PanelPrimaries = { None, Rifle, Dmr, Launcher };
+	public static readonly byte[] PanelPrimaries = { None, Rifle };
 
 	public static WeaponDefinition[] Definitions { get; private set; } = System.Array.Empty<WeaponDefinition>();
 
@@ -215,6 +257,15 @@ public static class WeaponCatalog
 	/// are tuned.
 	/// </summary>
 	public static float ReferenceWeightKg { get; private set; } = Loadout.BaseKitWeightKg;
+
+	/// <summary>
+	/// The parts table every build is computed from (docs/LOADOUT_V2.md §4.1, LR-D3):
+	/// <c>Weapons/primary/parts.tres</c>'s barrels, stocks and optics, with the receivers
+	/// read off their catalog weapons (<see cref="WeaponDefinition.ToReceiverPart"/>). The
+	/// plan's table (<see cref="PrimaryParts.Plan"/>) until <see cref="Load"/> runs, and if
+	/// the file or a receiver is missing, which <see cref="Load"/> reports as an error.
+	/// </summary>
+	public static PrimaryParts Parts { get; private set; } = PrimaryParts.Plan;
 
 	public static bool IsLoaded { get; private set; }
 
@@ -271,9 +322,155 @@ public static class WeaponCatalog
 		Projectiles = projectiles;
 		Aim = aim;
 		Carry = carry;
+		Parts = LoadParts(definitions);
 		ReferenceWeightKg = Loadout.WeightKg(DefaultLoadout, carry);
 		IsLoaded = true;
+
+		foreach (byte id in Receivers())
+		{
+			string mismatch = ReferenceMismatch(id);
+			if (mismatch != null)
+			{
+				// Not fatal: the build is what a player fires. But the id's own numbers are
+				// what a demo, a unit or an old request naming it gets, and those should be
+				// the gun the build is.
+				GD.PushError($"[combat] receiver {id} ({NameOf(id)}) is not its reference build: {mismatch}");
+			}
+		}
 	}
+
+	/// <summary>
+	/// The parts table from <see cref="PartsPath"/> and the receivers' definitions; the
+	/// plan's table, with an error, when either is missing or broken.
+	/// </summary>
+	private static PrimaryParts LoadParts(WeaponDefinition[] definitions)
+	{
+		var table = GD.Load<PrimaryPartsDefinition>(PartsPath);
+		string problem = table == null ? $"missing at {PartsPath}" : table.Problem();
+		ReceiverPart[] rifles = ReceiversOf(RifleReceivers, definitions, ref problem);
+		ReceiverPart[] pumps = ReceiversOf(PumpReceivers, definitions, ref problem);
+		if (problem != null)
+		{
+			GD.PushError($"[combat] primary parts: {problem}; building from the plan's table");
+			return PrimaryParts.Plan;
+		}
+
+		return table.ToParts(rifles, pumps);
+	}
+
+	private static ReceiverPart[] ReceiversOf(byte[] ids, WeaponDefinition[] definitions, ref string problem)
+	{
+		var parts = new ReceiverPart[ids.Length];
+		for (int i = 0; i < ids.Length; i++)
+		{
+			parts[i] = ids[i] < definitions.Length ? definitions[ids[i]]?.ToReceiverPart() : null;
+			if (parts[i] == null)
+			{
+				problem ??= $"weapon {ids[i]} is not a receiver";
+			}
+		}
+
+		return parts;
+	}
+
+	/// <summary>Every receiver's catalog id: the rifle's, then the pump's.</summary>
+	public static System.Collections.Generic.IEnumerable<byte> Receivers()
+	{
+		foreach (byte id in RifleReceivers)
+		{
+			yield return id;
+		}
+
+		foreach (byte id in PumpReceivers)
+		{
+			yield return id;
+		}
+	}
+
+	/// <summary>Which platform a weapon is a receiver of; none for any other weapon.</summary>
+	public static Platform PlatformOf(byte id) =>
+		Loadout.IndexOf(id, RifleReceivers) >= 0 ? Platform.Rifle
+		: Loadout.IndexOf(id, PumpReceivers) >= 0 ? Platform.Pump
+		: Platform.None;
+
+	/// <summary>
+	/// The catalog id of a build's receiver: what its shots are fired as (LR-D3). <see cref="None"/>
+	/// for no primary, or a receiver byte this build has no weapon for.
+	/// </summary>
+	public static byte ReceiverOf(in PrimaryBuild build)
+	{
+		byte[] ids = build.Platform switch
+		{
+			Platform.Rifle => RifleReceivers,
+			Platform.Pump => PumpReceivers,
+			_ => System.Array.Empty<byte>(),
+		};
+		return build.Receiver < ids.Length ? ids[build.Receiver] : None;
+	}
+
+	/// <summary>
+	/// The build a receiver's own definition describes (docs/LOADOUT_V2.md LR-D3): a rifle's
+	/// with the standard barrel, the telescoping stock, the reflex sight and the standard
+	/// magazine, starting in the definition's mode; a pump's with the standard barrel, the
+	/// full stock and the full tube. For the 5.56 that is the default build, today's rifle
+	/// (LR-D4). <see cref="PrimaryBuild.None"/> for a weapon that is not a receiver.
+	/// </summary>
+	public static PrimaryBuild ReferenceBuild(byte id)
+	{
+		int rifle = Loadout.IndexOf(id, RifleReceivers);
+		if (rifle >= 0)
+		{
+			FireMode mode = Definition(id)?.FireMode == FireMode.Semi ? FireMode.Semi : FireMode.Auto;
+			return PrimaryBuild.Rifle((byte)rifle, PrimaryBuild.BarrelStandard, PrimaryBuild.StockTelescoping,
+				PrimaryBuild.OpticReflex, PrimaryBuild.MagazineStandard, mode);
+		}
+
+		int pump = Loadout.IndexOf(id, PumpReceivers);
+		return pump >= 0
+			? PrimaryBuild.Pump((byte)pump, PrimaryBuild.BarrelStandard, PrimaryBuild.StockFull, PrimaryBuild.TubeFull)
+			: PrimaryBuild.None;
+	}
+
+	/// <summary>
+	/// How a receiver's own numbers differ from its reference build's as <see cref="Parts"/>
+	/// computes it — mode, cadence, magazine, reload, sights, carry and muzzle velocity — or
+	/// null when they agree. For the 5.56 this is LR2's "the default build's stats from the
+	/// catalog equal <c>rifle.tres</c>", checked at every load.
+	/// </summary>
+	public static string ReferenceMismatch(byte id)
+	{
+		WeaponDefinition definition = Definition(id);
+		PrimaryBuild build = ReferenceBuild(id);
+		if (definition == null || !build.HasPrimary)
+		{
+			return "not a receiver";
+		}
+
+		PrimaryStats built = PrimaryBuild.Stats(build, Parts);
+		WeaponStats own = definition.ToStats();
+		AimStats aim = definition.ToAimStats();
+		CarryStats carry = definition.ToCarryStats();
+		const float Kg = 0.005f;
+		var wrong = new System.Collections.Generic.List<string>();
+		if (own.Mode != built.Weapon.Mode) { wrong.Add($"mode {own.Mode} ≠ {built.Weapon.Mode}"); }
+		if (own.TicksBetweenShots != built.Weapon.TicksBetweenShots) { wrong.Add($"cadence {own.TicksBetweenShots} ≠ {built.Weapon.TicksBetweenShots} ticks"); }
+		if (own.MagazineSize != built.Weapon.MagazineSize) { wrong.Add($"magazine {own.MagazineSize} ≠ {built.Weapon.MagazineSize}"); }
+		if (own.ReloadTicks != built.Weapon.ReloadTicks) { wrong.Add($"reload {own.ReloadTicks} ≠ {built.Weapon.ReloadTicks} ticks"); }
+		if (!Mathf.IsEqualApprox(aim.Magnification, built.Aim.Magnification)) { wrong.Add($"magnification {aim.Magnification} ≠ {built.Aim.Magnification}"); }
+		if (aim.RaiseTicks != built.Aim.RaiseTicks) { wrong.Add($"aim {aim.RaiseTicks} ≠ {built.Aim.RaiseTicks} ticks"); }
+		if (aim.IsScoped != built.Aim.IsScoped) { wrong.Add("scope"); }
+		if (Mathf.Abs(carry.WeightKg - built.Carry.WeightKg) > Kg) { wrong.Add($"{carry.WeightKg} ≠ {built.Carry.WeightKg} kg"); }
+		if (carry.PouchRounds != built.Carry.PouchRounds) { wrong.Add($"{carry.PouchRounds} ≠ {built.Carry.PouchRounds} rounds a spare"); }
+		if (Mathf.Abs(carry.PouchWeightKg - built.Carry.PouchWeightKg) > Kg) { wrong.Add($"a spare {carry.PouchWeightKg} ≠ {built.Carry.PouchWeightKg} kg"); }
+		if (!Mathf.IsEqualApprox(RoundFor(id).MuzzleVelocity, built.MuzzleVelocity)) { wrong.Add($"{RoundFor(id).MuzzleVelocity} ≠ {built.MuzzleVelocity} m/s"); }
+		return wrong.Count == 0 ? null : string.Join(", ", wrong);
+	}
+
+	/// <summary>What a build is (§4.1): its weapon, carry, recoil and sights, computed from <see cref="Parts"/>.</summary>
+	public static PrimaryStats StatsOf(in PrimaryBuild build) => PrimaryBuild.Stats(build, Parts);
+
+	/// <summary>What carrying a build and one rig item of its ammunition costs (docs/LOADOUT_V2.md §4.3); nothing for no primary.</summary>
+	public static CarryStats CarryFor(in PrimaryBuild build) => StatsOf(build).Carry;
 
 	public static WeaponDefinition Definition(byte id) =>
 		id < Definitions.Length ? Definitions[id] : null;

@@ -63,12 +63,22 @@ public readonly struct ProjectileStats
 	/// </summary>
 	public readonly bool MakesSmoke;
 
+	/// <summary>
+	/// What the round does against a piece of body armour's protection class
+	/// (docs/LOADOUT_V2.md LR-D9): 1 for every round that existed before builds — the units'
+	/// 5.56 and 7.62 included, which therefore meet armour exactly as they did (§4.6) — and
+	/// the receiver's for a build's round: .300 1.5, .308 3.0, .50 5.0, buckshot and HESH 0.
+	/// Never negative. Read by the damage rule from LR4; a blast ignores it.
+	/// </summary>
+	public readonly float Penetration;
+
 	public ProjectileStats(in ProjectileParams physics, float muzzleVelocity, float damage,
 		float explosionRadiusMeters = 0f, float explosionDamage = 0f,
 		float lifetimeSeconds = SimConfig.MaxProjectileLifetimeSeconds, float sweepRadiusMeters = 0f,
 		bool fused = false, float vehicleDamageScale = 1f, float structureDamageScale = 1f,
-		float vehicleImpactDamage = 0f, bool makesSmoke = false)
+		float vehicleImpactDamage = 0f, bool makesSmoke = false, float penetration = DefaultPenetration)
 	{
+		Penetration = float.IsFinite(penetration) ? MathF.Max(penetration, 0f) : DefaultPenetration;
 		MakesSmoke = makesSmoke;
 		Physics = physics;
 		MuzzleVelocity = MathF.Max(muzzleVelocity, 0f);
@@ -82,6 +92,9 @@ public readonly struct ProjectileStats
 		StructureDamageScale = MathF.Max(structureDamageScale, 0f);
 		VehicleImpactDamage = float.IsFinite(vehicleImpactDamage) ? MathF.Max(vehicleImpactDamage, 0f) : 0f;
 	}
+
+	/// <summary>A round's penetration when it names none: the 5.56's, at which every vest meets it as before builds (LR-D9).</summary>
+	public const float DefaultPenetration = 1f;
 
 	/// <summary>A direct hit's damage on a crew vehicle (GV-D10): <see cref="VehicleImpactDamage"/> when the round has one, else <see cref="Damage"/>.</summary>
 	public float DirectDamageAgainstCrewVehicle => VehicleImpactDamage > 0f ? VehicleImpactDamage : Damage;

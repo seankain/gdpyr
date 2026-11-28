@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://Scripts/Fps/WeaponDefinition.cs" id="1_weapondef"]
+[ext_resource type="Resource" path="res://Weapons/projectiles/hesh_2bore.tres" id="2_projectile"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_pump_hesh"]
+size = Vector3(0.16, 0.16, 0.7)
+
+[resource]
+script = ExtResource("1_weapondef")
+Name = &"pump_hesh"
+Slot = 2
+Position = Vector3(0.2, -0.2, -0.5)
+Rotation = Vector3(0, 0, 0)
+Scale = Vector3(1, 1, 1)
+Mesh = SubResource("BoxMesh_pump_hesh")
+DamageAmount = 0.0
+FireMode = 3
+RoundsPerMinute = 40.0
+MagazineSize = 2
+ReloadSeconds = 1.25
+IsMelee = false
+AimMagnification = 1.1
+AimSeconds = 0.38
+AimPosition = Vector3(0, -0.1, -0.45)
+Projectile = ExtResource("2_projectile")
+CarryWeightKg = 6.65
+PouchRounds = 2
+PouchWeightKg = 1.0
+ReceiverName = "hesh"
+ReceiverLabel = "2-bore HESH"
+Pellets = 1
+KickDegrees = 7.0
+KickRecoveryDegreesPerSecond = 6.0
+KickYawPattern = PackedFloat32Array(0.3, -0.3, 0.4, -0.4, 0.3, -0.3, 0.4, -0.4)
+ReceiverWeightKg = 3.4
+BarrelWeightKg = 1.6
+Capacities = PackedInt32Array(1, 2)
+CapacityWeightsKg = PackedFloat32Array(0.6, 1.05)
+CarrierRounds = 2
+CarrierWeightKg = 1.0
+ReceiverAimSeconds = 0.08
+Shot = 6
