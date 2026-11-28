@@ -1,0 +1,172 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loadout: rifle bench</title>
+<link rel="stylesheet" href="style.css"><script src="art.js"></script>
+<style>
+  .pcard { position: absolute; top: 52px; width: 252px; height: 142px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel-2); padding: 10px 12px; }
+  .pcard.on { border-color: var(--accent); background: #211c15; box-shadow: 0 0 0 3px rgba(226,163,68,.14); }
+  .pcard .nm { font-size: 16px; font-weight: 700; }
+  .pcard .sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .pcard .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 8px; margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .pcard .grid b { display: block; color: var(--text); font-size: 13px; font-weight: 600; }
+  .pcard .tag { position: absolute; right: 10px; top: 10px; }
+  .platform { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); }
+  .platform span { padding: 6px 14px; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); border-radius: 3px; }
+  .platform span.on { background: var(--panel-3); color: var(--text); }
+  table.mini { width: calc(100% - 32px); margin: 4px 16px 0; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  table.mini th { color: var(--muted); font-weight: 500; font-size: 10.5px; text-align: right; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  table.mini td { text-align: right; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  table.mini th:first-child, table.mini td:first-child { text-align: left; }
+</style></head>
+<body><div class="screen">
+
+<div class="top">
+  <div class="brand">LOADOUT</div>
+  <div class="pill accent">Weapon locker · take now</div>
+  <div class="tabs"><div class="tab">KIT</div><div class="tab on">PRIMARY<span class="k">TAB</span></div><div class="tab">PRESETS</div></div>
+  <div class="spacer"></div>
+  <div class="platform"><span class="on">RIFLE</span><span>PUMP</span></div>
+  <div class="preset"><span class="lbl">Build</span> Battle rifle <span class="muted">▾</span></div>
+  <div class="btn ghost">Close <span class="k">ESC</span></div>
+</div>
+
+<div class="panel" id="stage" style="left:24px; top:80px; width:1080px; height:560px;">
+  <div class="ph">RIFLE <span class="n">click a part, or</span> <span class="kbd">Q</span><span class="kbd">E</span> <span class="n">to step through them</span><span class="r">5.20 kg</span></div>
+</div>
+
+<div class="panel" id="picker" style="left:24px; top:656px; width:1080px; height:208px;">
+  <div class="ph">RECEIVER <span class="n">sets the cartridge: damage, penetration, rate, recoil and what a magazine holds</span><span class="r" style="color:var(--muted)">← → browse · Enter fit</span></div>
+</div>
+
+<div class="panel" id="stats" style="left:1120px; top:80px; width:456px; height:784px;">
+  <div class="ph">STATS <span class="n">against the kit as opened</span><span class="r" style="color:var(--muted)">5.56 default</span></div>
+</div>
+
+<div class="foot">
+  <div class="cell" style="width:430px;">
+    <div class="lab" style="display:flex;justify-content:space-between;"><span>LOAD</span><span class="mono" style="font-weight:500;letter-spacing:0;">default 11.2 · speed floor 26.2 kg</span></div>
+    <div style="display:flex;align-items:baseline;gap:14px;"><div class="big">21.7<small>kg</small></div><span class="mono bad" style="font-size:12px;">+4.0 vs opened</span></div>
+    <div class="bar" id="loadbar"></div>
+  </div>
+  <div class="cell" style="width:250px;">
+    <div class="lab">SPEED</div>
+    <div class="big">79<small>%</small> <span class="mono muted" style="font-size:13px;margin-left:6px;">4.0 / 6.3 m/s</span></div>
+    <div class="note"><span class="good">✓</span> sprint fast enough to slide</div>
+  </div>
+  <div class="cell" style="width:300px;">
+    <div class="lab">AMMUNITION</div>
+    <div class="mono" style="font-size:13px;line-height:1.6;">.308 <b>20 + 80</b> · pistol <b>12 + 24</b><br><span class="muted">4 chest slots now hold .308 / 20</span></div>
+  </div>
+  <div class="cell" style="flex:1; flex-direction:row; align-items:center; justify-content:flex-end; gap:10px;">
+    <div class="btn ghost">Revert <span class="k">⌫</span></div>
+    <div class="btn ghost">Default <span class="k">D</span></div>
+    <div class="btn primary" style="padding:12px 20px;">TAKE KIT <span class="k">ENTER</span></div>
+  </div>
+</div>
+
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const html = (el, s) => el.insertAdjacentHTML("beforeend", s);
+const cfg = { receiver: "308", barrel: "standard", stock: "telescoping", optic: "medium", magazine: "extended", bipod: false };
+
+// ---------- stage ----------
+const ST = $("stage");
+const vb = [40, 0, 940, 340], W = 1000, sc = W / vb[2], gx = 40, gy = 120;
+const r = rifle(cfg, { sel: "receiver", ghostBipod: true });
+html(ST, `<svg style="position:absolute;left:${gx}px;top:${gy}px;" width="${W}" height="${vb[3] * sc}" viewBox="${vb.join(" ")}">${r.svg}</svg>`);
+const P = ([x, y]) => [gx + (x - vb[0]) * sc, gy + (y - vb[1]) * sc];
+const chips = [
+  { key: "stock", x: 30, y: 58, t: "STOCK", kg: "0.3 kg", v: "Telescoping", s: "recoil ×1.00 · aim +0.00 s", a: r.anchors.stock },
+  { key: "optic", x: 300, y: 52, t: "OPTIC", kg: "0.5 kg", v: "Medium · 2.5×", s: "aim +0.06 s · sight picture", a: r.anchors.optic },
+  { key: "barrel", x: 830, y: 58, t: "BARREL", kg: "1.2 kg", v: "Standard", s: "400 m/s · cone 0.10°", a: r.anchors.barrel },
+  { key: "receiver", x: 30, y: 404, t: "RECEIVER", kg: "2.1 kg", v: ".308 · semi", s: "60 dmg · pen 3.0 · 180 rpm", a: [r.anchors.receiver[0] + 30, 166], sel: true },
+  { key: "magazine", x: 560, y: 430, t: "MAGAZINE", kg: "1.1 kg", v: "Extended · 20", s: "10 / 20 / 50 for .308", a: r.anchors.magazine },
+  { key: "bipod", x: 830, y: 404, t: "BIPOD", kg: "+0.4 kg", v: "—", s: "recoil ×0.4 crouched, still", a: r.anchors.bipod, ghost: true },
+];
+let lines = "";
+for (const c of chips) {
+  html(ST, `<div class="chip ${c.sel ? "sel" : ""}" style="left:${c.x}px;top:${c.y}px;width:216px;">
+    <div class="t"><span>${c.t}</span><span class="kg">${c.kg}</span></div>
+    <div class="v" style="${c.ghost ? "color:var(--faint)" : ""}">${c.v}</div><div class="s">${c.s}</div>
+    ${c.ghost ? `<div class="toggle"><i></i>fit bipod</div>` : ""}</div>`);
+  const [ax, ay] = P(c.a);
+  const top = c.y < 200;
+  const cx = c.x + 108, cy = top ? c.y + (c.ghost ? 100 : 74) : c.y;
+  lines += `<path class="lead ${c.sel ? "sel" : ""}" d="M${cx} ${cy} L${cx} ${top ? cy + 12 : cy - 12} L${ax} ${ay}"/><circle class="dot ${c.sel ? "sel" : ""}" cx="${ax}" cy="${ay}" r="4.5"/>`;
+}
+html(ST, `<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1080" height="560">${lines}</svg>`);
+// scale bar
+const [m0] = P([r.ends.stock, 0]), [m1] = P([r.ends.muzzle, 0]);
+html(ST, `<svg style="position:absolute;left:0;top:0" width="1080" height="560"><path d="M${m0} 530 L${m0} 538 L${m1} 538 L${m1} 530" stroke="#5d6870" fill="none"/>
+  <text x="${(m0 + m1) / 2}" y="552" text-anchor="middle" fill="#8b979f" font-family="JetBrains Mono" font-size="11">overall length follows stock + receiver + barrel</text></svg>`);
+
+// ---------- picker ----------
+const PK = $("picker");
+const recv = [
+  { nm: "5.56 mm / .223", sub: "auto · 600 rpm", d: 20, p: "1.0", k: "0.30°", kg: "1.7", m: "30 / 60 / 200", tag: "" },
+  { nm: ".300", sub: "auto · 514 rpm", d: 26, p: "1.5", k: "0.42°", kg: "1.7", m: "30 / 60 / 200", tag: "" },
+  { nm: ".308", sub: "semi · 180 rpm", d: 60, p: "3.0", k: "1.60°", kg: "2.1", m: "10 / 20 / 50", tag: "FITTED", on: true },
+  { nm: ".50", sub: "semi · 60 rpm", d: 110, p: "5.0", k: "4.50°", kg: "5.2", m: "5 / 10 / 20", tag: "" },
+];
+recv.forEach((c, i) => {
+  html(PK, `<div class="pcard ${c.on ? "on" : ""}" style="left:${16 + i * 264}px;">
+    <div class="nm">${c.nm}</div><div class="sub">${c.sub}</div>
+    ${c.tag ? `<div class="tag pill accent" style="padding:2px 7px;font-size:10px;">${c.tag}</div>` : ""}
+    <div class="grid"><div>damage<b>${c.d}</b></div><div>pen.<b>${c.p}</b></div><div>kick<b>${c.k}</b></div>
+    <div>receiver<b>${c.kg} kg</b></div><div style="grid-column: span 2">magazines<b>${c.m}</b></div></div></div>`);
+});
+
+// ---------- stats ----------
+const S = $("stats");
+const rows = [
+  ["Damage", 60, 20, 110, "60", "+40", 1],
+  ["Penetration", 3.0, 1.0, 5, "3.0", "+2.0", 1],
+  ["Fire rate", 180, 600, 600, "180 rpm", "semi", -1],
+  ["Recoil / shot", 1.6, 0.3, 4.5, "1.60°", "+1.30", -1],
+  ["Muzzle vel.", 400, 340, 500, "400 m/s", "+60", 1],
+  ["Aim time", 0.26, 0.18, 0.6, "0.26 s", "+0.08", -1],
+  ["Reload", 2.76, 2.2, 4, "2.76 s", "+0.56", -1],
+  ["Magazine", 20, 30, 60, "20", "−10", 1],
+  ["Weight", 5.2, 3.6, 12, "5.20 kg", "+1.60", -1],
+];
+let rh = `<div style="padding-top:8px;">`;
+for (const [n, v, base, max, txt, d, good] of rows) {
+  const better = (v - base) * good > 0, same = v === base;
+  const cls = same ? "" : better ? "up" : "down";
+  rh += `<div class="stat"><div class="n">${n}</div><div class="sbar"><b class="${cls}" style="width:${Math.min(v / max, 1) * 100}%"></b><u style="left:${Math.min(base / max, 1) * 100}%"></u></div>
+    <div class="val">${txt}<span class="d ${same ? "muted" : better ? "good" : "bad"}">${d}</span></div></div>`;
+}
+html(S, rh + `</div>`);
+
+// ballistics chart
+const cur = [[0, 0], [25, 0.02], [50, 0.08], [75, 0.18], [100, 0.32], [150, 0.75], [200, 1.37], [250, 2.21], [300, 3.27]];
+const def = [[0, 0], [25, 0.03], [50, 0.11], [75, 0.25], [100, 0.46], [150, 1.07], [200, 1.97], [250, 3.21], [300, 4.81]];
+const cw = 400, ch = 150, X = (m) => 36 + m / 300 * (cw - 50), Y = (d) => 14 + d / 5 * (ch - 34);
+const path = (pts) => pts.map(([m, d], i) => `${i ? "L" : "M"}${X(m).toFixed(1)} ${Y(d).toFixed(1)}`).join(" ");
+let g = "";
+for (const d of [0, 1, 2, 3, 4, 5]) g += `<line x1="${X(0)}" x2="${X(300)}" y1="${Y(d)}" y2="${Y(d)}" stroke="#222a30"/><text x="${X(0) - 6}" y="${Y(d) + 4}" text-anchor="end" fill="#5d6870" font-size="10" font-family="JetBrains Mono">${d}</text>`;
+for (const m of [0, 100, 200, 300]) g += `<text x="${X(m)}" y="${ch - 2}" text-anchor="middle" fill="#5d6870" font-size="10" font-family="JetBrains Mono">${m} m</text>`;
+g += `<path d="${path(def)}" stroke="#8b979f" stroke-width="1.6" stroke-dasharray="5 4" fill="none"/>`;
+g += `<path d="${path(cur)}" stroke="#e2a344" stroke-width="2.4" fill="none"/>`;
+g += `<circle cx="${X(200)}" cy="${Y(1.37)}" r="3.5" fill="#e2a344"/><text x="${X(200) + 8}" y="${Y(1.37) - 6}" fill="#e2a344" font-size="11" font-family="JetBrains Mono">1.37 m</text>`;
+g += `<circle cx="${X(200)}" cy="${Y(1.97)}" r="3" fill="#8b979f"/><text x="${X(200) + 8}" y="${Y(1.97) + 14}" fill="#8b979f" font-size="11" font-family="JetBrains Mono">1.97 m</text>`;
+html(S, `<div style="position:absolute;left:16px;right:16px;top:390px;border-top:1px solid var(--line);padding-top:10px;">
+  <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);"><span>DROP BELOW THE BORE</span>
+  <span style="letter-spacing:0;font-weight:500;"><span class="acc">━ .308 · 400 m/s</span> &nbsp; <span>┅ 5.56 · 340 m/s</span></span></div>
+  <svg width="${cw}" height="${ch}" style="margin-top:6px">${g}</svg>
+  <div class="note">The integrator every peer runs (<span class="mono">Ballistics.Step</span>), fired level; no zeroing.</div></div>`);
+
+html(S, `<div style="position:absolute;left:0;right:0;top:620px;border-top:1px solid var(--line);padding-top:10px;">
+  <div style="padding:0 16px;font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);">TORSO HITS TO KILL, FULL VEST</div>
+  <table class="mini"><tr><th>Round</th><th>none</th><th>light</th><th>medium</th><th>heavy</th></tr>
+  <tr><td class="acc">.308</td><td>2</td><td>2</td><td>3</td><td>4</td></tr>
+  <tr><td class="muted">5.56</td><td class="muted">5</td><td class="muted">7</td><td class="muted">8</td><td class="muted">10</td></tr></table>
+  <div class="note" style="padding:8px 16px 0;">Penetration 3.0 keeps 20 % of a light vest's share and 60 % of a medium's.</div></div>`);
+
+const lb = $("loadbar"); const tot = 35;
+lb.style.position = "relative"; lb.style.overflow = "visible";
+lb.innerHTML = [[7.2, "#9aa5ad"], [5.7, "#c9a54a"], [8.8, "#7f8c5c"]].map(([kg, col]) => `<b style="width:${kg / tot * 100}%;background:${col}"></b>`).join("") +
+  `<u style="position:absolute;left:${11.2 / tot * 100}%;top:-4px;bottom:-4px;width:2px;background:#dfe4e7"></u>` +
+  `<u style="position:absolute;left:${26.2 / tot * 100}%;top:-4px;bottom:-4px;width:2px;background:#e2705f"></u>`;
+</script>
+</body></html>

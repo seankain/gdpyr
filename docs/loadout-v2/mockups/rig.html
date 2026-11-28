@@ -1,0 +1,108 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loadout: chest rig</title>
+<link rel="stylesheet" href="style.css"><script src="art.js"></script>
+<style>
+  .cap { position: absolute; left: 16px; right: 16px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .cap b { color: var(--text); font-weight: 600; }
+  .tip { position: absolute; padding: 7px 10px; border-radius: 4px; font-size: 11.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+  .tip.ok { background: #1d2f23; border: 1px solid #3e7a52; color: #bfe6cb; }
+  .tip.bad { background: #331e1b; border: 1px solid #8a4236; color: #f2c2b9; }
+  .tip.acc { background: #2f2617; border: 1px solid #8a6427; color: #f1d6a8; }
+  table.rules { position: absolute; left: 24px; top: 640px; width: 1000px; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
+  table.rules th { text-align: left; font-size: 10.5px; letter-spacing: .14em; color: var(--muted); font-weight: 700; padding: 8px 12px; border-bottom: 1px solid var(--line-2); }
+  table.rules td { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  table.rules td.m { font-family: var(--mono); font-size: 12px; }
+</style></head>
+<body><div class="screen">
+
+<div class="top">
+  <div class="brand">LOADOUT</div>
+  <div class="pill info">Next spawn</div>
+  <div class="tabs"><div class="tab on">KIT</div><div class="tab">PRIMARY<span class="k">TAB</span></div><div class="tab">PRESETS</div></div>
+  <div class="spacer"></div>
+  <div class="note" style="font-size:13px;">Chest rig · interaction states</div>
+</div>
+
+<div id="panes"></div>
+
+<table class="rules">
+  <tr><th style="width:160px">ITEM</th><th style="width:220px">FITS</th><th style="width:120px">ONE IS</th><th style="width:70px">LIMIT</th><th>NOTES</th></tr>
+  <tr><td>Primary magazine</td><td>any slot</td><td class="m">0.5–1.4 kg</td><td class="m">10</td><td class="muted">Always the primary's current magazine type: 30 / 60 rounds of 5.56, 10 / 20 of .308, …</td></tr>
+  <tr><td>Drum</td><td>two chest slots, side by side</td><td class="m">2.4–3.9 kg</td><td class="m">2</td><td class="muted">C1+C2 or C3+C4. Never on the cummerbund.</td></tr>
+  <tr><td>Shell carrier</td><td>any slot</td><td class="m">0.3 / 1.0 kg</td><td class="m">10</td><td class="muted">Pump only: six 12 ga shells, or two 2-bore HESH rounds.</td></tr>
+  <tr><td>Pistol magazine</td><td>any slot</td><td class="m">0.25 kg</td><td class="m">10</td><td class="muted">12 rounds. The pistol's loaded magazine is in the base kit.</td></tr>
+  <tr><td>Frag grenade</td><td>any slot</td><td class="m">0.4 kg</td><td class="m">4</td><td class="muted">The fifth is refused; the tray's card greys out at four.</td></tr>
+</table>
+
+<div class="panel" style="left:24px; top:888px; width:1552px; height:92px;">
+  <div class="note" style="padding:14px 18px; font-size:12.5px; line-height:1.7;">
+    <b style="color:var(--text);letter-spacing:.12em;font-size:10.5px;">WHEN THE PRIMARY CHANGES</b> &nbsp;
+    Its magazine items change type where they sit: switching 5.56 / 30 to .308 / 20 turns four rifle-magazine slots into four .308 ones, and the footer shows the new weight.
+    A type that cannot sit where an old one did — a drum on the cummerbund — empties that slot and says so in the footer (<span class="mono">2 magazines removed: drums go in chest pairs</span>).
+    Switching rifle to pump turns magazines into shell carriers the same way.
+  </div>
+</div>
+
+<div class="panel" style="left:1048px; top:632px; width:528px; height:236px;">
+  <div class="ph">WITHOUT A MOUSE</div>
+  <div class="note" style="padding:12px 16px; font-size:12.5px; line-height:1.9;">
+    <span class="kbd">←</span><span class="kbd">→</span><span class="kbd">↑</span><span class="kbd">↓</span> move between slots, C1–C4 then W1–W6<br>
+    <span class="kbd">1</span> primary magazine · <span class="kbd">2</span> pistol magazine · <span class="kbd">3</span> grenade, into the focused slot<br>
+    <span class="kbd">Del</span> empty it · <span class="kbd">F</span> fill the chest with magazines<br>
+    The same actions a drag makes, so a bot's or an agent's kit request is the same ten-slot list (§5.2).
+  </div>
+</div>
+
+</div>
+<script>
+const panes = document.getElementById("panes");
+const S = 468 / 560, PW = 504, PX = [24, 548, 1072], PY = 80, RX = 18, RY = 58;
+const slotBox = (pane, i, span = 1) => {
+  const r = RIG[i];
+  return { x: PX[pane] + RX + r.x * S, y: PY + RY + r.y * S, w: (span === 2 ? r.w * 2 + 6 : r.w) * S, h: r.h * S };
+};
+const cursor = (x, y) => `<svg style="position:absolute;left:${x}px;top:${y}px;overflow:visible" width="20" height="24"><path d="M0 0 L0 18 L5 13.5 L8.5 21 L11.5 19.6 L8 12.5 L14 12.5 Z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>`;
+const ghost = (kind, x, y, w, h) => `<svg style="position:absolute;left:${x}px;top:${y}px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.6))" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="6" fill="rgba(42,49,39,.85)" stroke="#e2a344" stroke-width="1.5"/>${item(kind, 0, 6, w, h - 6)}</svg>`;
+
+const cases = [
+  {
+    title: "1 · Dragging a rifle magazine", n: "5.56 · 30",
+    slots: [{ kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, null, { kind: "pmag", n: 12 }, null, null, { kind: "frag" }, { kind: "frag" }, null],
+    hl: { 3: "target", 5: "ok", 6: "ok", 9: "ok" }, ghost: { kind: "mag", slot: 3, dx: 14, dy: 30, w: 50, h: 108 },
+    tip: { cls: "acc", slot: 3, text: "C4 · chest · reloads in 2.2 s", dx: -40, dy: -40 },
+    cap: `Every empty slot lights up: <b>any slot takes any one item</b>. Over a chest slot the hint says the reload time; over the cummerbund it says <b>2.5 s</b>, the 0.3 s it costs to reach.<br>Footer while dragging: <span class="mono">load 17.7 → 18.2 kg · speed 87 → 86 %</span>.`,
+  },
+  {
+    title: "2 · Dragging a 200-round drum", n: "5.56 · 200",
+    slots: [{ kind: "drum", span: 2, n: 200 }, null, null, null, null, null, { kind: "pmag", n: 12 }, { kind: "frag" }, null, null],
+    hl: { 2: "target", 3: "target", 4: "bad", 5: "bad", 8: "bad", 9: "bad" }, pair: true, ghost: { kind: "drum", slot: 2, dx: 30, dy: 26, w: 110, h: 100 },
+    tip: { cls: "bad", slot: 5, text: "W2 · a drum needs two chest slots", dx: -30, dy: -42 },
+    cap: `The free <b>pair</b> C3+C4 lights as one target; cummerbund slots refuse it in red and say why. With both pairs full the tray's drum card greys out: <b>two drums at most</b>, 400 spare rounds, 6.6 kg.`,
+  },
+  {
+    title: "3 · Dropping onto a full slot", n: "9 mm · 12",
+    slots: [{ kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "pmag", n: 12 }, { kind: "pmag", n: 12 }, null, { kind: "frag" }, { kind: "frag" }, null],
+    hl: { 7: "target", 6: "ok", 9: "ok" }, ghost: { kind: "pmag", slot: 7, dx: 12, dy: 24, w: 44, h: 84 },
+    tip: { cls: "acc", slot: 7, text: "W4 · swap: the grenade goes back to the tray", dx: -210, dy: -42 },
+    cap: `A full slot is still a target: the drop <b>swaps</b>, and what was there returns to the tray. Right-click or <span class="kbd">Del</span> empties a slot. Nothing is ever lost from the kit without a visible step.`,
+  },
+];
+
+cases.forEach((c, p) => {
+  const x = PX[p];
+  let h = `<div class="panel" style="left:${x}px;top:${PY}px;width:${PW}px;height:530px;"><div class="ph">${c.title.toUpperCase()}<span class="r">${c.n}</span></div>`;
+  h += `<svg style="position:absolute;left:${RX}px;top:${RY}px;" width="468" height="351" viewBox="0 0 560 420">${rig(c.slots, { highlight: c.hl })}</svg>`;
+  h += `<div class="cap" style="top:${RY + 372}px;">${c.cap}</div></div>`;
+  panes.insertAdjacentHTML("beforeend", h);
+  const span = c.pair ? 2 : 1;
+  const b = slotBox(p, c.ghost.slot, span);
+  if (c.pair) {
+    panes.insertAdjacentHTML("beforeend", `<div style="position:absolute;left:${b.x - 3}px;top:${b.y - 3}px;width:${b.w + 6}px;height:${b.h + 6}px;border:2px solid #e2a344;border-radius:8px;box-shadow:0 0 0 4px rgba(226,163,68,.15)"></div>`);
+  }
+  const gx = b.x + c.ghost.dx, gy = b.y + c.ghost.dy;
+  panes.insertAdjacentHTML("beforeend", ghost(c.ghost.kind, gx, gy, c.ghost.w, c.ghost.h) + cursor(gx + c.ghost.w * 0.55, gy + c.ghost.h * 0.45));
+  const t = slotBox(p, c.tip.slot);
+  panes.insertAdjacentHTML("beforeend", `<div class="tip ${c.tip.cls}" style="left:${t.x + c.tip.dx}px;top:${t.y + c.tip.dy}px;">${c.tip.text}</div>`);
+});
+</script>
+</body></html>

@@ -50,6 +50,12 @@ dedicated-server authoritative.
   `E`, which is also the death screen's editor of the next spawn's kit; bots that rearm at the
   locker when they run dry, in kits for their roles; and the kit in the agent observation's
   vector, `gdpyr-agent-obs-4`
+- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — planned, not built: one loadout screen reachable from
+  the main menu, the pause menu, the death screen and the locker; the rifle and the DMR as one rifle
+  built from stock, optic, receiver (5.56, .300, .308, .50), magazine, barrel and bipod; a pump
+  action (12 ga or 2-bore HESH) in place of the launcher; helmet, vest and neck, arm, groin and leg
+  modules over hit regions, with penetration by round; a ten-slot chest rig filled by drag and drop;
+  recoil; mockups in `docs/loadout-v2/`
 - [`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md) — what the resource nodes do besides pay:
   a node the strategist holds is a door for its barracks (forward deployment, which the computer
   strategist uses), and a node can carry a perk for the ground force — the FPV drone, flown by

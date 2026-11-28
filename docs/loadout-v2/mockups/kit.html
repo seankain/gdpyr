@@ -1,0 +1,190 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loadout: kit</title>
+<link rel="stylesheet" href="style.css"><script src="art.js"></script>
+<style>
+  .item-card { position: absolute; width: 146px; height: 132px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel-2); }
+  .item-card .grip { position: absolute; right: 8px; top: 9px; width: 10px; height: 14px;
+    background: radial-gradient(circle, #5d6870 1.2px, transparent 1.6px) 0 0 / 5px 5px; }
+  .item-card .nm { position: absolute; left: 10px; top: 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+  .item-card .meta { position: absolute; left: 10px; bottom: 8px; right: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .item-card .meta b { color: var(--text); font-weight: 600; }
+  .item-card svg { position: absolute; left: 40px; top: 26px; }
+  .wcard { position: absolute; left: 12px; right: 12px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel-2); }
+  .wcard .h { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; color: var(--muted); }
+  .wcard .h .r { margin-left: auto; }
+  .kv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); display: flex; gap: 14px; padding: 0 12px; }
+  .kv b { color: var(--text); font-weight: 600; }
+  table.htk { width: calc(100% - 24px); margin: 6px 12px 0; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  table.htk th { text-align: right; color: var(--muted); font-weight: 500; font-size: 10.5px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  table.htk th:first-child, table.htk td:first-child { text-align: left; }
+  table.htk td { text-align: right; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+</style></head>
+<body><div class="screen">
+
+<div class="top">
+  <div class="brand">LOADOUT</div>
+  <div class="pill accent">Weapon locker · take now</div>
+  <div class="tabs">
+    <div class="tab on">KIT</div><div class="tab">PRIMARY<span class="k">TAB</span></div><div class="tab">PRESETS</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="preset"><span class="lbl">Preset</span> Rifleman <span class="muted">· edited</span> <span class="muted">▾</span></div>
+  <div class="btn ghost">Save as…</div>
+  <div class="btn ghost">Close <span class="k">ESC</span></div>
+</div>
+
+<!-- A: armour -->
+<div class="panel" id="armour" style="left:24px; top:80px; width:660px; height:784px;">
+  <div class="ph">ARMOUR <span class="n">helmet · vest · modules</span><span class="r">8.8 kg</span></div>
+</div>
+
+<!-- B: chest rig -->
+<div class="panel" id="rigp" style="left:700px; top:80px; width:500px; height:784px;">
+  <div class="ph">CHEST RIG <span class="n">4 chest · 6 cummerbund</span><span class="r">8 / 10 slots</span></div>
+</div>
+
+<!-- C: weapons -->
+<div class="panel" id="weap" style="left:1216px; top:80px; width:360px; height:784px;">
+  <div class="ph">WEAPONS</div>
+</div>
+
+<div class="foot">
+  <div class="cell" style="width:430px;">
+    <div class="lab" style="display:flex;justify-content:space-between;"><span>LOAD</span><span class="mono" style="font-weight:500;letter-spacing:0;">default 11.2 · speed floor 26.2 kg</span></div>
+    <div style="display:flex;align-items:baseline;gap:14px;"><div class="big">17.7<small>kg</small></div>
+      <div class="legend"><span><i style="background:#9aa5ad"></i>weapons 5.6</span><span><i style="background:#c9a54a"></i>ammo 3.3</span><span><i style="background:#7f8c5c"></i>armour 8.8</span></div></div>
+    <div class="bar" id="loadbar"></div>
+  </div>
+  <div class="cell" style="width:250px;">
+    <div class="lab">SPEED</div>
+    <div class="big">87<small>%</small> <span class="mono muted" style="font-size:13px;margin-left:6px;">4.4 / 7.0 m/s</span></div>
+    <div class="note"><span class="good">✓</span> sprint fast enough to slide</div>
+  </div>
+  <div class="cell" style="width:300px;">
+    <div class="lab">AMMUNITION</div>
+    <div class="mono" style="font-size:13px;line-height:1.6;">rifle <b>30 + 120</b> · pistol <b>12 + 24</b><br>grenades <b>2</b> <span class="muted">of 4</span></div>
+  </div>
+  <div class="cell" style="flex:1; flex-direction:row; align-items:center; justify-content:flex-end; gap:10px;">
+    <div class="btn ghost">Revert <span class="k">⌫</span></div>
+    <div class="btn ghost">Default <span class="k">D</span></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+      <div class="btn primary" style="padding:12px 20px;">TAKE KIT <span class="k">ENTER</span></div>
+      <div class="note" style="font-size:10.5px;">and keep it for the next spawn</div>
+    </div>
+  </div>
+</div>
+
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const html = (el, s) => el.insertAdjacentHTML("beforeend", s);
+
+// ---------------- armour panel ----------------
+const A = $("armour");
+const armour = { helmet: "standard", vest: "medium", modules: ["neck", "groin"] };
+const rigItems = [{ kind: "mag" }, { kind: "mag" }, { kind: "mag" }, { kind: "mag" }, { kind: "pmag" }, { kind: "pmag" }, null, { kind: "frag" }, { kind: "frag" }, null];
+const vb = [84, 28, 232, 712], sc = 0.87, ox = 330 - vb[2] * sc / 2, oy = 52;
+html(A, `<svg style="position:absolute;left:${ox}px;top:${oy}px;" width="${vb[2] * sc}" height="${vb[3] * sc}" viewBox="${vb.join(" ")}">${soldier(armour, { sel: "torso", rig: rigItems })}</svg>`);
+
+const chips = [
+  { side: "L", y: 60, region: "head", t: "HELMET", kg: "1.4 kg", v: "Standard", s: "prot 1 · 50% · 30 pts", seg: ["None", "Std", "Heavy"], on: 1 },
+  { side: "L", y: 214, region: "neck", t: "NECK", kg: "0.6 kg", v: "Collar", s: "prot 1 · 40% · 20 pts", tog: true },
+  { side: "L", y: 352, region: "arms", t: "ARMS", kg: "+1.6 kg", v: "—", s: "uncovered", tog: false },
+  { side: "R", y: 150, region: "torso", t: "VEST", kg: "6.0 kg", v: "Medium", s: "prot 2 · 50% · 60 pts", seg: ["None", "Light", "Med", "Heavy"], on: 2, sel: true },
+  { side: "R", y: 330, region: "groin", t: "GROIN", kg: "0.8 kg", v: "Plate", s: "prot 1 · 40% · 20 pts", tog: true },
+  { side: "R", y: 470, region: "legs", t: "LEGS", kg: "+2.4 kg", v: "—", s: "uncovered", tog: false },
+];
+let lines = "";
+for (const c of chips) {
+  const x = c.side === "L" ? 14 : 462;
+  const seg = c.seg ? `<div class="seg">${c.seg.map((o, i) => `<span class="${i === c.on ? "on" : ""}">${o}</span>`).join("")}</div>`
+    : `<div class="toggle ${c.tog ? "on" : ""}"><i></i>${c.tog ? "fitted" : "add module"}</div>`;
+  html(A, `<div class="chip ${c.sel ? "sel" : ""}" style="left:${x}px;top:${c.y}px;width:184px;">
+    <div class="t"><span>${c.t}</span><span class="kg">${c.kg}</span></div>
+    <div class="v" style="${c.v === "—" ? "color:var(--faint)" : ""}">${c.v}</div><div class="s">${c.s}</div>${seg}</div>`);
+  const [bx, by] = BODY_ANCHORS[c.region];
+  const ax = ox + (bx - vb[0]) * sc, ay = oy + (by - vb[1]) * sc;
+  const cx = c.side === "L" ? x + 184 : x, cy = c.y + 26;
+  const mid = c.side === "L" ? cx + 14 : cx - 14;
+  lines += `<path class="lead ${c.sel ? "sel" : ""}" d="M${cx} ${cy} L${mid} ${cy} L${ax} ${ay}"/><circle class="dot ${c.sel ? "sel" : ""}" cx="${ax}" cy="${ay}" r="4"/>`;
+}
+html(A, `<svg style="position:absolute;left:0;top:0;pointer-events:none" width="660" height="784">${lines}</svg>`);
+
+html(A, `<div style="position:absolute;left:16px;right:16px;bottom:16px;border-top:1px solid var(--line);padding-top:12px;">
+  <div style="display:flex;gap:18px;font-size:11.5px;color:var(--muted);align-items:center;">
+    <span style="font-weight:700;letter-spacing:.12em;font-size:10.5px;">PROTECTION CLASS</span>
+    <span><i class="sw" style="background:${TIER[1]}"></i>1 · rated to 5.56</span>
+    <span><i class="sw" style="background:${TIER[2]}"></i>2 · to .300</span>
+    <span><i class="sw" style="background:${TIER[3]}"></i>3 · to .308</span>
+    <span><i class="sw" style="background:#363e37;border:1px solid #4b564c"></i>uncovered</span></div>
+  <div class="note" style="margin-top:8px;">Covers head, neck, torso and groin: <b style="color:var(--text)">58 %</b> of hits on the assumed spread (§4.2).
+  A round above a piece's class keeps less of its share: <span class="mono">.50</span> goes through everything but a heavy plate.</div></div>`);
+
+// ---------------- rig panel ----------------
+const B = $("rigp");
+html(B, `<svg style="position:absolute;left:16px;top:58px;" width="468" height="351" viewBox="0 0 560 420">${rig([
+  { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 },
+  { kind: "pmag", n: 12 }, { kind: "pmag", n: 12 }, null, { kind: "frag" }, { kind: "frag" }, null])}</svg>`);
+html(B, `<div class="note" style="position:absolute;left:20px;right:20px;top:420px;display:flex;justify-content:space-between;">
+  <span>Reloads draw from the <b style="color:var(--text)">chest</b> first; from the cummerbund <span class="mono">+0.3 s</span>.</span>
+  <span class="mono">C1–C4 · W1–W6</span></div>`);
+html(B, `<div style="position:absolute;left:20px;top:470px;font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);">ITEMS · drag onto a slot</div>`);
+const cards = [
+  { nm: "RIFLE MAG", kind: "mag", meta: ["5.56 · 30", "0.5 kg"], on: "×4" },
+  { nm: "PISTOL MAG", kind: "pmag", meta: ["9 mm · 12", "0.25 kg"], on: "×2" },
+  { nm: "FRAG", kind: "frag", meta: ["max 4", "0.4 kg"], on: "×2" },
+];
+cards.forEach((c, i) => {
+  const x = 20 + i * 156;
+  html(B, `<div class="item-card" style="left:${x}px;top:494px;"><div class="nm">${c.nm}</div><div class="grip"></div>
+    <svg width="70" height="74" viewBox="0 0 70 74">${item(c.kind, 0, 0, 70, 74)}</svg>
+    <div class="meta"><span>${c.meta[0]}</span><span>${c.meta[1]}</span></div>
+    <div class="mono" style="position:absolute;right:10px;top:34px;font-size:15px;font-weight:600;">${c.on}</div></div>`);
+});
+html(B, `<div style="position:absolute;left:20px;right:20px;top:646px;display:flex;gap:8px;">
+  <div class="btn ghost" style="font-size:12px;">Fill chest with mags</div><div class="btn ghost" style="font-size:12px;">Default rig</div><div class="btn ghost" style="font-size:12px;">Empty rig</div></div>`);
+html(B, `<div class="note" style="position:absolute;left:20px;right:20px;top:700px;line-height:1.7;">
+  <span class="kbd">drag</span> place · <span class="kbd">right-click</span> empty a slot · <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> put a mag, pistol mag or grenade in the slot under the pointer<br>
+  A drum takes two chest slots side by side. Spare magazines of the primary are always its current magazine type.</div>`);
+
+// ---------------- weapons panel ----------------
+const C = $("weap");
+const r = rifle({});
+html(C, `<div class="wcard" style="top:54px;height:300px;">
+  <div class="h">PRIMARY <span class="pill" style="padding:2px 7px;font-size:10px;">RIFLE</span><span class="r mono" style="letter-spacing:0;font-weight:500;color:var(--text)">3.6 kg</span></div>
+  <svg style="position:absolute;left:4px;top:38px;" width="328" height="118" viewBox="60 40 880 300">${r.svg}</svg>
+  <div style="position:absolute;left:12px;right:12px;top:170px;">
+    <div style="font-size:14px;font-weight:600;">5.56 mm / .223 · standard barrel</div>
+    <div class="note mono" style="margin-top:3px;">telescoping stock · reflex · 30-round</div>
+  </div>
+  <div class="kv" style="position:absolute;left:0;top:216px;"><span>dmg <b>20</b></span><span>pen <b>1.0</b></span><span><b>600</b> rpm</span><span>kick <b>0.30°</b></span></div>
+  <div class="btn" style="position:absolute;left:12px;right:12px;bottom:10px;justify-content:center;border-color:var(--accent-dim);color:var(--accent);">Edit primary ▸ <span class="k">TAB</span></div>
+</div>`);
+html(C, `<div class="wcard" style="top:368px;height:136px;">
+  <div class="h">SECONDARY <span class="r mono" style="letter-spacing:0;font-weight:500;color:var(--text)">in base kit</span></div>
+  <svg style="position:absolute;left:14px;top:38px;" width="104" height="74" viewBox="20 20 190 140">${pistol()}</svg>
+  <div style="position:absolute;left:136px;top:40px;right:12px;">
+    <div style="font-size:14px;font-weight:600;">Pistol · 9 mm</div>
+    <div class="note mono" style="margin-top:3px;">12 loaded + 24 spare</div>
+    <div class="note" style="margin-top:6px;">Spare magazines are rig items: no rig slot, no spare.</div>
+  </div></div>`);
+html(C, `<div class="wcard" style="top:518px;height:252px;">
+  <div class="h">HITS TO KILL <span class="r" style="letter-spacing:0;font-weight:500;">expected, all regions</span></div>
+  <table class="htk"><tr><th>Round</th><th>this kit</th><th>no armour</th><th></th></tr>
+  <tr><td>5.56</td><td><b>6.7</b></td><td class="muted">4.7</td><td class="good">+43 %</td></tr>
+  <tr><td>.300</td><td><b>5.2</b></td><td class="muted">3.8</td><td class="good">+38 %</td></tr>
+  <tr><td>.308</td><td><b>2.1</b></td><td class="muted">1.9</td><td class="good">+11 %</td></tr>
+  <tr><td>.50</td><td><b>1.0</b></td><td class="muted">1.0</td><td class="muted">—</td></tr></table>
+  <div class="note" style="position:absolute;left:12px;right:12px;bottom:12px;">From the same rule the server applies (<span class="mono">BodyArmour</span>), so the panel cannot disagree with a fight.</div>
+</div>`);
+
+// load bar: 0..35 kg; default and floor marked
+const lb = $("loadbar"); const tot = 35;
+const segs = [[5.6, "#9aa5ad"], [3.3, "#c9a54a"], [8.8, "#7f8c5c"]];
+lb.style.position = "relative"; lb.style.overflow = "visible";
+lb.innerHTML = segs.map(([kg, col]) => `<b style="width:${kg / tot * 100}%;background:${col}"></b>`).join("") +
+  `<u style="position:absolute;left:${11.2 / tot * 100}%;top:-4px;bottom:-4px;width:2px;background:#dfe4e7"></u>` +
+  `<u style="position:absolute;left:${26.2 / tot * 100}%;top:-4px;bottom:-4px;width:2px;background:#e2705f"></u>`;
+</script>
+</body></html>

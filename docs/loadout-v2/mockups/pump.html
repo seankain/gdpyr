@@ -1,0 +1,180 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loadout: pump bench</title>
+<link rel="stylesheet" href="style.css"><script src="art.js"></script>
+<style>
+  .pcard { position: absolute; top: 52px; width: 338px; height: 142px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel-2); padding: 10px 12px; }
+  .pcard.on { border-color: var(--accent); background: #211c15; box-shadow: 0 0 0 3px rgba(226,163,68,.14); }
+  .pcard.hover { border-color: #8b979f; border-style: dashed; }
+  .pcard .nm { font-size: 16px; font-weight: 700; }
+  .pcard .sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .pcard .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 8px; margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .pcard .grid b { display: block; color: var(--text); font-size: 13px; font-weight: 600; }
+  .pcard .tag { position: absolute; right: 10px; top: 10px; }
+  .platform { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); }
+  .platform span { padding: 6px 14px; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); border-radius: 3px; }
+  .platform span.on { background: var(--panel-3); color: var(--text); }
+</style></head>
+<body><div class="screen">
+
+<div class="top">
+  <div class="brand">LOADOUT</div>
+  <div class="pill info">Next spawn</div>
+  <div class="tabs"><div class="tab">KIT</div><div class="tab on">PRIMARY<span class="k">TAB</span></div><div class="tab">PRESETS</div></div>
+  <div class="spacer"></div>
+  <div class="platform"><span>RIFLE</span><span class="on">PUMP</span></div>
+  <div class="preset"><span class="lbl">Build</span> Pump <span class="muted">▾</span></div>
+  <div class="btn ghost">Close <span class="k">ESC</span></div>
+</div>
+
+<div class="panel" id="stage" style="left:24px; top:80px; width:1080px; height:560px;">
+  <div class="ph">PUMP ACTION <span class="n">replaces the launcher as the second core primary</span><span class="r">3.61 kg</span></div>
+</div>
+
+<div class="panel" id="picker" style="left:24px; top:656px; width:1080px; height:208px;">
+  <div class="ph">BARREL <span class="n">sets velocity and the pattern's spread: how far the gun reaches</span><span class="r" style="color:var(--muted)">hovering: Long</span></div>
+</div>
+
+<div class="panel" id="stats" style="left:1120px; top:80px; width:456px; height:784px;">
+  <div class="ph">STATS <span class="n">fitted</span> <span class="acc mono" style="font-weight:500;letter-spacing:0;">→ long</span><span class="r" style="color:var(--muted)">12 ga</span></div>
+</div>
+
+<div class="foot">
+  <div class="cell" style="width:430px;">
+    <div class="lab" style="display:flex;justify-content:space-between;"><span>LOAD</span><span class="mono" style="font-weight:500;letter-spacing:0;">default 11.2 · speed floor 26.2 kg</span></div>
+    <div style="display:flex;align-items:baseline;gap:14px;"><div class="big">16.9<small>kg</small></div><span class="mono muted" style="font-size:12px;">long barrel: 17.3</span></div>
+    <div class="bar" id="loadbar"></div>
+  </div>
+  <div class="cell" style="width:250px;">
+    <div class="lab">SPEED</div>
+    <div class="big">89<small>%</small> <span class="mono muted" style="font-size:13px;margin-left:6px;">4.4 / 7.1 m/s</span></div>
+    <div class="note"><span class="good">✓</span> sprint fast enough to slide</div>
+  </div>
+  <div class="cell" style="width:300px;">
+    <div class="lab">AMMUNITION</div>
+    <div class="mono" style="font-size:13px;line-height:1.6;">12 ga <b>8 + 24</b> · pistol <b>12 + 24</b><br><span class="muted">4 shell carriers on the rig</span></div>
+  </div>
+  <div class="cell" style="flex:1; flex-direction:row; align-items:center; justify-content:flex-end; gap:10px;">
+    <div class="btn ghost">Revert <span class="k">⌫</span></div>
+    <div class="btn ghost">Default <span class="k">D</span></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+      <div class="btn primary" style="padding:12px 20px;">SAVE FOR NEXT SPAWN <span class="k">ENTER</span></div>
+      <div class="note" style="font-size:10.5px;">not at a locker: taken when you next spawn</div>
+    </div>
+  </div>
+</div>
+
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const html = (el, s) => el.insertAdjacentHTML("beforeend", s);
+
+// ---------- stage ----------
+const ST = $("stage");
+const vb = [40, 20, 940, 320], W = 1000, sc = W / vb[2], gx = 40, gy = 130;
+const pg = pump({ receiver: "12ga", barrel: "standard", stock: "full", tube: "full" }, { sel: "barrel" });
+html(ST, `<svg style="position:absolute;left:${gx}px;top:${gy}px;" width="${W}" height="${vb[3] * sc}" viewBox="${vb.join(" ")}">${pg.svg}</svg>`);
+const P = ([x, y]) => [gx + (x - vb[0]) * sc, gy + (y - vb[1]) * sc];
+const chips = [
+  { x: 30, y: 58, t: "STOCK", kg: "0.6 kg", v: "Full", s: "recoil ×1.00 · aims", a: pg.anchors.stock, seg: ["Full", "Pistol grip"], on: 0 },
+  { x: 330, y: 52, t: "RECEIVER", kg: "1.6 kg", v: "12 ga · buckshot", s: "9 × 12 dmg · 80 rpm pump", a: pg.anchors.receiver, seg: ["12 ga", "2-bore HESH"], on: 0 },
+  { x: 800, y: 58, t: "BARREL", kg: "0.8 kg", v: "Standard", s: "200 m/s · pattern 2.2°", a: pg.anchors.barrel, sel: true },
+  { x: 640, y: 392, t: "TUBE", kg: "0.61 kg", v: "Full · 8 shells", s: "short 5 · full 8 (12 ga cap)", a: pg.anchors.tube, seg: ["Short", "Full"], on: 1 },
+];
+let lines = "";
+for (const c of chips) {
+  const seg = c.seg ? `<div class="seg">${c.seg.map((o, i) => `<span class="${i === c.on ? "on" : ""}">${o}</span>`).join("")}</div>` : "";
+  html(ST, `<div class="chip ${c.sel ? "sel" : ""}" style="left:${c.x}px;top:${c.y}px;width:236px;">
+    <div class="t"><span>${c.t}</span><span class="kg">${c.kg}</span></div>
+    <div class="v">${c.v}</div><div class="s">${c.s}</div>${seg}</div>`);
+  const [ax, ay] = P(c.a);
+  const top = c.y < 200;
+  const cx = c.x + 118, cy = top ? c.y + (c.seg ? 104 : 74) : c.y;
+  lines += `<path class="lead ${c.sel ? "sel" : ""}" d="M${cx} ${cy} L${cx} ${top ? cy + 10 : cy - 10} L${ax} ${ay}"/><circle class="dot ${c.sel ? "sel" : ""}" cx="${ax}" cy="${ay}" r="4.5"/>`;
+}
+html(ST, `<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1080" height="560">${lines}</svg>`);
+// shells strip
+let shells = "";
+for (let i = 0; i < 8; i++) shells += `<rect x="${i * 20}" y="0" width="14" height="34" rx="2" fill="#b5443a"/><rect x="${i * 20}" y="26" width="14" height="8" fill="#c9a54a"/>`;
+html(ST, `<div style="position:absolute;left:30px;top:404px;width:560px;">
+  <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);">IN THE TUBE</div>
+  <div style="display:flex;align-items:center;gap:14px;margin-top:8px;"><svg width="160" height="34">${shells}</svg>
+  <div class="note">8 shells, loaded one at a time: <span class="mono">0.45 s</span> each, and a reload stops when you fire.</div></div>
+  <div class="note" style="margin-top:12px;padding:8px 10px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel-2);">
+  <span class="bad">●</span> The <b style="color:var(--text)">compact</b> barrel is too short for the full tube: picking it sets the tube to short (5), and says so here.</div></div>`);
+
+// ---------- picker ----------
+const PK = $("picker");
+const barrels = [
+  { nm: "Compact", sub: "180 m/s · pattern 3.0°", a: "13.4 m", b: "19.0 m", kg: "0.54", note: "short tube only" },
+  { nm: "Standard", sub: "200 m/s · pattern 2.2°", a: "18.4 m", b: "26.0 m", kg: "0.80", tag: "FITTED", on: true },
+  { nm: "Long", sub: "216 m/s · pattern 1.6°", a: "25.3 m", b: "35.8 m", kg: "1.16", hover: true },
+];
+barrels.forEach((c, i) => {
+  html(PK, `<div class="pcard ${c.on ? "on" : ""} ${c.hover ? "hover" : ""}" style="left:${16 + i * 352}px;">
+    <div class="nm">${c.nm}</div><div class="sub">${c.sub}</div>
+    ${c.tag ? `<div class="tag pill accent" style="padding:2px 7px;font-size:10px;">${c.tag}</div>` : ""}
+    ${c.note ? `<div class="tag pill" style="padding:2px 7px;font-size:10px;">${c.note}</div>` : ""}
+    <div class="grid"><div>all 9 hit<b>to ${c.a}</b></div><div>5+ hit<b>to ${c.b}</b></div><div>barrel<b>${c.kg} kg</b></div></div>
+    <div class="note" style="margin-top:8px;">${["Fastest to aim; one-shot kills inside a room.", "One-shot to 18 m on a standing player.", "Reaches across a road; slowest to swing."][i]}</div></div>`);
+});
+
+// ---------- stats ----------
+const S = $("stats");
+const rows = [
+  ["Damage", "9 × 12", "108 max", "", 0],
+  ["Penetration", "0", "a vest takes its full share", "", 0],
+  ["Fire rate", "80 rpm", "pump, 45 ticks", "", 0],
+  ["Recoil / shot", "3.00°", "", "2.85°", 1],
+  ["Muzzle vel.", "200 m/s", "", "216", 1],
+  ["Pattern", "2.2°", "", "1.6°", 1],
+  ["Aim time", "0.30 s", "", "0.33", -1],
+  ["Weight", "3.61 kg", "", "3.97", -1],
+];
+let rh = `<div style="padding:8px 0;">`;
+for (const [n, v, note, hv, good] of rows) {
+  rh += `<div class="stat" style="grid-template-columns:112px 1fr 110px;"><div class="n">${n}</div>
+    <div class="mono" style="font-size:13px;">${v} <span class="muted" style="font-size:11px;">${note}</span></div>
+    <div class="val">${hv ? `<span class="${good > 0 ? "good" : "bad"}">→ ${hv}</span>` : ""}</div></div>`;
+}
+html(S, rh + `</div>`);
+
+// pattern panel: the fixed nine-pellet pattern (kit_model.py pellet_pattern) on a standing player
+const pat = [[0, 0], ...[0, 90, 180, 270].map((a) => [0.5 * Math.cos(a * Math.PI / 180), 0.5 * Math.sin(a * Math.PI / 180)]),
+  ...[45, 135, 225, 315].map((a) => [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)])];
+const ppm = 46; // pixels per metre
+function target(dist, cone, cx, cy) {
+  const R = dist * Math.tan(cone * Math.PI / 180);
+  let s = `<rect x="${cx - 0.5 * ppm}" y="${cy - 0.7 * ppm}" width="${ppm}" height="${2 * ppm}" rx="${0.5 * ppm}" fill="#222a30" stroke="#56636d"/><line x1="${cx - 4}" x2="${cx + 4}" y1="${cy}" y2="${cy}" stroke="#8b979f"/><line y1="${cy - 4}" y2="${cy + 4}" x1="${cx}" x2="${cx}" stroke="#8b979f"/>`;
+  s += `<circle cx="${cx}" cy="${cy}" r="${R * ppm}" fill="none" stroke="#3a444c" stroke-dasharray="3 3"/>`;
+  let hit = 0;
+  for (const [x, y] of pat) {
+    const px = x * R, py = y * R, on = Math.abs(px) <= 0.5 && py >= -0.7 && py <= 1.3; // screen y down: body spans -0.7 (up) .. +1.3 (down)
+    if (on) hit++;
+    s += `<circle cx="${cx + px * ppm}" cy="${cy + py * ppm}" r="3.6" fill="${on ? "#72c48f" : "#e2705f"}"/>`;
+  }
+  return { s, hit };
+}
+let pg2 = "";
+[[10, 66], [20, 208], [30, 352]].forEach(([d, cx]) => {
+  const t = target(d, 2.2, cx, 70);
+  pg2 += t.s + `<text x="${cx}" y="18" text-anchor="middle" fill="#8b979f" font-size="11" font-family="JetBrains Mono">${d} m</text>`;
+  pg2 += `<text x="${cx}" y="188" text-anchor="middle" fill="#dfe4e7" font-size="13" font-family="JetBrains Mono" font-weight="600">${t.hit} / 9</text>`;
+  pg2 += `<text x="${cx}" y="204" text-anchor="middle" fill="#8b979f" font-size="11" font-family="JetBrains Mono">${t.hit * 12} dmg</text>`;
+});
+html(S, `<div style="position:absolute;left:16px;right:16px;top:330px;border-top:1px solid var(--line);padding-top:10px;">
+  <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);"><span>PATTERN ON A STANDING PLAYER</span><span style="letter-spacing:0;font-weight:500;">standard · 2.2°</span></div>
+  <svg width="424" height="214" style="margin-top:2px">${pg2}</svg>
+  <div class="note">Hitbox 1 × 2 m, aimed at the chest. The same nine-pellet pattern every shot — centre, four at half the cone, four at its edge — so the reach is learnable and no seed crosses the wire.</div></div>`);
+
+html(S, `<div style="position:absolute;left:16px;right:16px;top:626px;border:1px solid var(--line-2);border-radius:5px;background:var(--panel-2);padding:10px 12px;">
+  <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);"><span>OTHER RECEIVER · 2-BORE HESH</span><span class="pill" style="padding:1px 6px;font-size:10px;">anti-armour</span></div>
+  <div class="mono" style="font-size:12px;margin-top:8px;line-height:1.7;">150 direct · 80 blast in 3 m · explosive<br>tube 1 / 2 · 40 rpm · 6.65 kg built standard</div>
+  <div class="note" style="margin-top:4px;">The launcher's job: hurts tanks, pillboxes and towers, which bullets cannot. Flatter than the 40 mm: 0.57 m drop at 50 m against 1.62.</div></div>`);
+
+const lb = $("loadbar"); const tot = 35;
+lb.style.position = "relative"; lb.style.overflow = "visible";
+lb.innerHTML = [[5.6, "#9aa5ad"], [2.5, "#c9a54a"], [8.8, "#7f8c5c"]].map(([kg, col]) => `<b style="width:${kg / tot * 100}%;background:${col}"></b>`).join("") +
+  `<u style="position:absolute;left:${11.2 / tot * 100}%;top:-4px;bottom:-4px;width:2px;background:#dfe4e7"></u>` +
+  `<u style="position:absolute;left:${26.2 / tot * 100}%;top:-4px;bottom:-4px;width:2px;background:#e2705f"></u>`;
+</script>
+</body></html>
