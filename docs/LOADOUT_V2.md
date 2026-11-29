@@ -498,9 +498,15 @@ round end and the role menu; leaving reach switches mode (LR-D23).
   runner asks for the anti-armour kit. Legacy bots: the default kit.
 - **Recoil:** `BotBrain` aims at the target minus its own weapon's kick plus an error of
   `kick × (1 − skill)` a shot, so bots climb as people do, less when skilled. `BotBrainTests`.
+  As built (§11.10): `BotTraits.RecoilSkill`, 0.5 in the shipped profile — the aim is turned down
+  and back by half the kick the next round leaves with (`BotBrain.Compensate`).
 - **Bursts:** with recoil, a 5.56 or .300 build in auto fires bursts of `ceil(1.5° / kick)` rounds at
-  range over 30 m (5 for the default build); a .308 or .50 build fires semi.
+  range over 30 m (5 for the default build); a .308 or .50 build fires semi. As built: a burst ends
+  once that many rounds have left since the kick was last fully back, and the trigger is let go
+  until it is back again (`BotBrain.BurstHolds`, `BotSituation.BurstPause`).
 - **Targets:** `GroundSensor` treats a HESH bot as today's launcher bot for tanks and pillboxes.
+- **Ammunition:** a bot whose primary and finite pistol are both empty (`AmmoBand.Spent`) rearms
+  whatever is in sight (§11.10).
 - The AI debugger's inspect panel shows the build, the armour set and the rig.
 
 ## 9. Agent API, harness and scenarios
@@ -509,7 +515,9 @@ round end and the role menu; leaving reach switches mode (LR-D23).
   (`tier`, `points`, `max`), `self.rig` (ten item names), `weapon.kick`, `weapon.reserve`.
 - **Flat ground vector:** today's five kit floats are replaced by eleven — reserve fraction, pistol
   reserve fraction, grenades / 4, six armour fractions, load scale, kick / 5° — so
-  `gdpyr-agent-obs-5`.
+  `gdpyr-agent-obs-5`. As built (§11.10): 156 floats; the kick is the one the next round leaves
+  with — the climb the camera draws — held at 1 past 5°; `self.armour` per piece is the extras'
+  `self.armour.<piece>.tier`, `.points` and `.max`, so a binary observation carries it too.
 - **`loadout` op:** `{"op":"loadout","seat":3,"kit":{"build":{"platform":"rifle","receiver":"308",
   "barrel":"marksman","stock":"standard","optic":"sniper","magazine":"standard","mode":"semi"},"armour":{"helmet":
   "standard","vest":"medium","modules":["neck"]},"rig":["primary","primary","primary","primary",

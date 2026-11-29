@@ -255,7 +255,7 @@ Four more flags change the computer players the authority keeps around, and how 
 | `--bots <n>:<m>` | ...and the strategists to `m` |
 | `--no-bots` | no computer players at all |
 | `--bot-ai legacy\|htn` | what they decide with: the HTN planners of [`docs/HTN_BOTS.md`](docs/HTN_BOTS.md), the default, or the code from before them |
-| `--bot-kits default\|role` | what HTN ground bots carry besides their roster slot's primary ([`docs/LOADOUT.md`](docs/LOADOUT.md) §8): a kit for the primary's role, the default since L7 — rifle 4 magazines, 2 grenades, light vest; DMR 5, 1, none; launcher 3 pouches, 3 grenades, medium vest — or the default kit every bot carried before. Legacy bots carry the default kit either way, and so does a policy's seat |
+| `--bot-kits default\|role` | what HTN ground bots carry besides their roster slot's build ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §8): a kit for the role, the default since LOADOUT L7 — a rifleman the default build, 4 magazines, 2 grenades, 2 pistol magazines, a standard helmet and a light vest; a marksman the marksman build, 5, 1, 2, a standard helmet and a neck collar; anti-armour the HESH pump, 3 shell carriers, 2 grenades, 2 pistol magazines, a standard helmet and a medium vest — or the default kit with the role's build. Legacy bots carry the default kit either way, and so does a policy's seat |
 | `--unit-autonomy on\|off` | whether the strategist side's new units use tactics on their own ([`docs/TACTICS.md`](docs/TACTICS.md) §5.9); on by default since T8, and a strategist changes it in game; `off` is how units fought before the tactics |
 | `--unit-pacing on\|off` | whether the strategist side's units under `--bot-ai htn` pace their fire, spread out and ration grenades and rounds ([`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md)); off by default, which E8 kept after measuring on against it. Since E1, on: riflemen and heavy gunners fire in seeded bursts with pauses between, take 0.3–1.0 s to open fire on a player they have newly seen, and 0.15–0.6 s to react to rounds near them; since E2, at most two of them at a time hold a hit token on one player and may hit them, their first round at a player newly seen and any on the walk at twice their cone, while the rest aim on a ring 0.7–1.6 m beside the player that never crosses them, and a unit's fire at a place is turned off every player it would hit whose token it does not hold; since E3, a unit waits 4–8 s after its own grenade, a board squad throws one grenade in 8 s, and no two units of a side throw at one player, or one place fired from, within 4 s; since E4, a board squad with its micro-autonomy on walks on lanes 5 m apart across its way, takes cover 4 m from its squad-mates and at most two to a box, bounds to open points 5 m apart, and half its holders cover each bound while the other half stay down; since E5, the commander sends an assault of more than four on foot as teams on separate axes that strike together; since E6, a unit fighting from a spot behind a low wall crouches between its bursts and rises 0.3 s before the next; since E7, a rifleman carries 90 rounds and a heavy gunner 300, rounds alone send no unit for resupply, and a unit that has run dry takes cover and stays down while its squad is brought back for rounds. The server reports it and counts how units fire either way |
 
@@ -515,7 +515,8 @@ out for several — and every unit on the field has a small health bar over it t
 yellow, orange, red as it is hurt. A unit a computer strategist ordered with under a quarter of its
 rounds left and nothing in sight walks back to the nearest source within 60 m, as a wounded one does.
 
-**Hand grenades** ([`docs/NETCODE.md`](docs/NETCODE.md) §10.9): three a life, thrown with `G`
+**Hand grenades** ([`docs/NETCODE.md`](docs/NETCODE.md) §10.9): as many as your rig carries —
+three in the default kit, four at most — thrown with `G`
 whatever is in your hands, 10° above where you are looking — 17 m looking level, 33 m looking 35° up.
 They go off three seconds after the throw, lying where they landed; anything that would stop a
 bullet stops one, and one that hits somebody drops at their feet. They are anti-personnel: a blast
@@ -524,12 +525,15 @@ hurts you and your teammates too. Strategist units on foot carry three as well a
 player who is behind a wall or standing still 6–28 m away; the technical, the tank, the supply
 truck and the dropship carry none.
 
-On the ground, right mouse raises the sights. What that gets you is the weapon's:
+On the ground, right mouse raises the sights. What that gets you is the optic on the build
+([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §6.3), or the weapon's:
 
-| Weapon | Aiming |
+| Optic or weapon | Aiming |
 |---|---|
-| DMR | a four-power optic — the eyepiece takes the screen, the gun leaves it, and the view goes with it |
-| rifle, launcher, pistol | the sights come to the middle of the screen, with a fraction of the zoom |
+| sniper scope | four-power — the eyepiece takes the screen, the gun leaves it, and the view goes with it |
+| medium sight | two and a half — a reticle ring over a view that is not blacked out |
+| reflex sight, iron sights, the pump's full stock, the pistol | the sights come to the middle of the screen, with a fraction of the zoom (1.25× reflex, 1.1× iron) |
+| the pump's pistol grip alone | nothing to raise and nothing magnified: aiming braces it, which narrows its pattern over the aim time |
 | hammer, a mounted heavy gun or mortar launcher | nothing to raise; a mounted gun is aimed over its own sights |
 
 Turn rate is divided by whatever magnification is in force, so a pixel of mouse travel is worth the
@@ -538,9 +542,38 @@ times as much of what you can see. The sights are a client's own: they are raise
 recorded input frame the rest of the simulation runs on, and nothing about them goes on the wire
 ([`docs/NETCODE.md`](docs/NETCODE.md) §4.7).
 
-**Armour, and the weapon locker.** The tank, the pillbox and the sniper tower are armour: rifle, DMR,
-pistol and heavy-gun rounds stop against them and do nothing, and only the launcher's grenade — by its
-impact or its blast — hurts them properly; a hand grenade does a quarter of its blast. The dropship
+**The primary is built from parts** ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §4.1). The rifle
+takes a receiver — 5.56 mm (600 rpm, 20 damage), .300 (514 rpm, 26), .308 (120 rpm, 60) or .50
+(60 rpm, 110) — a barrel (compact, standard or marksman: the round leaves at 0.88, 1 or 1.1 times
+the receiver's speed, and the aimed cone is 0.25°, 0.10° or 0.03°), a stock (none, telescoping or
+standard: the kick ×1.6, ×1 or ×0.85), an optic (iron, reflex, medium or sniper) and a magazine
+(standard, extended or drum: 30, 60 or 200 rounds of 5.56 or .300, 10, 20 or 50 of .308, 5, 10 or
+20 of .50). The default build is the rifle every player had before builds: 5.56 · standard barrel ·
+telescoping stock · reflex · 30. A larger round goes through more armour (below). Every rifle fires
+semi or auto; `B` switches it in play, and the bench sets the mode a life starts in. Each round
+kicks the view up — 0.30° for the default build, 1.25° for the marksman's .308, 3.5° for the .50 —
+and a little sideways, and the kick comes back once you have not fired for eight ticks, so in a long
+burst you pull the mouse down against it. From the hip a round leaves inside a 1.5° cone, times the
+stock's factor; with the sights up, inside the barrel's.
+
+**The pump** takes the launcher's place ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §4.7). Its 12 ga
+receiver fires nine pellets of 12 damage in a fixed pattern — with the standard barrel all nine land
+on a standing body to 18 m, five to 26 m — and its 2-bore HESH receiver one explosive round, 150 on
+a hit and 80 over 3 m, the only thing a player carries that hurts a tank, a pillbox or a tower. The
+tube holds 5 or 8 shells, or 1 or 2 HESH rounds, and a compact barrel takes only the short tube.
+Shells go in one at a time, and a pull of the trigger during a reload stops it after the shell going
+in, so the next pull fires.
+
+**The chest rig** has ten slots: four on the chest between the shoulder straps (C1–C4) and six round
+the cummerbund (W1–W6). Any slot takes one item — a primary magazine or shell carrier, a pistol
+magazine or a grenade — a drum takes a pair of chest slots side by side, and four grenades are the
+most. The pistol's rounds are finite: twelve loaded and twelve more for each pistol magazine on the
+rig. Where an item sits decides nothing but which slot the HUD shows spent.
+
+**Armour, and the weapon locker.** The tank, the pillbox and the sniper tower are armour: every
+rifle round, the pump's buckshot, the pistol's and the heavy guns' stop against them and do nothing,
+and only the HESH pump's round — by its impact or its blast — hurts them properly; a hand grenade
+does a quarter of its blast. The dropship
 is not armour, but its airframe takes half of what a bullet does. The answer when one turns up is the **weapon locker** at the spawn:
 stand within a metre of the cabinet and press `E` (the prompt reads `[E] weapon locker`), and the
 **loadout screen** opens in take-now mode ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §7). The same
@@ -583,17 +616,22 @@ defaults, with a line in the log; a kit in it that no longer fits the rules is t
 Presets tab says what changed.
 
 A kit's last word is **body armour**, piece by piece over the hit's region
-([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §4.2): each piece takes its share of a round its class
-stops, and less of one that penetrates more. The HUD's bottom-left corner draws it on a small
+([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §4.2): a helmet (standard or heavy) over the head, a
+vest (light, medium or heavy) over the torso, and a neck collar, arm guards, a groin plate and thigh
+guards, each on or off. A hit lands on one region — a head hit does 2.15 times the round's damage, a
+neck hit 1.5 times, anywhere else the damage — and the piece over it takes its share up to its
+points: less of a round that penetrates more than the piece's class stops, so a .308 goes most of
+the way through a light vest and a .50 through everything but a heavy plate. The HUD's bottom-left corner draws it on a small
 figure, each region in its piece's class colour while it has two thirds of its points, amber under
 that, red under a third, outlined when spent and dark where nothing is worn, with health and each
 piece's points beside it. The bottom-right corner is the ammunition: the magazine and the spare
 rounds, the fire mode (`B` switches it) and the optic; the rig strip, the ten slots as they sit on
 the carrier, with the spent ones hollow in the order reloads and throws take them; the pistol's
 rounds and the grenades. A reload says which slot its magazine comes from (`reloading · from the
-chest, C2`). Other players wear their vest as a band round the chest, light to heavy from khaki to
-charcoal, and asking a locker for a piece you already wear does not refill it — standing at it
-does.
+chest, C2`). Every other player wears what they carry: each armour piece on the part of the body it
+covers, in its class's colour; the rig's pouches with what is in them; and their build in the right
+hand while it is up, slung across the back while it is not. Asking a locker for a piece you already
+wear does not refill it — standing at it does.
 
 **FPV drones** ([`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md) §4). The middle node and the far
 one are drone nodes — a post with a ring on it at the middle of the pad, lit while your side holds
@@ -607,20 +645,22 @@ near. If you die, it falls and does nothing. The strategist's units cannot shoot
 (`[Q] drone`, `drone 40 %`, `drone 12 s · fire sets it off`).
 
 **Resupply.** Stand within a metre of the locker's cabinet — inside the green line on the floor
-round it — and it tops your kit back up: a pouch's rounds every half second, a grenade every
-second and thirty vest points a second, up to what the kit holds, but not health and not the
-magazine in the weapon, and nothing at all for three seconds after anything hurts you. The prompt
+round it — and it tops your kit back up, item by item: a magazine or a shell carrier every half
+second (a drum every second), a pistol magazine every half second, a grenade every second, and
+thirty armour points a second, vest first, then the helmet, the neck, groin, arm and thigh pieces —
+up to what the kit holds, but not health and not the magazine in the weapon, and nothing at all for
+three seconds after anything hurts you. The prompt
 under the reticle says what it is filling (`resupplying — magazines 3/4 · grenades 1/2 · vest 38/60`,
 or `resupply waits: under fire`) ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §5.3).
 
 Everything in a kit **weighs** something, and the weight sets how fast its carrier moves: the
-default kit — a rifle, five spare magazines, three grenades, no vest, 9.3 kg — walks at 5 and
-sprints at 8 m/s, as every player always has; each kilogram over it costs 2 % of every movement
-speed and each one under it gains 2 %, from a pistol alone at 112 % (sprinting at 9.0 m/s) down to
-70 % for a launcher, nine pouches and a heavy vest, whose 5.6 m/s sprint is too slow to slide. A
-jump is as high in any kit, and weight is the kit as taken, not as spent: firing a magazine away
-makes nobody faster. The line over the HUD's armour reads `load 17.7 kg · 87 %`
-([`docs/LOADOUT.md`](docs/LOADOUT.md) §4.1).
+default kit — the default rifle, five spare magazines, three grenades, two pistol magazines and a
+standard helmet, 11.2 kg — walks at 5 and sprints at 8 m/s, as every player always has; each
+kilogram over it costs 2 % of every movement speed and each one under it gains 2 %, from a pistol
+alone at 112 % (2.0 kg, sprinting at 9.0 m/s) down to 70 % at 26.2 kg and over — a .308 with heavy
+armour everywhere is 33.8 kg, and its 5.6 m/s sprint is too slow to slide. A jump is as high in any
+kit, and weight is the kit as taken, not as spent: firing a magazine away makes nobody faster. The
+line over the HUD's armour reads `load 17.7 kg · 87 %` ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §4.4).
 
 **The mortar launcher** stands between the two heavy guns in the middle of the map, six metres from
 their ammunition cans, and is handled as they are: hold `E` beside it to pick it up (you walk at
@@ -684,8 +724,12 @@ round full of bots starts without waiting for anybody.
   somebody on their side is in the way.
   They are deliberately mediocre shots — a 3° aim error held for a third of a second at a time, and
   a 200 ms reaction. `BotTraits.Default` in `Scripts/Sim/BotBrain.cs` is the whole difficulty dial.
-  Six carry two rifles, two DMRs and two launchers. Only the launchers take on a tank, a pillbox or a
-  tower, and they hold fire while the blast would reach a teammate or themselves. Every bot throws
+  Six are two riflemen with the default build, two marksmen with the marksman build and two
+  anti-armour bots with the HESH pump ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §8). Only the
+  HESH pumps take on a tank, a pillbox or a tower, and they hold fire while the blast would reach a
+  teammate or themselves. They pull down against their own kick, half of it, and past 30 m an
+  automatic build fires bursts — five rounds of the default build — and waits for the kick to come
+  back. Every bot throws
   its grenades at a unit on foot that is behind a wall or standing still 9–28 m away, under the same
   check for teammates. Under the HTN
   bots, one with a low wall within 25 m of a fight walks to the side of it away from the enemy,
@@ -693,12 +737,14 @@ round full of bots starts without waiting for anybody.
   shot at by its head.
   An HTN bot with a drone on its side's shelf puts it up at a strategist tank it can see 15–140 m
   away, with nothing on foot within 20 m of it, and flies it into the hull; the legacy bots do not.
-  Their ammunition runs out as anyone's does: a bot whose rifle, DMR or launcher is dry fights on
-  with the pistol, and under the HTN one with nothing in sight walks back to the weapon locker and
-  stands in its reach until its kit is full. HTN bots carry a kit for their weapon's role —
-  a rifleman 4 spare magazines, 2 grenades and a light vest; a marksman 5, 1 and none; a launcher 3
-  pouches, 3 grenades and a medium vest — and `--bot-kits default` gives them the default kit
-  instead ([`docs/LOADOUT.md`](docs/LOADOUT.md) §8).
+  Their ammunition runs out as anyone's does: a bot whose primary is dry fights on with the pistol,
+  and under the HTN one with nothing in sight walks back to the weapon locker and stands in its
+  reach until its kit is full — and one whose pistol is dry too goes whatever is in sight. HTN bots
+  carry a kit for their role — a rifleman 4 spare magazines, 2 grenades, a standard helmet and a
+  light vest; a marksman 5, 1, a standard helmet and a neck collar; anti-armour 3 shell carriers, 2
+  grenades, a standard helmet and a medium vest, each with 2 pistol magazines — and `--bot-kits
+  default` gives them the default kit with their role's build instead. A rifleman sent to the
+  locker for armour takes the anti-armour kit there for that life.
   Bots never drive or fly, but an HTN bot with nothing in sight within 15 m of a person's stopped
   4x4 or helicopter gets in — at the gun first, then the bed or an outer seat — fights from the seat, and
   gets out when the person leaves the controls; the legacy bots never get in

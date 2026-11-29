@@ -1,7 +1,12 @@
 # Ground-force loadout: the locker panel, body armour and weight — implementation plan
 
-> Planned successor: [`LOADOUT_V2.md`](LOADOUT_V2.md) replaces this plan's primary choice (§4.1),
-> single vest (§4.3), locker panel (§7.2) and death-screen line (§7.3). Nothing in it is built yet.
+> **Superseded** by [`LOADOUT_V2.md`](LOADOUT_V2.md), built LR0–LR10: its primary builds replace
+> this plan's primary choice (§4.1), its armour by region the single vest (§4.3), its chest rig the
+> nine pouches, its loadout screen the locker panel (§7.2) and the death-screen line (§7.3), and its
+> role kits and `gdpyr-agent-obs-5` this plan's bots' kits (§8) and `gdpyr-agent-obs-4` (§9). What
+> stands of this plan — finite ammunition, one validator, weight and the speed line, the locker's
+> reach, resupply and its lockout, bots that rearm — stands as LOADOUT_V2 builds on it. This document
+> is kept as the record of L0–L8.
 
 Status: **L0 built and measured, L1–L8 built (§10; L1–L5's listen-host and dedicated-server checks not yet taken, L6's taken headless by a probe and not yet by a person; L7 measured in bot-only rounds, and its bots' dry share is over the 5 % it aimed for; L8's engine-side checks — the suite against `gdpyr-agent-obs-4`, the legacy baseline's re-measure and the PPO smoke run — not yet taken).** Planned from the code at `dd579dd`. Phases
 L0–L8 (§10); decisions L-D1 to L-D15 (§3) are the defaults the plan is written against — flag any
