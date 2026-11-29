@@ -76,7 +76,7 @@ public partial class PrimaryCatalogChecks : Node
 		}
 
 		var table = GD.Load<PrimaryPartsDefinition>("res://Weapons/primary/parts.tres");
-		Fact(table != null && table.Problem() == null, $"parts.tres loads whole ({table?.Problem() ?? "missing"})");
+		Fact(table != null && table.Problem() == null, $"parts.tres loads whole{(table == null ? ": missing" : table.Problem() is { } problem ? $": {problem}" : string.Empty)}");
 		Fact(!ReferenceEquals(WeaponCatalog.Parts, PrimaryParts.Plan), "the catalog built its parts from the files");
 		SameTable(WeaponCatalog.Parts, PrimaryParts.Plan);
 

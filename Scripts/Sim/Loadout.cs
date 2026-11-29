@@ -237,6 +237,9 @@ public static class Loadout
 	/// <summary>One loaded pistol magazine on the rig [kg].</summary>
 	public const float PistolMagazineWeightKg = 0.25f;
 
+	/// <summary>Pistol magazines in the default rig (LR-D10): W5 and W6.</summary>
+	public const int DefaultPistolMagazines = 2;
+
 	/// <summary>
 	/// The default kit (LR-D10): the default build, a standard helmet, no vest, no modules,
 	/// and the default rig — 11.2 kg, the speed line's reference. The v1 fields and the
@@ -253,6 +256,121 @@ public static class Loadout
 
 	/// <summary>The armour a kit puts on at a spawn: every piece full.</summary>
 	public static ArmourSet ArmourOf(in LoadoutSelection kit) => ArmourSet.Full(kit.Helmet, kit.Armour, kit.Modules);
+
+	/// <summary>
+	/// Why a kit's v2 choices cannot be worn, or none (docs/LOADOUT_V2.md §5.2, LR-D21): a build
+	/// <see cref="PrimaryBuild.IsValid"/> refuses is <see cref="KitRefusal.BadBuild"/>; a rig that
+	/// does not fit it <see cref="KitRefusal.RigFull"/>; a helmet or vest tier with no piece, or
+	/// a module bit no module has, <see cref="KitRefusal.Invalid"/>. The one validator a
+	/// person's screen, a bot and an agent are all held to.
+	/// </summary>
+	public static KitRefusal Check(in LoadoutSelection kit, PrimaryParts parts)
+	{
+		if (!PrimaryBuild.IsValid(kit.Build, parts))
+		{
+			return KitRefusal.BadBuild;
+		}
+
+		if (!Rig.Fits(kit.Rig, kit.Build))
+		{
+			return KitRefusal.RigFull;
+		}
+
+		return BodyArmour.HasPiece(HitRegion.Head, kit.Helmet) && BodyArmour.HasPiece(HitRegion.Torso, kit.Armour)
+			&& (kit.Modules & ~ArmourModules.All) == 0
+			? KitRefusal.None
+			: KitRefusal.Invalid;
+	}
+
+	/// <summary>
+	/// A kit in the old form — a primary, so many magazines and grenades, a vest — as a v2 kit
+	/// (docs/LOADOUT_V2.md §9): <paramref name="build"/> for the primary, the magazines,
+	/// grenades and the default kit's two pistol magazines laid on the rig in that order
+	/// (<see cref="Rig.Of"/>), the default kit's standard helmet, the vest, and no modules.
+	/// The old default kit — the rifle, five magazines, three grenades, no vest — is
+	/// <see cref="DefaultKit"/>. What the console, the agent's old <c>loadout</c> form, the
+	/// bots' role kits and the old panel ask in, until their v2 forms (LR6, LR9).
+	/// </summary>
+	public static LoadoutSelection FromV1(in LoadoutSelection v1, in PrimaryBuild build) => new()
+	{
+		Melee = v1.Melee,
+		Sidearm = v1.Sidearm,
+		Build = build,
+		Helmet = BodyArmourTier.Light,
+		Armour = v1.Armour,
+		Modules = ArmourModules.None,
+		Rig = Rig.Of(build.HasPrimary ? v1.Magazines : 0, v1.Grenades, DefaultPistolMagazines, build.HasDrum),
+	};
+
+	/// <summary>
+	/// What the primary is after a kit is taken at a locker (LR-D22): the same receiver with
+	/// the same magazine or tube keeps its magazine and its spare rounds, losing what fewer
+	/// spares no longer hold — more come empty, left to the resupply; a different one comes
+	/// full, as at a spawn; none is nothing. <paramref name="definitionId"/> is the new build's
+	/// receiver's catalog id.
+	/// </summary>
+	public static WeaponState RefitPrimary(in WeaponState carried, in PrimaryBuild was, in LoadoutSelection kit,
+		byte definitionId, PrimaryParts parts)
+	{
+		if (!kit.Build.HasPrimary)
+		{
+			return WeaponState.Empty;
+		}
+
+		PrimaryStats stats = PrimaryBuild.Stats(kit.Build, parts);
+		int reserve = PrimaryReserve(kit, parts);
+		bool same = !carried.IsEmpty && carried.DefinitionId == definitionId && was.Platform == kit.Build.Platform
+			&& was.Receiver == kit.Build.Receiver && PrimaryBuild.Stats(was, parts).Capacity == stats.Capacity;
+		if (!same)
+		{
+			return WeaponState.Ready(definitionId, stats.Weapon, reserve);
+		}
+
+		WeaponState kept = carried;
+		kept.Ammo = (short)Math.Min((int)kept.Ammo, stats.Capacity);
+		if (!kept.HasUnlimitedReserve)
+		{
+			kept.Reserve = (short)Math.Min((int)kept.Reserve, reserve);
+		}
+
+		return kept;
+	}
+
+	/// <summary>The pistol after a kit is taken (LR-D22): its magazine kept, its spare rounds up to the new rig's pistol magazines.</summary>
+	public static WeaponState RefitSidearm(in WeaponState carried, in LoadoutSelection kit)
+	{
+		WeaponState kept = carried;
+		if (!kept.HasUnlimitedReserve)
+		{
+			kept.Reserve = (short)Math.Min((int)kept.Reserve, PistolReserve(kit));
+		}
+
+		return kept;
+	}
+
+	/// <summary>The grenades after a kit is taken: those carried, up to the new rig's.</summary>
+	public static byte RefitGrenadesV2(byte carried, in LoadoutSelection kit) =>
+		(byte)Math.Min((int)carried, GrenadesOf(kit));
+
+	/// <summary>
+	/// The armour after a kit is taken (LR-D22): a piece kept keeps its points, which only the
+	/// resupply puts back; a piece changed or added comes full; a piece taken off is gone.
+	/// </summary>
+	public static ArmourSet RefitArmour(in ArmourSet worn, in LoadoutSelection kit)
+	{
+		ArmourSet full = ArmourOf(kit);
+		ArmourSet kept = full;
+		for (var region = HitRegion.Head; region <= HitRegion.Legs; region++)
+		{
+			BodyArmourState was = worn[region];
+			if (was.Tier == full[region].Tier)
+			{
+				ArmourSet.Piece(ref kept, region) = new BodyArmourState(region, was.Tier, was.Points);
+			}
+		}
+
+		return kept;
+	}
 
 	/// <summary>Whether a kit's v2 choices can be worn: the build valid, the rig fitting it, each armour tier a piece its region has.</summary>
 	public static bool IsValid(in LoadoutSelection kit, PrimaryParts parts) =>

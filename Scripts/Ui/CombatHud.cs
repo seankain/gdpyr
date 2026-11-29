@@ -306,7 +306,7 @@ public partial class CombatHud : CanvasLayer
 		}
 
 		LoadoutSelection kit = combat.Loadout;
-		CarryStats primary = WeaponCatalog.CarryFor(kit.Large);
+		CarryStats primary = combat.Primary.Carry;
 		KitState carried = combat.Carried;
 		if (!LockerSupply.NeedsAnything(carried, kit, primary))
 		{

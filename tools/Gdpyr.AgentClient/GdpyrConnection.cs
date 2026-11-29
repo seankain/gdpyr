@@ -78,7 +78,13 @@ public sealed class GdpyrKit
 	/// <summary>none, light, medium or heavy.</summary>
 	public string Armour = "none";
 
-	public override string ToString() => $"{Primary} {Magazines} {Grenades} {Armour}";
+	/// <summary>
+	/// The kit in its v2 form (docs/LOADOUT_V2.md §9) as a JSON object — <c>{"build": …,
+	/// "armour": …, "rig": […]}</c> — sent in place of the fields above when set.
+	/// </summary>
+	public string Json;
+
+	public override string ToString() => Json ?? $"{Primary} {Magazines} {Grenades} {Armour}";
 }
 
 /// <summary>One command for a strategist seat (docs/AGENT_API.md §7.4).</summary>
@@ -1067,6 +1073,13 @@ public sealed class GdpyrConnection : IDisposable
 	{
 		if (kit == null)
 		{
+			return;
+		}
+
+		if (kit.Json != null)
+		{
+			writer.WritePropertyName("kit");
+			writer.WriteRawValue(kit.Json);
 			return;
 		}
 

@@ -188,18 +188,19 @@ public static class SimConfig
 	public const int LargeSlot = WeaponSlots - 1;
 
 	/// <summary>
-	/// How many large weapons a player can choose between, at the loadout menu or a
-	/// weapon locker. Bounded by the two bits of the snapshot's weapon byte that say
-	/// which one a player is carrying (<see cref="WeaponFlags"/>): a fourth needs
-	/// another bit, and since hand grenades took the last two there are none left.
+	/// How many large weapons the loadout's old form names (docs/LOADOUT.md §4.1): the DMR,
+	/// the rifle and the launcher, which a request in that form maps to builds
+	/// (<c>WeaponCatalog.FromV1</c>). Record v3 names a primary by its build
+	/// (docs/LOADOUT_V2.md §10.1), not by these.
 	/// </summary>
 	public const int LargeWeaponChoices = 3;
 
 	/// <summary>
-	/// The most hand grenades a body carries (<see cref="GrenadeSim"/>). Bounded by the
-	/// two bits of the snapshot's weapon byte that say how many a player has left
-	/// (<see cref="WeaponFlags"/>), which is what lets the owning client's count be
-	/// corrected rather than only predicted.
+	/// The most hand grenades the loadout's old form holds: three pouches of the nine
+	/// (docs/LOADOUT.md L-D1), what a request in that form, the old panel and the agent's
+	/// obs-4 vector are bounded by. Record v3 carries a rig's four in three bits
+	/// (<see cref="Rig.MaxGrenades"/>, <see cref="KitFlags.MaxGrenades"/>), and a life carries
+	/// what its rig holds (<see cref="GrenadeState.Full"/>).
 	/// </summary>
 	public const int MaxGrenades = 3;
 

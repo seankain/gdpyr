@@ -362,7 +362,7 @@ public sealed class BotDirector
 				Slot = pilot != null ? BotRoster.SlotOf(player.PeerId) : -1,
 				Alive = player.IsAlive,
 				Position = player.Character.SimPosition,
-				Explosive = player.Loadout.Large == WeaponCatalog.Launcher,
+				Explosive = WeaponCatalog.RoundFor(player.Loadout.Large).IsExplosive,
 				SensorRadiusMeters = pilot?.SensorRadiusMeters ?? BotTraits.Default.SensorRadiusMeters,
 				FailedLockerTrips = pilot?.FailedLockerTrips ?? 0,
 			};
@@ -789,9 +789,13 @@ public sealed class BotDirector
 
 		// The primary by slot, and the rest the default kit's — five magazines, three
 		// grenades, no vest — or the primary's role's (docs/LOADOUT.md §8).
-		LoadoutSelection kit = WeaponCatalog.DefaultLoadout;
+		LoadoutSelection kit = WeaponCatalog.ToV1(WeaponCatalog.DefaultLoadout);
 		kit.Large = large;
-		player.PendingLoadout = BotKitNames.KitFor(Kits, kit, WeaponCatalog.LargeWeapons);
+
+		// In the old form, as the role kits are spelt (docs/LOADOUT.md §8), worn as the build
+		// each primary's job has gone to (docs/LOADOUT_V2.md §8): the DMR's the marksman build,
+		// the launcher's the HESH pump. Role builds proper are LR9's.
+		player.PendingLoadout = WeaponCatalog.FromV1(BotKitNames.KitFor(Kits, kit, WeaponCatalog.LargeWeapons));
 		player.Equip(player.PendingLoadout);
 	}
 }

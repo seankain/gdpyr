@@ -190,7 +190,7 @@ public static class LockerSupply
 	/// <summary>The most each part of <paramref name="loadout"/> holds: what the resupply tops up to.</summary>
 	public static KitState Ceiling(in LoadoutSelection loadout, in CarryStats primary) => new(
 		Loadout.ReserveFor(loadout, primary),
-		Math.Min((int)loadout.Grenades, SimConfig.MaxGrenades),
+		Math.Min((int)loadout.Grenades, Rig.MaxGrenades),
 		BodyArmour.MaxPoints(loadout.Armour));
 
 	/// <summary>Whether anything the resupply gives is short of what <paramref name="loadout"/> holds.</summary>

@@ -3,62 +3,57 @@ using System;
 namespace Gdpyr.Sim;
 
 /// <summary>
-/// The equipped slot, the reload state, the player's team, which large weapon
-/// they are carrying and how many hand grenades they have left, packed into the
-/// snapshot's one spare byte (docs/NETCODE.md §7).
+/// The equipped slot, the reload state, the player's team, the primary build's platform and
+/// the primary's fire mode, packed into the player record's byte 28 (docs/NETCODE.md §7,
+/// docs/LOADOUT_V2.md §10.1):
 ///
-/// One byte rather than four fields because it is per player per snapshot at
-/// 30 Hz, and because everything in it is either two bits wide or a flag.
+/// <code>slot 2 · reloading 1 · team 1 · platform 2 · fire mode 1 · reserved 1</code>
 ///
-/// The team bit was M3's addition. It could have been its own reliable message —
-/// a player changes side about once a round — but the snapshot is the one thing a
-/// client is never wrong about for long, and a missed side-change would leave a
-/// strategist's abandoned body being shot at.
+/// One byte rather than five fields because it is per player per snapshot at 30 Hz, and
+/// because everything in it is either two bits wide or a flag.
 ///
-/// The large weapon came with the weapon locker (docs/NETCODE.md §10.6), for the
-/// same reason: it changes mid-life now, and the owning client predicts its own
-/// weapon, so it has to be told which one it is holding by something that cannot
-/// be missed. It is an index into the large-weapon choices plus one. A zero meant
-/// "not said" until the loadout's record v2 (docs/LOADOUT.md §6.1); since then it
-/// means **no primary**, and a demo written before is refused rather than misread
-/// (<c>DemoFormat.Version</c> 4).
+/// The team bit was M3's addition. It could have been its own reliable message — a player
+/// changes side about once a round — but the snapshot is the one thing a client is never
+/// wrong about for long, and a missed side-change would leave a strategist's abandoned body
+/// being shot at.
 ///
-/// The grenade count came with hand grenades (docs/NETCODE.md §10.9) and took the
-/// last two bits. The owner predicts its own throws, so this is what corrects its
-/// count when the server refused one; zero in an old byte reads as none left, which
-/// is harmless for a demo that never had any.
+/// Record v3 (LR-D20) replaced the large weapon's two bits with the build's platform — none,
+/// rifle or pump — whose parts are bytes 29–30 (<see cref="KitFlags.PackBuild"/>), and the
+/// grenade count's two with the primary's fire mode (LR-D26: semi or auto; a pump has no
+/// selector and says semi). The grenades moved to bytes 31–33, three bits, as a rig holds
+/// four. A demo written before is refused (<c>DemoFormat.Version</c> 8).
 /// </summary>
 public static class WeaponFlags
 {
 	private const int SlotMask = 0b11;
 	private const int ReloadingBit = 1 << 2;
 	private const int StrategistBit = 1 << 3;
-	private const int LargeShift = 4;
-	private const int LargeMask = 0b11 << LargeShift;
-	private const int GrenadeShift = 6;
-	private const int GrenadeMask = 0b11 << GrenadeShift;
+	private const int PlatformShift = 4;
+	private const int PlatformMask = 0b11 << PlatformShift;
+	private const int AutoBit = 1 << 6;
 
-	/// <param name="largeChoice">
-	/// Which of the large weapons the player is carrying, as an index into the
-	/// choices (<c>WeaponCatalog.LargeWeapons</c>), or -1 for none.
-	/// </param>
-	/// <param name="grenades">Hand grenades left, clamped to <see cref="SimConfig.MaxGrenades"/>.</param>
-	public static byte Pack(int slot, bool reloading, Team team, int largeChoice = -1, int grenades = 0)
+	/// <param name="platform">The primary build's platform; none for no primary.</param>
+	/// <param name="mode">The primary's fire mode: auto sets the bit, anything else leaves it clear.</param>
+	public static byte Pack(int slot, bool reloading, Team team, Platform platform = Platform.None,
+		FireMode mode = FireMode.Semi)
 	{
 		int packed = Math.Clamp(slot, 0, SimConfig.WeaponSlots - 1) & SlotMask;
 		if (reloading)
 		{
 			packed |= ReloadingBit;
 		}
+
 		if (team == Team.Strategist)
 		{
 			packed |= StrategistBit;
 		}
-		if (largeChoice >= 0 && largeChoice < SimConfig.LargeWeaponChoices)
+
+		packed |= ((int)platform << PlatformShift) & PlatformMask;
+		if (mode == FireMode.Auto)
 		{
-			packed |= ((largeChoice + 1) << LargeShift) & LargeMask;
+			packed |= AutoBit;
 		}
-		packed |= (Math.Clamp(grenades, 0, SimConfig.MaxGrenades) << GrenadeShift) & GrenadeMask;
+
 		return (byte)packed;
 	}
 
@@ -69,15 +64,15 @@ public static class WeaponFlags
 	public static Team TeamOf(byte flags) => (flags & StrategistBit) != 0 ? Team.Strategist : Team.GroundForce;
 
 	/// <summary>
-	/// Which large weapon the player is carrying, as an index into the choices, or
-	/// -1 for no primary.
+	/// The primary build's platform, as the two bits say it — including the value no platform
+	/// has, which a kit read from it sanitizes (<see cref="PrimaryBuild.Sanitize"/>).
 	/// </summary>
-	public static int LargeChoice(byte flags)
-	{
-		int choice = ((flags & LargeMask) >> LargeShift) - 1;
-		return choice < SimConfig.LargeWeaponChoices ? choice : -1;
-	}
+	public static Platform PlatformOf(byte flags) => (Platform)((flags & PlatformMask) >> PlatformShift);
 
-	/// <summary>Hand grenades the player has left.</summary>
-	public static int Grenades(byte flags) => (flags & GrenadeMask) >> GrenadeShift;
+	/// <summary>The primary's fire mode: auto or semi (LR-D26). A pump's reads semi and is fired in its own mode.</summary>
+	public static FireMode ModeOf(byte flags) => (flags & AutoBit) != 0 ? FireMode.Auto : FireMode.Semi;
+
+	/// <summary><paramref name="flags"/> with its platform bits replaced by <paramref name="platform"/>'s.</summary>
+	public static byte WithPlatform(byte flags, Platform platform) =>
+		(byte)((flags & ~PlatformMask) | (((int)platform << PlatformShift) & PlatformMask));
 }

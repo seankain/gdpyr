@@ -76,10 +76,11 @@ public sealed class PlayerCombat
 
 	/// <summary>
 	/// What this life is carrying: the kit it was spawned with, or the one it took at
-	/// a weapon locker since (docs/LOADOUT.md §5.3). The next life starts from
+	/// a weapon locker since (docs/LOADOUT.md §5.3) — a build, an armour set and a rig
+	/// since record v3 (docs/LOADOUT_V2.md §10.1). The next life starts from
 	/// <see cref="PendingLoadout"/>, which a locker's kit also sets (L-D11). On a
-	/// client it is the server's word, read off the player record (docs/LOADOUT.md
-	/// §6.1), which is what its reserve and its speed are derived from.
+	/// client it is the server's word, read off the player record, which is what its
+	/// reserve, its reload and its speed are derived from.
 	/// </summary>
 	public LoadoutSelection Loadout
 	{
@@ -87,10 +88,19 @@ public sealed class PlayerCombat
 		private set
 		{
 			_loadout = value;
+			Primary = WeaponCatalog.StatsOf(value.Build);
 			LoadKg = WeaponCatalog.WeightOf(value);
 			LoadScale = Sim.Loadout.SpeedScale(LoadKg, WeaponCatalog.ReferenceWeightKg);
 		}
 	}
+
+	/// <summary>
+	/// What <see cref="Loadout"/>'s build is (docs/LOADOUT_V2.md §4.1): the weapon the large
+	/// slot is stepped as — mode, cadence, magazine, reload — its sights and its carry,
+	/// computed from the catalog's parts once per kit rather than per tick. The receiver's
+	/// catalog id names the gun on the wire; its numbers are these.
+	/// </summary>
+	public PrimaryStats Primary { get; private set; }
 
 	private LoadoutSelection _loadout;
 
@@ -122,13 +132,19 @@ public sealed class PlayerCombat
 	public GrenadeState Grenades;
 
 	/// <summary>
-	/// The vest this life is wearing and the points it has left (docs/LOADOUT.md §4.3):
-	/// full at every spawn and when a locker gives a different one, worn down by the
-	/// hits it takes (<see cref="BodyArmour.Absorb"/>). Server-side it is the authority;
-	/// a client's is the record's, which carries the points whole (§6.1) — nothing on a
-	/// client predicts damage.
+	/// The armour this life is wearing, a piece over each region, and the points each has
+	/// left (docs/LOADOUT_V2.md §4.2, LR-D7): full at every spawn, and at a locker for a
+	/// piece changed (LR-D22). Server-side it is the authority; a client's is the record's,
+	/// which carries the vest's and the helmet's points whole and the modules' to a seventh
+	/// (§10.1) — nothing on a client predicts damage.
 	/// </summary>
-	public BodyArmourState Vest;
+	public ArmourSet Armour;
+
+	/// <summary>
+	/// The vest: the torso's piece of <see cref="Armour"/>, which every hit wears down until
+	/// hits have regions (LR4) — today's rule (<see cref="BodyArmour.Absorb(ref BodyArmourState, float, bool)"/>).
+	/// </summary>
+	public ref BodyArmourState Vest => ref Armour.Vest;
 
 	/// <summary>
 	/// How far up this player's sights are (<see cref="Ads"/>). Advanced by the same
@@ -244,10 +260,46 @@ public sealed class PlayerCombat
 
 	public byte EquippedDefinitionId => Weapons[Slot].DefinitionId;
 
-	public WeaponStats EquippedStats => WeaponCatalog.StatsFor(EquippedDefinitionId);
+	/// <summary>
+	/// The equipped weapon as the simulation steps it: the build's (<see cref="Primary"/>) in
+	/// the large slot, the catalog's for the hammer and the pistol. The server and the owning
+	/// client read the same kit, so they step the same gun.
+	/// </summary>
+	public WeaponStats EquippedStats => IsPrimaryUp ? Primary.Weapon : WeaponCatalog.StatsFor(EquippedDefinitionId);
 
-	/// <summary>What raising the equipped weapon's sights does.</summary>
-	public AimStats EquippedAim => WeaponCatalog.AimFor(EquippedDefinitionId);
+	/// <summary>What raising the equipped weapon's sights does: the build's optic in the large slot (§6.3).</summary>
+	public AimStats EquippedAim => IsPrimaryUp ? Primary.Aim : WeaponCatalog.AimFor(EquippedDefinitionId);
+
+	/// <summary>
+	/// The equipped round's speed at the muzzle [m/s]: a build's is its barrel's
+	/// (docs/LOADOUT_V2.md §6.1), anything else's its round's.
+	/// </summary>
+	public float EquippedMuzzleVelocity => IsPrimaryUp
+		? Primary.MuzzleVelocity
+		: WeaponCatalog.RoundFor(EquippedDefinitionId).MuzzleVelocity;
+
+	/// <summary>
+	/// The build byte a shot of the equipped weapon goes on the wire with (§10.2): the
+	/// build's barrel and, for buckshot, the pattern flag; nothing for the pistol or the hammer.
+	/// </summary>
+	public void EquippedShot(out byte barrel, out bool pattern)
+	{
+		if (IsPrimaryUp)
+		{
+			ProjectileSpawn.ForBuild(Loadout.Build, Primary.Pellets, out barrel, out pattern);
+			return;
+		}
+
+		barrel = 0;
+		pattern = false;
+	}
+
+	/// <summary>
+	/// The large slot is in the hands, holding the build's receiver. Anything else put in it —
+	/// an engine check handing over a weapon no kit carries — is the catalog's weapon.
+	/// </summary>
+	private bool IsPrimaryUp => Slot == SimConfig.LargeSlot && Loadout.Build.HasPrimary
+		&& Weapons[SimConfig.LargeSlot].DefinitionId == Loadout.Large;
 
 	/// <summary>
 	/// A bit per slot that holds a weapon, for <see cref="WeaponSim.SelectSlot"/>: all
@@ -258,27 +310,26 @@ public sealed class PlayerCombat
 		Weapons[SimConfig.LargeSlot].IsEmpty ? WeaponSim.AllSlots & ~(1 << SimConfig.LargeSlot) : WeaponSim.AllSlots;
 
 	/// <summary>
-	/// Arms every slot from a kit (docs/LOADOUT.md §5.1): the primary with a full
-	/// magazine and its pouches' rounds spare, the grenades the kit's pouches hold, the
-	/// vest full, and the primary up — or the pistol, when the kit has none.
+	/// Arms every slot from a kit (docs/LOADOUT.md §5.1, docs/LOADOUT_V2.md §4.3): the
+	/// build with a full magazine or tube and its rig's spares as the reserve, the pistol
+	/// with a full magazine and the rig's pistol magazines (LR-D14), the rig's grenades,
+	/// every armour piece full, and the primary up — or the pistol, when the kit has none.
 	/// </summary>
 	public void Equip(LoadoutSelection loadout)
 	{
 		Loadout = WeaponCatalog.Sanitize(loadout);
-		for (int slot = 0; slot < SimConfig.LargeSlot; slot++)
-		{
-			byte id = Loadout[slot];
-			Weapons[slot] = WeaponState.Ready(id, WeaponCatalog.StatsFor(id));
-		}
+		Weapons[0] = WeaponState.Ready(Loadout.Melee, WeaponCatalog.StatsFor(Loadout.Melee));
+		Weapons[SimConfig.SidearmSlot] = Sim.Loadout.ArmSidearm(Loadout.Sidearm, WeaponCatalog.StatsFor(Loadout.Sidearm),
+			Loadout);
 
 		ArmLarge();
 
 		// Sights come down with the weapons they were on: a life starts at the hip.
 		Aim = default;
 
-		// A life starts with its grenade pouches full, as it does with full magazines.
-		Grenades = GrenadeState.Full(Loadout.Grenades);
-		Vest = BodyArmourState.Full(Loadout.Armour);
+		// A life starts with its rig's grenades, as it does with full magazines.
+		Grenades = GrenadeState.Full(Sim.Loadout.GrenadesOf(Loadout));
+		Armour = Sim.Loadout.ArmourOf(Loadout);
 		Supply = default;
 		PrimaryRoundsThisLife = 0;
 
@@ -304,15 +355,17 @@ public sealed class PlayerCombat
 	/// </summary>
 	public void ApplyKit(LoadoutSelection kit)
 	{
+		PrimaryBuild was = Loadout.Build;
 		Loadout = WeaponCatalog.Sanitize(kit);
-		byte id = Loadout.Large;
-		bool changed = Weapons[SimConfig.LargeSlot].DefinitionId != id;
-		Weapons[SimConfig.LargeSlot] = Sim.Loadout.RefitPrimary(Weapons[SimConfig.LargeSlot], Loadout,
-			WeaponCatalog.StatsFor(id), WeaponCatalog.CarryFor(id));
-		Grenades.Count = Sim.Loadout.RefitGrenades(Grenades.Count, Loadout);
-		Vest = Sim.Loadout.RefitVest(Vest, Loadout);
 
-		if (changed)
+		// LR-D22: the same receiver and magazine keep their rounds; a different one comes full.
+		Weapons[SimConfig.LargeSlot] = Sim.Loadout.RefitPrimary(Weapons[SimConfig.LargeSlot], was, Loadout,
+			Loadout.Large, WeaponCatalog.Parts);
+		Weapons[SimConfig.SidearmSlot] = Sim.Loadout.RefitSidearm(Weapons[SimConfig.SidearmSlot], Loadout);
+		Grenades.Count = Sim.Loadout.RefitGrenadesV2(Grenades.Count, Loadout);
+		Armour = Sim.Loadout.RefitArmour(Armour, Loadout);
+
+		if (was != Loadout.Build)
 		{
 			HandOverLarge();
 		}
@@ -325,7 +378,7 @@ public sealed class PlayerCombat
 	public KitState Carried => new(
 		Weapons[SimConfig.LargeSlot].IsEmpty ? 0 : Weapons[SimConfig.LargeSlot].Reserve,
 		Grenades.Count,
-		Vest.Points);
+		Armour.Vest.Points);
 
 	/// <summary>
 	/// One tick at a weapon locker (docs/LOADOUT.md L-D7): steps the resupply over what
@@ -337,8 +390,7 @@ public sealed class PlayerCombat
 	public SupplyGiven TakeResupply(uint tick)
 	{
 		KitState kit = Carried;
-		SupplyGiven given = LockerSupply.Step(ref kit, ref Supply, Loadout, WeaponCatalog.CarryFor(Loadout.Large),
-			tick, LastDamagedTick);
+		SupplyGiven given = LockerSupply.Step(ref kit, ref Supply, Loadout, Primary.Carry, tick, LastDamagedTick);
 
 		if (given.Rounds > 0)
 		{
@@ -352,7 +404,7 @@ public sealed class PlayerCombat
 
 		if (given.ArmourPoints > 0)
 		{
-			Vest = new BodyArmourState(Vest.Tier, kit.ArmourPoints);
+			Armour.Vest = new BodyArmourState(HitRegion.Torso, Armour.Vest.Tier, kit.ArmourPoints);
 		}
 
 		return given;
@@ -365,9 +417,8 @@ public sealed class PlayerCombat
 	/// </summary>
 	private void ArmLarge()
 	{
-		byte id = Loadout.Large;
-		Weapons[SimConfig.LargeSlot] = Loadout.HasPrimary
-			? WeaponState.Ready(id, WeaponCatalog.StatsFor(id), Sim.Loadout.ReserveFor(Loadout, WeaponCatalog.CarryFor(id)))
+		Weapons[SimConfig.LargeSlot] = Loadout.Build.HasPrimary
+			? WeaponState.Ready(Loadout.Large, Primary.Weapon, Sim.Loadout.PrimaryReserve(Loadout, WeaponCatalog.Parts))
 			: WeaponState.Empty;
 		HandOverLarge();
 	}
@@ -429,36 +480,39 @@ public sealed class PlayerCombat
 	}
 
 	/// <summary>
-	/// Client-side: takes the server's word for health, ammunition, side, the kit,
-	/// grenades and the vest. <paramref name="reserve"/> is the primary's spare rounds,
-	/// <paramref name="armourPoints"/> the vest's points and <paramref name="kit"/> the
-	/// record's kit byte (docs/LOADOUT.md §6.1).
+	/// Client-side: takes the server's word, from its player record v3 (docs/LOADOUT_V2.md
+	/// §10.1), for health, side, the kit — build, armour and rig — the ammunition, the
+	/// primary's and the pistol's spare rounds, the fire mode and the grenades.
+	/// <paramref name="ackTick"/> is the record's acknowledged input tick.
 	/// </summary>
-	public void ApplyAuthoritative(byte health, byte ammo, byte flags, ushort reserve, byte armourPoints, byte kit,
-		uint ackTick, bool isLocal)
+	public void ApplyAuthoritative(in PlayerSnapshot record, uint ackTick, bool isLocal)
 	{
-		Health = health;
+		Health = record.Health;
+		byte flags = record.WeaponFlags;
 		Team = WeaponFlags.TeamOf(flags);
 
 		// The kit is the server's to say, and it is said in every snapshot, so a kit
 		// taken at a locker — or a respawn with a different choice — reaches the owner's
-		// prediction however many packets were lost on the way — and with it the speed
-		// the owner predicts its walk at (docs/LOADOUT.md §7.1). The large weapon is the
-		// weapon byte's, zero for none; the pouches and the vest are the kit byte's.
-		// Applied before the ammunition below, so the count lands in the weapon it
-		// belongs to.
-		LoadoutSelection recorded = WeaponCatalog.RecordedKit(flags, kit);
-
-		bool swapped = Weapons[SimConfig.LargeSlot].DefinitionId != recorded.Large;
-		Loadout = recorded;
-		if (swapped)
+		// prediction however many packets were lost on the way — and with it the gun it
+		// steps and the speed it predicts its walk at (docs/LOADOUT.md §7.1). A changed build
+		// is refitted as the server refits it (LR-D22) before the ammunition below lands in it.
+		LoadoutSelection recorded = WeaponCatalog.RecordedKit(record);
+		PrimaryBuild was = Loadout.Build;
+		if (recorded.Build != was || Weapons[SimConfig.LargeSlot].DefinitionId != recorded.Large)
 		{
-			ArmLarge();
+			Loadout = recorded;
+			Weapons[SimConfig.LargeSlot] = Sim.Loadout.RefitPrimary(Weapons[SimConfig.LargeSlot], was, Loadout,
+				Loadout.Large, WeaponCatalog.Parts);
+			HandOverLarge();
+		}
+		else if (recorded != Loadout)
+		{
+			Loadout = recorded;
 		}
 
 		// Whole, every snapshot, for everyone: only the server applies damage, so there
-		// is no prediction for the vest's points to wait on, as health has none.
-		Vest = new BodyArmourState(recorded.Armour, armourPoints);
+		// is no prediction for the armour's points to wait on, as health has none.
+		Armour = record.Armour;
 
 		int slot = WeaponFlags.Slot(flags);
 
@@ -466,7 +520,7 @@ public sealed class PlayerCombat
 		// accounts for every one of them, as the magazine's does below.
 		if (!isLocal || ackTick >= LastPredictedThrowTick)
 		{
-			Grenades.Count = (byte)WeaponFlags.Grenades(flags);
+			Grenades.Count = record.Grenades;
 		}
 
 		if (!isLocal)
@@ -480,36 +534,55 @@ public sealed class PlayerCombat
 
 		// The owner predicts its own weapon, so the server's count is only applied
 		// once it accounts for everything predicted locally. Otherwise every shot
-		// would show the round it just spent coming back. The reserve is predicted
-		// the same way, by the reloads the owner steps itself (docs/LOADOUT.md §7.1).
+		// would show the round it just spent coming back. The reserves are predicted
+		// the same way, by the reloads the owner steps itself (docs/LOADOUT.md §7.1), and
+		// so is the selector (LR-D26).
 		if (ackTick >= LastPredictedWeaponTick)
 		{
 			Slot = slot;
 			if (!Weapons[slot].IsEmpty)
 			{
-				Weapons[slot].Ammo = ammo;
+				Weapons[slot].Ammo = record.Ammo;
 			}
 
-			if (!Weapons[SimConfig.LargeSlot].IsEmpty)
+			ref WeaponState primary = ref Weapons[SimConfig.LargeSlot];
+			if (!primary.IsEmpty)
 			{
-				Weapons[SimConfig.LargeSlot].Reserve = (short)reserve;
+				primary.Reserve = (short)record.Reserve;
+				if (Primary.Weapon.SelectFire)
+				{
+					primary.Mode = WeaponFlags.ModeOf(flags);
+				}
+			}
+
+			if (!Weapons[SimConfig.SidearmSlot].HasUnlimitedReserve)
+			{
+				Weapons[SimConfig.SidearmSlot].Reserve = record.PistolReserve;
 			}
 		}
 	}
 
-	public byte SnapshotFlags => WeaponFlags.Pack(Slot, Weapons[Slot].IsReloading, Team,
-		WeaponCatalog.LargeChoiceOf(Weapons[SimConfig.LargeSlot].DefinitionId), Grenades.Count);
+	/// <summary>
+	/// The weapon byte and the kit's fields of this player's record v3 (docs/LOADOUT_V2.md
+	/// §10.1): the slot, the reload, the side, the build and its fire mode, the spare rounds,
+	/// the grenades, the armour and the rig, each clamped to its field.
+	/// </summary>
+	public void WriteRecord(ref PlayerSnapshot record)
+	{
+		WeaponState primary = Weapons[SimConfig.LargeSlot];
+		FireMode mode = primary.IsEmpty ? FireMode.Semi : WeaponSim.ModeOf(primary, Primary.Weapon);
+		record.Health = SnapshotHealth;
+		record.Ammo = SnapshotAmmo;
+		record.WeaponFlags = WeaponFlags.Pack(Slot, Weapons[Slot].IsReloading, Team, Loadout.Build.Platform, mode);
+		record.Build = Loadout.Build;
+		record.Reserve = (ushort)Mathf.Clamp(primary.IsEmpty ? 0 : primary.Reserve, 0, KitFlags.MaxReserve);
+		record.PistolReserve = (byte)Mathf.Clamp(Weapons[SimConfig.SidearmSlot].Reserve, 0, KitFlags.MaxPistolReserve);
+		record.Grenades = (byte)Mathf.Clamp(Grenades.Count, 0, KitFlags.MaxGrenades);
+		record.Armour = Armour;
+		record.Rig = Loadout.Rig;
+	}
 
 	public byte SnapshotAmmo => (byte)Mathf.Clamp(Weapons[Slot].Ammo, 0, byte.MaxValue);
-
-	/// <summary>The primary's spare rounds for the record: none with no primary.</summary>
-	public ushort SnapshotReserve => (ushort)Mathf.Clamp(Weapons[SimConfig.LargeSlot].Reserve, 0, KitFlags.MaxReserve);
-
-	/// <summary>The vest's points for the record: none with no vest.</summary>
-	public byte SnapshotArmour => (byte)Mathf.Clamp(Vest.Points, 0, KitFlags.MaxArmourPoints);
-
-	/// <summary>The kit for the record (<see cref="KitFlags"/>).</summary>
-	public byte SnapshotKit => KitFlags.Pack(Loadout);
 
 	public byte SnapshotHealth => (byte)Mathf.Clamp(Health, 0, byte.MaxValue);
 }

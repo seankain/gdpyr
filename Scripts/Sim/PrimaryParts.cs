@@ -209,6 +209,27 @@ public sealed class PrimaryParts
 	public StockPart[] Stocks(Platform platform) => platform == Platform.Pump ? PumpStocks : RifleStocks;
 
 	/// <summary>
+	/// The muzzle velocity factor a shot's build byte names (<see cref="ProjectileSpawn.Barrel"/>):
+	/// 1 for 0, a shot that is not a build's, and for a platform or barrel this table has not
+	/// got; else that barrel's of <paramref name="platform"/>. What every peer flies a build's
+	/// round at, from the spawn record alone (docs/LOADOUT_V2.md §6.1).
+	/// </summary>
+	public float MuzzleVelocityFactor(Platform platform, byte spawnBarrel)
+	{
+		if (platform == Platform.None || spawnBarrel == 0)
+		{
+			return 1f;
+		}
+
+		BarrelPart[] barrels = Barrels(platform);
+		int index = spawnBarrel - 1;
+		return index < barrels.Length && float.IsFinite(barrels[index].MuzzleVelocityFactor)
+			&& barrels[index].MuzzleVelocityFactor > 0f
+			? barrels[index].MuzzleVelocityFactor
+			: 1f;
+	}
+
+	/// <summary>
 	/// The plan's table (§4.1, <c>docs/loadout-v2/kit_model.py</c> T1–T3), signed off in #111
 	/// as LR1's starting values: magazines by receiver (D3), the parts' modifiers (D7), and no
 	/// bipod (D4, deferred past LR10). LR10 tunes them. The yaw patterns are LR1's own: the

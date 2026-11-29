@@ -540,11 +540,14 @@ public partial class CombatManager : Node
 		Vector3 direction = WeaponSim.FireDirection(combat.Equipped, combat.EquippedStats, combat.PeerId,
 			combat.Character.AimDirection);
 
+		// A build's round leaves at its barrel's speed, which the spawn says (docs/LOADOUT_V2.md §6.1).
+		combat.EquippedShot(out byte barrel, out bool pattern);
+
 		// Lag compensation, the cheap way (docs/NETCODE.md §4.3): the round starts its
 		// life the shooter's one-way latency further along, so it arrives where they
 		// aimed rather than where they would have had to lead to allow for the link.
 		return SpawnProjectile(tick, OwnerId.ForPeer(combat.PeerId), definitionId, origin, direction,
-			combat.LagCompensationTicks);
+			combat.LagCompensationTicks, barrel, pattern);
 	}
 
 	/// <summary>
@@ -720,9 +723,10 @@ public partial class CombatManager : Node
 	/// <paramref name="ownerId"/> is an <see cref="OwnerId"/>, so it names either.
 	/// </summary>
 	public uint SpawnProjectile(uint tick, int ownerId, byte definitionId, Vector3 origin, Vector3 direction,
-		int catchUpTicks)
+		int catchUpTicks, byte barrel = 0, bool pattern = false)
 	{
-		uint id = _projectiles.Spawn(tick, ownerId, definitionId, origin, direction, catchUpTicks);
+		uint id = _projectiles.Spawn(tick, ownerId, definitionId, origin, direction, catchUpTicks,
+			WeaponCatalog.MuzzleScaleOf(definitionId, barrel));
 
 		if (id == 0)
 		{
@@ -742,6 +746,8 @@ public partial class CombatManager : Node
 			DefinitionId = definitionId,
 			Origin = origin,
 			Direction = direction,
+			Barrel = barrel,
+			Pattern = pattern,
 		}), origin);
 
 		return id;
@@ -2464,9 +2470,10 @@ public partial class CombatManager : Node
 			combat.Character.AimDirection);
 		PresentOwnShot(combat.EquippedDefinitionId, origin, direction);
 
+		combat.EquippedShot(out byte barrel, out _);
 		uint id = PredictedIdBit | _nextPredictedId++;
 		if (_projectiles.TrySpawn(id, tick, OwnerId.ForPeer(combat.PeerId), combat.EquippedDefinitionId, origin,
-			direction, 0, out _))
+			direction, 0, out _, WeaponCatalog.MuzzleScaleOf(combat.EquippedDefinitionId, barrel)))
 		{
 			_predicted.Add((id, tick));
 		}
@@ -2531,8 +2538,7 @@ public partial class CombatManager : Node
 		bool wasAlive = combat.IsAlive;
 		int health = combat.Health;
 		BodyArmourState vest = combat.Vest;
-		combat.ApplyAuthoritative(snapshot.Health, snapshot.Ammo, snapshot.WeaponFlags, snapshot.Reserve,
-			snapshot.ArmourPoints, snapshot.Kit, snapshot.LastInputTick, combat == Local);
+		combat.ApplyAuthoritative(snapshot, snapshot.LastInputTick, combat == Local);
 
 		// A hit, as the owner can tell one: health or the same vest's points fell in a
 		// life that goes on. Only for the HUD's "resupply waits" — the server's lockout is
@@ -2652,7 +2658,7 @@ public partial class CombatManager : Node
 		// which is where the shooter is drawn too (docs/NETCODE.md §4.3).
 		int catchUp = (int)Mathf.Max(0f, renderTick - spawn.SpawnTick);
 		_projectiles.TrySpawn(spawn.Id, spawn.SpawnTick, spawn.OwnerPeerId, spawn.DefinitionId, spawn.Origin,
-			spawn.Direction, catchUp, out _);
+			spawn.Direction, catchUp, out _, WeaponCatalog.MuzzleScaleOf(spawn.DefinitionId, spawn.Barrel));
 	}
 
 	private bool TryAdoptPrediction(in ProjectileSpawn spawn)
@@ -2823,14 +2829,14 @@ public partial class CombatManager : Node
 		NetworkManager net = NetworkManager.Instance;
 		if (net != null && net.IsClient)
 		{
-			RpcId(1, MethodName.ClientSelectLoadout, wanted.Large, wanted.Magazines, wanted.Grenades,
-				(byte)wanted.Armour);
+			// The whole kit, build, armour and rig (docs/LOADOUT_V2.md §10.2, LR-D21).
+			RpcId(1, MethodName.ClientSelectLoadout, KitCodec.Encode(wanted));
 		}
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ClientSelectLoadout(byte largeWeaponId, byte magazines, byte grenades, byte armour)
+	private void ClientSelectLoadout(byte[] kit)
 	{
 		if (NetworkManager.Instance is not { IsServer: true })
 		{
@@ -2838,20 +2844,14 @@ public partial class CombatManager : Node
 		}
 
 		PlayerCombat combat = Find(Multiplayer.GetRemoteSenderId());
-		if (combat == null)
+		if (combat == null || !KitCodec.TryDecode(kit, out LoadoutSelection asked))
 		{
 			return;
 		}
 
 		// Sanitized rather than trusted: these are bytes a client chose
 		// (docs/NETCODE.md §1).
-		combat.PendingLoadout = WeaponCatalog.Sanitize(new LoadoutSelection
-		{
-			Large = largeWeaponId,
-			Magazines = magazines,
-			Grenades = grenades,
-			Armour = (BodyArmourTier)armour,
-		});
+		combat.PendingLoadout = WeaponCatalog.Sanitize(asked);
 	}
 
 	/// <summary>Kits taken at a weapon locker this round, for the round-over log. Server-side.</summary>
@@ -2902,7 +2902,8 @@ public partial class CombatManager : Node
 			WeaponCatalog.IsValidKit(kit),
 			tick,
 			combat.LastKitTick,
-			seated: CrewVehicleManager.Instance?.IsSeated(combat.PeerId) == true);
+			seated: CrewVehicleManager.Instance?.IsSeated(combat.PeerId) == true,
+			kitFault: WeaponCatalog.KitFault(kit));
 
 		refusal = KitRequest.Check(situation);
 		if (refusal != KitRefusal.None)
@@ -2942,7 +2943,7 @@ public partial class CombatManager : Node
 		NetworkManager net = NetworkManager.Instance;
 		if (net != null && net.IsClient)
 		{
-			RpcId(1, MethodName.ClientLockerLoadout, kit.Large, kit.Magazines, kit.Grenades, (byte)kit.Armour);
+			RpcId(1, MethodName.ClientLockerLoadout, KitCodec.Encode(kit));
 			return;
 		}
 
@@ -2957,7 +2958,7 @@ public partial class CombatManager : Node
 	/// </summary>
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ClientLockerLoadout(byte largeWeaponId, byte magazines, byte grenades, byte armour)
+	private void ClientLockerLoadout(byte[] kit)
 	{
 		if (NetworkManager.Instance is not { IsServer: true } net)
 		{
@@ -2971,13 +2972,12 @@ public partial class CombatManager : Node
 			return;
 		}
 
-		TryApplyLockerKit(combat, new LoadoutSelection
+		// A payload too short to be a kit is refused as one that could never be taken.
+		KitRefusal refusal = KitRefusal.Invalid;
+		if (KitCodec.TryDecode(kit, out LoadoutSelection asked))
 		{
-			Large = largeWeaponId,
-			Magazines = magazines,
-			Grenades = grenades,
-			Armour = (BodyArmourTier)armour,
-		}, net.Tick, out KitRefusal refusal);
+			TryApplyLockerKit(combat, asked, net.Tick, out refusal);
+		}
 
 		RpcId(sender, MethodName.ServerKitResult, (byte)refusal);
 	}

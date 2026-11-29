@@ -273,9 +273,13 @@ public sealed class ProjectileSim
 	/// on a server it is the shooter's one-way latency, so the shot arrives where
 	/// they aimed (docs/NETCODE.md §4.3); on a client it is the gap between the
 	/// spawn tick and the tick being rendered.
+	///
+	/// <paramref name="muzzleVelocityScale"/> is a build's barrel's factor on its round's
+	/// muzzle velocity (docs/LOADOUT_V2.md §6.1), which every peer reads off the spawn record;
+	/// 1 — the default — for every other shot. Not finite or not above zero is 1.
 	/// </summary>
 	public bool TrySpawn(uint id, uint spawnTick, int ownerPeerId, byte definitionId, Vector3 origin,
-		Vector3 direction, int catchUpTicks, out int index)
+		Vector3 direction, int catchUpTicks, out int index, float muzzleVelocityScale = 1f)
 	{
 		index = -1;
 		if (direction == Vector3.Zero)
@@ -297,7 +301,8 @@ public sealed class ProjectileSim
 			OwnerPeerId = ownerPeerId,
 			DefinitionId = definitionId,
 			Position = origin,
-			Velocity = direction.Normalized() * stats.MuzzleVelocity,
+			Velocity = direction.Normalized() * stats.MuzzleVelocity
+				* (float.IsFinite(muzzleVelocityScale) && muzzleVelocityScale > 0f ? muzzleVelocityScale : 1f),
 			Origin = origin,
 			Age = 0f,
 			PendingCatchUpTicks = Math.Clamp(catchUpTicks, 0, SimConfig.MaxProjectileCatchUpTicks),
@@ -308,10 +313,11 @@ public sealed class ProjectileSim
 
 	/// <summary>Spawns with a server-allocated id.</summary>
 	public uint Spawn(uint spawnTick, int ownerPeerId, byte definitionId, Vector3 origin, Vector3 direction,
-		int catchUpTicks)
+		int catchUpTicks, float muzzleVelocityScale = 1f)
 	{
 		uint id = ReserveId();
-		return TrySpawn(id, spawnTick, ownerPeerId, definitionId, origin, direction, catchUpTicks, out _) ? id : 0u;
+		return TrySpawn(id, spawnTick, ownerPeerId, definitionId, origin, direction, catchUpTicks, out _,
+			muzzleVelocityScale) ? id : 0u;
 	}
 
 	/// <summary>
