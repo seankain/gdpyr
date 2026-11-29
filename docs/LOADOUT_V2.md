@@ -754,6 +754,22 @@ barrel, and demos are version 8** (D31–D34 at their defaults, (a) each).
   In an earlier run, under heavier load, two runs of 11 ticks differed: a respawn the client is told of
   a round trip late, and one pistol reload the client predicted on a frame the server did not get in
   time, both corrected by the next record; the check allows a run of up to half a second.
+- **The scenarios.** All 70 run on this branch and, where one failed, on the commit before LR2
+  (`1e8d82a`). 60 pass. Three changed because of LR3 and are migrated: `armour_small_arms.json` (its
+  grenadier carries the HESH pump, id 25, re-aimed for 150 m/s), `no_primary_pistol.json` (the pistol's
+  spares are the rig's two magazines, not unlimited) and `technical_wreck_ejects.json` (four HESH
+  rounds wreck the technical, so the grenadier fires four and its riders get out alive; it failed
+  before LR3 as well). The other ten fail, or error, on `1e8d82a` too, on the same assertions:
+  `locker_launcher_vs_tank`, `locker_resupply`, `locker_resupply_under_fire` and
+  `htn_locker_runner_kit` stand where the weapon locker no longer is (it is at (−79.5, 91.4) on
+  `Test.tscn`); `htn_commander_trains` asks for a sniper tower on ground too steep for one;
+  `htn_squad_retreats`, `htn_strategist_digs_in`, `tactics_move_to_node`, `operative_covering_fire`
+  and `vehicle_4x4_small_arms` miss their thresholds on both. The launcher's own claims in the locker
+  scenarios are LR5's to migrate once they stand at the locker.
+- **The engine checks.** All pass on this branch but for two processes that segfault at exit after
+  every fact holds: `crew-vehicle-checks.sh net`'s driver (21 of 21; on `1e8d82a` it crashes the same
+  way and fails five facts besides) and `level-editor-checks.sh`'s `ground, slab` (2 of 2).
+  `heli-net` failed once while the scenario suite shared the machine and passed when run again.
 - **Not in LR3.** The locker's resupply still gives primary rounds, grenades and vest points only —
   pistol magazines and the other armour pieces are #125's (D47, D48); regions, penetration and kick in
   play are LR4's, pellets and HESH's own scenarios LR5's, the screen LR6's, role builds proper and obs-5
