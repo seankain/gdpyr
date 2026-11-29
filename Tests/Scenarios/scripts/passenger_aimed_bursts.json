@@ -1,0 +1,32 @@
+{
+  "repeat": false,
+  "steps": [
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads", "fire"]},
+    {"ticks": 24, "look_at": [20, 1.4, 25], "buttons": ["ads"]},
+    {"ticks": 12, "look_at": [20, 1.4, 25], "buttons": ["ads"]}
+  ]
+}

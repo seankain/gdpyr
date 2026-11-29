@@ -1,0 +1,16 @@
+{
+  "repeat": false,
+  "steps": [
+    {"ticks": 100, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads"]},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads", "fire"]},
+    {"ticks": 92, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads"]},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads", "fire"]},
+    {"ticks": 92, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads"]},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads", "fire"]},
+    {"ticks": 160, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads"]},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads", "fire"]},
+    {"ticks": 92, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads"]},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads", "fire"]},
+    {"ticks": 1100, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["ads"]}
+  ]
+}
