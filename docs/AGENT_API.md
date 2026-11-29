@@ -579,7 +579,9 @@ control-point perks, `drone` (bit 12) launches an FPV drone on the press while t
 holds a drone node and has one built ([`CONTROL_POINTS.md`](CONTROL_POINTS.md) §4); the seat's body
 then stands still, its look angles steer the drone and `fire` sets it off. The observation does not
 carry the drone yet: a policy learns of one from the `kill` and `damage` events, whose `weapon` is
-13.
+13. Since loadout v2's LR4, `fire_mode` (bit 13) moves a rifle build's selector between semi and
+auto on the press ([`LOADOUT_V2.md`](LOADOUT_V2.md) LR-D26); a pump, the pistol and the hammer
+ignore it.
 
 **A crew vehicle is driven with the same frame** ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11).
 `use` beside a hull, carrying no gun or can, gets in at the free seat whose door is nearest; seated,
@@ -768,8 +770,8 @@ from position deltas and gets it slightly wrong.
 | `round_start` / `round_end` | seed, outcome, duration, the whole `RoundSummary` |
 | `kill` / `death` | attacker, victim, weapon, distance, rounds_fired — the rounds a player victim's large slot fired in the life the kill ended, a locker's kit included; −1 for a unit or a structure ([`LOADOUT.md`](LOADOUT.md) L0) |
 | `kit` | peer, primary (its catalog id; −1 for none), armour (the vest's tier, 0 none to 3 heavy), magazines, grenades — a player took a kit at a weapon locker: a person's request, a bot's locker run, or a policy's `loadout` op ([`LOADOUT.md`](LOADOUT.md) §5.3). A kit kept for the next spawn is not one |
-| `resupply` | peer, rounds, grenades, armour, since_hurt — a weapon locker's resupply gave a player within a metre of it something on this tick: a pouch's rounds (to the reserve, not the magazine), a grenade, armour points, or several at once, never past the kit; `since_hurt` is the ticks since anything last hurt the player, −1 for never this life, and is never under 180 — the three seconds after a hit, in which nothing is given ([`LOADOUT.md`](LOADOUT.md) L-D7, §5.4). At most a record every tenth of a second per player, and none once the kit is full |
-| `damage` | attacker, victim, weapon, amount, remaining, absorbed — `amount` is the health lost, `absorbed` what a player victim's vest took on top of it ([`LOADOUT.md`](LOADOUT.md) §4.3); 0 with no vest, and for a unit or a structure. The sixth field any event has |
+| `resupply` | peer, rounds, grenades, armour, since_hurt, pistol — a weapon locker's resupply gave a player within a metre of it something on this tick, per rig item ([`LOADOUT_V2.md`](LOADOUT_V2.md) §5.3): a primary magazine's or shell carrier's rounds every half second, a drum's every second (to the reserve, not the magazine), a pistol magazine's rounds every half second (`pistol`), a grenade every second, armour points at 30 a second into the pieces vest first, then helmet, neck, groin, arms and legs — or several at once, never past the kit; `since_hurt` is the ticks since anything last hurt the player, −1 for never this life, and is never under 180 — the three seconds after a hit, in which nothing is given ([`LOADOUT.md`](LOADOUT.md) L-D7, §5.4). At most a record every tenth of a second per player, and none once the kit is full |
+| `damage` | attacker, victim, weapon, amount, remaining, absorbed, region, penetration — `amount` is the health lost, `absorbed` what the armour piece over the region a player victim was hit on took on top of it ([`LOADOUT.md`](LOADOUT.md) §4.3, [`LOADOUT_V2.md`](LOADOUT_V2.md) §4.2); 0 with no piece there, and for a unit or a structure. `region` is where a player was hit — 0 head, 1 neck, 2 torso, 3 arms, 4 groin, 5 legs; a swing and a blast are the torso — and −1 for a unit or a structure; `amount + absorbed` is the round's damage times the region's multiplier (head 2.15, neck 1.5). `penetration` is the round's (LR-D9: 9 mm and buckshot 0, 5.56 1.0, .300 1.5, .308 3.0, .50 5.0), 0 for a unit or a structure. The only kind with seven and eight fields |
 | `unit_built` / `unit_lost` | unit id, tier, barracks, position — a unit a sniper tower or pillbox trained has `barracks` = −(slot + 1) ([`NETCODE.md`](NETCODE.md) §10.8) |
 | `node_captured` | node, owner, claimant — `claimant` is the side that held it before, `NodeHolder` numbered: 0 neutral, 1 ground force, 2 strategist; x, z |
 | `seat_attached` / `seat_released` | seat, policy, and `step_mul` or a reason |

@@ -422,8 +422,8 @@ public partial class Debug : PanelContainer
 		if (NetworkManager.Instance is { IsServer: true })
 		{
 			SetProperty("locker", $"{combat.KitsTaken} kits taken  resupplied {combat.PlayersResupplied} players"
-				+ $"  {combat.RoundsResupplied} rounds  {combat.GrenadesResupplied} grenades"
-				+ $"  {combat.ArmourResupplied} armour");
+				+ $"  {combat.RoundsResupplied} rounds  {combat.PistolRoundsResupplied} pistol rounds"
+				+ $"  {combat.GrenadesResupplied} grenades  {combat.ArmourResupplied} armour");
 		}
 	}
 

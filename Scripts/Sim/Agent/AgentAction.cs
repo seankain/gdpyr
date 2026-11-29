@@ -185,6 +185,7 @@ public static class AgentActionCodec
 		"weapon3" => InputButtons.Weapon3,
 		"grenade" => InputButtons.Grenade,
 		"drone" => InputButtons.Drone,
+		"fire_mode" => InputButtons.FireMode,
 		_ => InputButtons.None,
 	};
 
@@ -192,6 +193,6 @@ public static class AgentActionCodec
 	public static readonly string[] ButtonNames =
 	{
 		"jump", "crouch", "sprint", "fire", "ads", "reload", "use", "melee", "weapon1", "weapon2", "weapon3",
-		"grenade", "drone",
+		"grenade", "drone", "fire_mode",
 	};
 }

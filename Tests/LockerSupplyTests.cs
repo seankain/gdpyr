@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Gdpyr.Sim;
 using Godot;
 using Xunit;
@@ -7,9 +8,11 @@ namespace Gdpyr.Tests;
 
 /// <summary>
 /// Where a weapon locker reaches (docs/LOADOUT.md §4.4, L-D7, L-D8): a metre, flat,
-/// from the cabinet's turned 1.2 × 0.5 m footprint — and what it gives there: a
-/// pouch's rounds every half second, a grenade a second and thirty armour points a
-/// second, up to the kit, and nothing for three seconds after a hit.
+/// from the cabinet's turned 1.2 × 0.5 m footprint — and what it gives there, per rig
+/// item (docs/LOADOUT_V2.md §5.3, #125): a magazine or shell carrier every half second, a
+/// drum every second, a pistol magazine every half second, a grenade a second and thirty
+/// armour points a second, a piece at a time vest first, up to the kit, and nothing for
+/// three seconds after a hit.
 /// </summary>
 public class LockerSupplyTests
 {
@@ -168,56 +171,87 @@ public class LockerSupplyTests
 		}
 	}
 
-	// ---- the resupply ------------------------------------------------------
+	// ---- the resupply (docs/LOADOUT_V2.md §5.3, #125) ------------------------
 
 	private static readonly CarryStats Rifle = new(3.6f, 30, 0.5f);
-	private static readonly CarryStats Launcher = new(6f, 2, 0.9f);
+	private static readonly CarryStats Drum = new(6.7f, 200, 3.3f);
+	private static readonly CarryStats HeshCarrier = new(6.65f, 2, 1.0f);
 
-	private const byte RifleId = 3;
-	private const byte LauncherId = 4;
-
-	private static LoadoutSelection Kit(byte primary = RifleId, int magazines = 5, int grenades = 3,
-		BodyArmourTier armour = BodyArmourTier.Medium) => new()
+	/// <summary>
+	/// A kit: the default build with <paramref name="magazines"/> magazines, the grenades and
+	/// pistol magazines on the rig as <see cref="Rig.Of(int, int, int, bool)"/> lays them, a
+	/// vest, a helmet and modules.
+	/// </summary>
+	private static LoadoutSelection Kit(int magazines = 5, int grenades = 3, int pistol = 2,
+		BodyArmourTier vest = BodyArmourTier.Medium, BodyArmourTier helmet = BodyArmourTier.None,
+		ArmourModules modules = ArmourModules.None, PrimaryBuild? build = null)
+	{
+		PrimaryBuild worn = build ?? PrimaryBuild.Default;
+		return new LoadoutSelection
 		{
-			Large = primary,
-			Magazines = (byte)magazines,
-			Grenades = (byte)grenades,
-			Armour = armour,
+			Build = worn,
+			Armour = vest,
+			Helmet = helmet,
+			Modules = modules,
+			Rig = Rig.Of(worn.HasPrimary ? magazines : 0, grenades, pistol, worn.HasDrum),
 		};
+	}
+
+	/// <summary>What a player wearing <paramref name="kit"/> carries: these spares and grenades, every armour piece at <paramref name="points"/> (capped at full).</summary>
+	private static KitState Carrying(in LoadoutSelection kit, int reserve, int pistol, int grenades, int points)
+	{
+		ArmourSet armour = Loadout.ArmourOf(kit);
+		for (var region = HitRegion.Head; region <= HitRegion.Legs; region++)
+		{
+			ref BodyArmourState piece = ref ArmourSet.Piece(ref armour, region);
+			piece.Points = Math.Min(piece.Points, points);
+		}
+
+		return new KitState(reserve, pistol, grenades, armour);
+	}
+
+	/// <summary>A kit carried full but for what is given.</summary>
+	private static KitState Full(in LoadoutSelection kit, in CarryStats primary) => LockerSupply.Ceiling(kit, primary);
 
 	/// <summary>Steps a player standing at the locker from <paramref name="from"/> for <paramref name="ticks"/>, summing what it gave.</summary>
-	private static (int Rounds, int Grenades, int Points) Stand(ref KitState kit, ref SupplyPacing pacing,
+	private static (int Rounds, int Pistol, int Grenades, int Points) Stand(ref KitState kit, ref SupplyPacing pacing,
 		in LoadoutSelection loadout, in CarryStats primary, uint from, int ticks, uint lastDamagedTick = 0)
 	{
-		int rounds = 0, grenades = 0, points = 0;
+		int rounds = 0, pistol = 0, grenades = 0, points = 0;
 		for (uint t = from; t < from + ticks; t++)
 		{
 			SupplyGiven given = LockerSupply.Step(ref kit, ref pacing, loadout, primary, t, lastDamagedTick);
 			rounds += given.Rounds;
+			pistol += given.PistolRounds;
 			grenades += given.Grenades;
 			points += given.ArmourPoints;
 		}
 
-		return (rounds, grenades, points);
+		return (rounds, pistol, grenades, points);
 	}
 
 	[Fact]
 	public void ThePaceIsThePlans()
 	{
 		Assert.Equal(30, LockerSupply.PouchIntervalTicks);
+		Assert.Equal(60, LockerSupply.DrumIntervalTicks);
+		Assert.Equal(30, LockerSupply.PistolIntervalTicks);
 		Assert.Equal(60, LockerSupply.GrenadeIntervalTicks);
 		Assert.Equal(30, LockerSupply.ArmourPerSecond);
 		Assert.Equal(6, LockerSupply.ArmourIntervalTicks);
 		Assert.Equal(3, LockerSupply.ArmourPerGrant);
 		Assert.Equal(180, Resupply.DamageLockoutTicks);
+		Assert.Equal(new[] { HitRegion.Torso, HitRegion.Head, HitRegion.Neck, HitRegion.Groin, HitRegion.Arms, HitRegion.Legs },
+			LockerSupply.ArmourOrder.ToArray());
 	}
 
 	[Fact]
-	public void APouchComesAtOnceAndTheNextHalfASecondLater()
+	public void AMagazineComesAtOnceAndTheNextHalfASecondLater()
 	{
-		var kit = new KitState(60, 3, 60);
-		var pacing = default(SupplyPacing);
 		LoadoutSelection loadout = Kit();
+		KitState kit = Full(loadout, Rifle);
+		kit.Reserve = 60;
+		var pacing = default(SupplyPacing);
 
 		SupplyGiven first = LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 1000, 0);
 		Assert.Equal(30, first.Rounds);
@@ -233,76 +267,188 @@ public class LockerSupplyTests
 	}
 
 	[Fact]
-	public void ThreeEmptyPouchesAreFullASecondAfterArriving()
+	public void ThreeEmptyMagazinesAreFullASecondAfterArriving()
 	{
-		var kit = new KitState(60, 3, 60);
+		LoadoutSelection loadout = Kit();
+		KitState kit = Full(loadout, Rifle);
+		kit.Reserve = 60;
 		var pacing = default(SupplyPacing);
-		var (rounds, _, _) = Stand(ref kit, ref pacing, Kit(), Rifle, 500, 61);
-		Assert.Equal(90, rounds);
+		Assert.Equal(90, Stand(ref kit, ref pacing, loadout, Rifle, 500, 61).Rounds);
 		Assert.Equal(150, kit.Reserve);
 
 		// One tick short of that second, the third has not come.
-		kit = new KitState(60, 3, 60);
+		kit = Full(loadout, Rifle);
+		kit.Reserve = 60;
 		pacing = default;
-		Assert.Equal(60, Stand(ref kit, ref pacing, Kit(), Rifle, 500, 60).Rounds);
+		Assert.Equal(60, Stand(ref kit, ref pacing, loadout, Rifle, 500, 60).Rounds);
+	}
+
+	[Fact]
+	public void ADrumComesEverySecond()
+	{
+		LoadoutSelection loadout = Kit(magazines: 2, grenades: 0, pistol: 0,
+			build: PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard,
+				PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum));
+		KitState kit = Full(loadout, Drum);
+		Assert.Equal(400, kit.Reserve);
+		kit.Reserve = 0;
+		var pacing = default(SupplyPacing);
+
+		Assert.Equal(200, LockerSupply.Step(ref kit, ref pacing, loadout, Drum, 0, 0).Rounds);
+
+		// Half a second is a magazine's pace, not a drum's.
+		Assert.Equal(0, Stand(ref kit, ref pacing, loadout, Drum, 1, 59).Rounds);
+		Assert.Equal(200, LockerSupply.Step(ref kit, ref pacing, loadout, Drum, 60, 0).Rounds);
+		Assert.Equal(400, kit.Reserve);
+	}
+
+	[Fact]
+	public void APistolMagazineEveryHalfSecond()
+	{
+		LoadoutSelection loadout = Kit(pistol: 2);
+		KitState kit = Full(loadout, Rifle);
+		Assert.Equal(24, kit.PistolReserve);
+		kit.PistolReserve = 0;
+		var pacing = default(SupplyPacing);
+
+		SupplyGiven first = LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 300, 0);
+		Assert.Equal(12, first.PistolRounds);
+		Assert.Equal(0, first.Rounds);
+		Assert.Equal(0, Stand(ref kit, ref pacing, loadout, Rifle, 301, 29).Pistol);
+		Assert.Equal(12, Stand(ref kit, ref pacing, loadout, Rifle, 330, 300).Pistol);
+		Assert.Equal(24, kit.PistolReserve);
+	}
+
+	[Fact]
+	public void AShellCarrierIsItsRounds()
+	{
+		LoadoutSelection loadout = Kit(magazines: 3, grenades: 0, pistol: 0, build: PrimaryBuild.Hesh);
+		KitState kit = Full(loadout, HeshCarrier);
+		Assert.Equal(6, kit.Reserve);
+		kit.Reserve = 0;
+		var pacing = default(SupplyPacing);
+		Assert.Equal(2, LockerSupply.Step(ref kit, ref pacing, loadout, HeshCarrier, 0, 0).Rounds);
+		Assert.Equal(4, Stand(ref kit, ref pacing, loadout, HeshCarrier, 1, 600).Rounds);
+		Assert.Equal(6, kit.Reserve);
 	}
 
 	[Fact]
 	public void AGrenadeASecond()
 	{
-		var kit = new KitState(150, 0, 60);
+		LoadoutSelection loadout = Kit();
+		KitState kit = Full(loadout, Rifle);
+		kit.Grenades = 0;
 		var pacing = default(SupplyPacing);
-		Assert.Equal(1, Stand(ref kit, ref pacing, Kit(), Rifle, 200, 1).Grenades);
-		Assert.Equal(0, Stand(ref kit, ref pacing, Kit(), Rifle, 201, 59).Grenades);
-		Assert.Equal(2, Stand(ref kit, ref pacing, Kit(), Rifle, 260, 61).Grenades);
+		Assert.Equal(1, Stand(ref kit, ref pacing, loadout, Rifle, 200, 1).Grenades);
+		Assert.Equal(0, Stand(ref kit, ref pacing, loadout, Rifle, 201, 59).Grenades);
+		Assert.Equal(2, Stand(ref kit, ref pacing, loadout, Rifle, 260, 61).Grenades);
 		Assert.Equal(3, kit.Grenades);
 	}
 
 	[Fact]
 	public void ThirtyArmourPointsASecond()
 	{
-		var kit = new KitState(150, 3, 0);
+		LoadoutSelection loadout = Kit();
+		KitState kit = Carrying(loadout, 150, 24, 3, 0);
 		var pacing = default(SupplyPacing);
-		Assert.Equal(30, Stand(ref kit, ref pacing, Kit(), Rifle, 0, 60).Points);
+		Assert.Equal(30, Stand(ref kit, ref pacing, loadout, Rifle, 0, 60).Points);
 
 		// A medium vest from nothing is full on its twentieth handful, 114 ticks after
 		// its first.
-		kit = new KitState(150, 3, 0);
+		kit = Carrying(loadout, 150, 24, 3, 0);
 		pacing = default;
-		Assert.Equal(57, Stand(ref kit, ref pacing, Kit(), Rifle, 0, 114).Points);
-		Assert.Equal(60, Stand(ref kit, ref pacing, Kit(), Rifle, 114, 1).Points + 57);
-		Assert.Equal(60, kit.ArmourPoints);
+		Assert.Equal(57, Stand(ref kit, ref pacing, loadout, Rifle, 0, 114).Points);
+		Assert.Equal(60, Stand(ref kit, ref pacing, loadout, Rifle, 114, 1).Points + 57);
+		Assert.Equal(60, kit.Armour.Vest.Points);
 	}
 
 	[Fact]
-	public void SteppingOutAndBackDoesNotBuyAPouchSooner()
+	public void TheArmourFillsAPieceAtATimeVestFirst()
 	{
-		var kit = new KitState(0, 3, 60);
+		// Every piece: medium vest 60, standard helmet 30, neck 20, groin 20, arms 30, legs 40.
+		LoadoutSelection loadout = Kit(helmet: BodyArmourTier.Light, modules: ArmourModules.All);
+		KitState kit = Carrying(loadout, 150, 24, 3, 0);
 		var pacing = default(SupplyPacing);
-		Assert.Equal(30, LockerSupply.Step(ref kit, ref pacing, Kit(), Rifle, 100, 0).Rounds);
+
+		// Two seconds: the vest is full, and nothing else has had a point.
+		Assert.Equal(60, Stand(ref kit, ref pacing, loadout, Rifle, 0, 120).Points);
+		Assert.Equal(60, kit.Armour.Vest.Points);
+		Assert.Equal(0, kit.Armour.Helmet.Points);
+
+		// Then the helmet, the neck, the groin, the arms and the legs, in that order.
+		Assert.Equal(30, Stand(ref kit, ref pacing, loadout, Rifle, 120, 60).Points);
+		Assert.Equal(30, kit.Armour.Helmet.Points);
+		Assert.Equal(0, kit.Armour.Neck.Points);
+		Assert.Equal(42, Stand(ref kit, ref pacing, loadout, Rifle, 180, 80).Points);
+		Assert.Equal((20, 20, 2, 0), (kit.Armour.Neck.Points, kit.Armour.Groin.Points, kit.Armour.Arms.Points,
+			kit.Armour.Legs.Points));
+		Assert.Equal(68, Stand(ref kit, ref pacing, loadout, Rifle, 260, 600).Points);
+		Assert.Equal(200, kit.ArmourPoints);
+		Assert.False(LockerSupply.NeedsAnything(kit, loadout, Rifle));
+	}
+
+	[Fact]
+	public void AHandfulThatFillsAPieceGoesOnIntoTheNext()
+	{
+		LoadoutSelection loadout = Kit(helmet: BodyArmourTier.Light);
+		KitState kit = Full(loadout, Rifle);
+		kit.Armour.Vest.Points = 59;
+		kit.Armour.Helmet.Points = 10;
+		var pacing = default(SupplyPacing);
+
+		Assert.Equal(3, LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 0, 0).ArmourPoints);
+		Assert.Equal(60, kit.Armour.Vest.Points);
+		Assert.Equal(12, kit.Armour.Helmet.Points);
+	}
+
+	[Fact]
+	public void APieceIsOnlyFilledAsWhatItIs()
+	{
+		// A worn piece of another tier than the kit's — which a kit change never leaves, but the
+		// step does not rely on — is neither filled nor counted short.
+		LoadoutSelection loadout = Kit(vest: BodyArmourTier.Heavy);
+		KitState kit = Full(loadout, Rifle);
+		kit.Armour.Vest = new BodyArmourState(HitRegion.Torso, BodyArmourTier.Light, 0);
+		var pacing = default(SupplyPacing);
+		Assert.Equal(0, Stand(ref kit, ref pacing, loadout, Rifle, 0, 120).Points);
+		Assert.Equal(0, kit.Armour.Vest.Points);
+		Assert.Equal(0, LockerSupply.ArmourShort(kit.Armour, Loadout.ArmourOf(loadout)));
+	}
+
+	[Fact]
+	public void SteppingOutAndBackDoesNotBuyAMagazineSooner()
+	{
+		LoadoutSelection loadout = Kit();
+		KitState kit = Full(loadout, Rifle);
+		kit.Reserve = 0;
+		var pacing = default(SupplyPacing);
+		Assert.Equal(30, LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 100, 0).Rounds);
 
 		// Out of reach for a fifth of a second — nobody steps it — and back in.
-		Assert.Equal(0, LockerSupply.Step(ref kit, ref pacing, Kit(), Rifle, 112, 0).Rounds);
-		Assert.Equal(30, LockerSupply.Step(ref kit, ref pacing, Kit(), Rifle, 130, 0).Rounds);
+		Assert.Equal(0, LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 112, 0).Rounds);
+		Assert.Equal(30, LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 130, 0).Rounds);
 
 		// Away longer than the pace, the next one is due the moment they are back.
-		Assert.Equal(30, LockerSupply.Step(ref kit, ref pacing, Kit(), Rifle, 400, 0).Rounds);
+		Assert.Equal(30, LockerSupply.Step(ref kit, ref pacing, loadout, Rifle, 400, 0).Rounds);
 	}
 
 	[Fact]
 	public void NothingForThreeSecondsAfterAHit()
 	{
-		var kit = new KitState(0, 0, 0);
+		LoadoutSelection loadout = Kit(helmet: BodyArmourTier.Light);
+		KitState kit = Carrying(loadout, 0, 0, 0, 0);
+		KitState before = kit;
 		var pacing = default(SupplyPacing);
 		const uint Hit = 1000;
 
-		var during = Stand(ref kit, ref pacing, Kit(), Rifle, Hit, Resupply.DamageLockoutTicks, Hit);
-		Assert.Equal((0, 0, 0), during);
-		Assert.Equal(new KitState(0, 0, 0), kit);
+		var during = Stand(ref kit, ref pacing, loadout, Rifle, Hit, Resupply.DamageLockoutTicks, Hit);
+		Assert.Equal((0, 0, 0, 0), during);
+		Assert.Equal(before, kit);
 
-		SupplyGiven after = LockerSupply.Step(ref kit, ref pacing, Kit(), Rifle,
+		SupplyGiven after = LockerSupply.Step(ref kit, ref pacing, loadout, Rifle,
 			Hit + Resupply.DamageLockoutTicks, Hit);
 		Assert.Equal(30, after.Rounds);
+		Assert.Equal(12, after.PistolRounds);
 		Assert.Equal(1, after.Grenades);
 		Assert.Equal(3, after.ArmourPoints);
 	}
@@ -328,18 +474,21 @@ public class LockerSupplyTests
 	[Fact]
 	public void NeverPastTheKit()
 	{
-		// Ten rounds short of five magazines: the pouch tops it up by ten, not thirty.
-		var kit = new KitState(140, 3, 55);
+		// Ten rounds short of five magazines: the magazine tops it up by ten, not thirty; the
+		// pistol by six; the vest by five.
+		LoadoutSelection loadout = Kit();
+		KitState full = Full(loadout, Rifle);
+		KitState kit = Carrying(loadout, 140, 18, 3, 55);
 		var pacing = default(SupplyPacing);
-		var given = Stand(ref kit, ref pacing, Kit(), Rifle, 0, 600);
-		Assert.Equal((10, 0, 5), given);
-		Assert.Equal(new KitState(150, 3, 60), kit);
+		Assert.Equal((10, 6, 0, 5), Stand(ref kit, ref pacing, loadout, Rifle, 0, 600));
+		Assert.Equal(full, kit);
 
-		// A kit with two grenade pouches stops at two; one with three magazines at 90.
-		kit = new KitState(0, 0, 0);
+		// A rig with two grenades stops at two; one with three magazines at 90; one pistol magazine at 12.
+		loadout = Kit(magazines: 3, grenades: 2, pistol: 1);
+		kit = Carrying(loadout, 0, 0, 0, 0);
 		pacing = default;
-		Stand(ref kit, ref pacing, Kit(magazines: 3, grenades: 2), Rifle, 0, 600);
-		Assert.Equal(new KitState(90, 2, 60), kit);
+		Stand(ref kit, ref pacing, loadout, Rifle, 0, 600);
+		Assert.Equal((90, 12, 2, 60), (kit.Reserve, kit.PistolReserve, kit.Grenades, kit.ArmourPoints));
 	}
 
 	[Fact]
@@ -347,74 +496,120 @@ public class LockerSupplyTests
 	{
 		// More than the kit holds — which a kit change trims, but the step does not
 		// rely on — is left alone.
-		var kit = new KitState(200, 3, 60);
+		LoadoutSelection loadout = Kit();
+		KitState kit = Full(loadout, Rifle);
+		kit.Reserve = 200;
+		kit.PistolReserve = 60;
+		kit.Grenades = 4;
+		KitState before = kit;
 		var pacing = default(SupplyPacing);
-		Assert.Equal((0, 0, 0), Stand(ref kit, ref pacing, Kit(), Rifle, 0, 120));
-		Assert.Equal(new KitState(200, 3, 60), kit);
+		Assert.Equal((0, 0, 0, 0), Stand(ref kit, ref pacing, loadout, Rifle, 0, 120));
+		Assert.Equal(before, kit);
 	}
 
 	[Fact]
-	public void NothingForNoVestOrNoPrimary()
+	public void NothingForNoArmourNoPrimaryOrAnEmptyRig()
 	{
-		var kit = new KitState(0, 3, 0);
+		LoadoutSelection bare = Kit(grenades: 0, pistol: 0, vest: BodyArmourTier.None, build: PrimaryBuild.None);
+		KitState kit = Carrying(bare, 0, 0, 0, 0);
 		var pacing = default(SupplyPacing);
-		LoadoutSelection bare = Kit(Loadout.NoPrimary, magazines: 0, armour: BodyArmourTier.None);
-		Assert.Equal((0, 0, 0), Stand(ref kit, ref pacing, bare, default, 0, 600));
+		Assert.Equal((0, 0, 0, 0), Stand(ref kit, ref pacing, bare, default, 0, 600));
 		Assert.False(LockerSupply.NeedsAnything(kit, bare, default));
 
-		// A rifle with no magazine pouches has no reserve to fill either.
-		kit = new KitState(0, 3, 0);
+		// A rifle with no magazines on the rig has no reserve to fill either.
+		LoadoutSelection empty = Kit(magazines: 0, grenades: 0, pistol: 0, vest: BodyArmourTier.None);
+		kit = Carrying(empty, 0, 0, 0, 0);
 		pacing = default;
-		Assert.Equal((0, 0, 0), Stand(ref kit, ref pacing, Kit(magazines: 0, armour: BodyArmourTier.None), Rifle, 0, 600));
+		Assert.Equal((0, 0, 0, 0), Stand(ref kit, ref pacing, empty, Rifle, 0, 600));
 	}
 
 	[Fact]
 	public void AWeaponThatReloadsForeverIsLeftAlone()
 	{
-		var kit = new KitState(-1, 3, 60);
+		LoadoutSelection loadout = Kit();
+		KitState kit = Full(loadout, Rifle);
+		kit.Reserve = -1;
+		kit.PistolReserve = -1;
 		var pacing = default(SupplyPacing);
-		Assert.Equal((0, 0, 0), Stand(ref kit, ref pacing, Kit(), Rifle, 0, 120));
-		Assert.Equal(-1, kit.Reserve);
-		Assert.False(LockerSupply.NeedsAnything(kit, Kit(), Rifle));
-	}
-
-	[Fact]
-	public void ALaunchersPouchIsTwoRounds()
-	{
-		var kit = new KitState(0, 3, 60);
-		var pacing = default(SupplyPacing);
-		LoadoutSelection loadout = Kit(LauncherId, magazines: 3);
-		Assert.Equal(2, LockerSupply.Step(ref kit, ref pacing, loadout, Launcher, 0, 0).Rounds);
-		Assert.Equal(6, Stand(ref kit, ref pacing, loadout, Launcher, 1, 600).Rounds + 2);
-		Assert.Equal(6, kit.Reserve);
+		Assert.Equal((0, 0, 0, 0), Stand(ref kit, ref pacing, loadout, Rifle, 0, 120));
+		Assert.Equal((-1, -1), (kit.Reserve, kit.PistolReserve));
+		Assert.False(LockerSupply.NeedsAnything(kit, loadout, Rifle));
 	}
 
 	[Fact]
 	public void TheCeilingIsTheKitsAndNeedsAnythingReadsIt()
 	{
-		Assert.Equal(new KitState(150, 3, 60), LockerSupply.Ceiling(Kit(), Rifle));
-		Assert.Equal(new KitState(0, 0, 100),
-			LockerSupply.Ceiling(Kit(Loadout.NoPrimary, 0, 0, BodyArmourTier.Heavy), default));
+		LoadoutSelection loadout = Kit(helmet: BodyArmourTier.Light, modules: ArmourModules.Neck);
+		KitState full = LockerSupply.Ceiling(loadout, Rifle);
+		Assert.Equal((150, 24, 3), (full.Reserve, full.PistolReserve, full.Grenades));
+		Assert.Equal((60, 30, 20, 0), (full.Armour.Vest.Points, full.Armour.Helmet.Points, full.Armour.Neck.Points,
+			full.Armour.Legs.Points));
+		Assert.Equal(0, LockerSupply.Ceiling(Kit(build: PrimaryBuild.None), default).Reserve);
 
-		Assert.False(LockerSupply.NeedsAnything(new KitState(150, 3, 60), Kit(), Rifle));
-		Assert.True(LockerSupply.NeedsAnything(new KitState(149, 3, 60), Kit(), Rifle));
-		Assert.True(LockerSupply.NeedsAnything(new KitState(150, 2, 60), Kit(), Rifle));
-		Assert.True(LockerSupply.NeedsAnything(new KitState(150, 3, 59), Kit(), Rifle));
+		Assert.False(LockerSupply.NeedsAnything(full, loadout, Rifle));
+		KitState less = full;
+		less.Reserve--;
+		Assert.True(LockerSupply.NeedsAnything(less, loadout, Rifle));
+		less = full;
+		less.PistolReserve--;
+		Assert.True(LockerSupply.NeedsAnything(less, loadout, Rifle));
+		less = full;
+		less.Grenades--;
+		Assert.True(LockerSupply.NeedsAnything(less, loadout, Rifle));
+		less = full;
+		less.Armour.Neck.Points--;
+		Assert.True(LockerSupply.NeedsAnything(less, loadout, Rifle));
+	}
+
+	[Fact]
+	public void ThePromptNamesWhatIsFillingInTheOrderItFills()
+	{
+		LoadoutSelection loadout = Kit(helmet: BodyArmourTier.Light);
+		KitState kit = Full(loadout, Rifle);
+		Assert.Empty(LockerSupply.Filling(kit, loadout, Rifle));
+
+		kit.Reserve = 95;
+		kit.PistolReserve = 12;
+		kit.Grenades = 2;
+		kit.Armour.Vest.Points = 40;
+		kit.Armour.Helmet.Points = 12;
+		Assert.Equal(new[] { "magazines 3/5", "pistol magazines 1/2", "grenades 2/3", "vest 40/60", "helmet 12/30" },
+			LockerSupply.Filling(kit, loadout, Rifle));
+
+		// Only what is short is named.
+		kit = Full(loadout, Rifle);
+		kit.Armour.Helmet.Points = 0;
+		Assert.Equal(new[] { "helmet 0/30" }, LockerSupply.Filling(kit, loadout, Rifle));
+	}
+
+	[Fact]
+	public void ASparesNameIsTheBuildsItem()
+	{
+		Assert.Equal("magazines", LockerSupply.PrimaryItemName(PrimaryBuild.Default));
+		Assert.Equal("drums", LockerSupply.PrimaryItemName(PrimaryBuild.Rifle(PrimaryBuild.Receiver556,
+			PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard, PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum)));
+		Assert.Equal("shell carriers", LockerSupply.PrimaryItemName(PrimaryBuild.Hesh));
+		Assert.Equal("shell carriers", LockerSupply.PrimaryItemName(PrimaryBuild.DefaultPump));
+		Assert.Equal(new[] { "helmet", "neck collar", "vest", "arm guards", "groin plate", "thigh guards" },
+			new[] { HitRegion.Head, HitRegion.Neck, HitRegion.Torso, HitRegion.Arms, HitRegion.Groin, HitRegion.Legs }
+				.Select(LockerSupply.PieceName).ToArray());
 	}
 
 	[Fact]
 	public void TheStepIsAPureFunctionOfItsArguments()
 	{
-		var a = new KitState(30, 1, 10);
-		var b = a;
+		LoadoutSelection loadout = Kit(helmet: BodyArmourTier.Light, modules: ArmourModules.All);
+		KitState a = Carrying(loadout, 30, 0, 1, 10);
+		KitState b = a;
 		var pa = default(SupplyPacing);
 		var pb = default(SupplyPacing);
 		for (uint t = 0; t < 300; t++)
 		{
-			SupplyGiven ga = LockerSupply.Step(ref a, ref pa, Kit(), Rifle, t, 0);
-			SupplyGiven gb = LockerSupply.Step(ref b, ref pb, Kit(), Rifle, t, 0);
-			Assert.Equal((ga.Rounds, ga.Grenades, ga.ArmourPoints), (gb.Rounds, gb.Grenades, gb.ArmourPoints));
-			Assert.Equal(ga.Any, ga.Rounds + ga.Grenades + ga.ArmourPoints > 0);
+			SupplyGiven ga = LockerSupply.Step(ref a, ref pa, loadout, Rifle, t, 0);
+			SupplyGiven gb = LockerSupply.Step(ref b, ref pb, loadout, Rifle, t, 0);
+			Assert.Equal((ga.Rounds, ga.PistolRounds, ga.Grenades, ga.ArmourPoints),
+				(gb.Rounds, gb.PistolRounds, gb.Grenades, gb.ArmourPoints));
+			Assert.Equal(ga.Any, ga.Rounds + ga.PistolRounds + ga.Grenades + ga.ArmourPoints > 0);
 		}
 
 		Assert.Equal(a, b);

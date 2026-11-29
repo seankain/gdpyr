@@ -645,6 +645,13 @@ public static class WeaponCatalog
 		Parts.MuzzleVelocityFactor(PlatformOf(definitionId), spawnBarrel);
 
 	/// <summary>
+	/// The half-angle a pattern shot's nine pellets spread over [rad] (docs/LOADOUT_V2.md LR-D18):
+	/// its pump barrel's, from the spawn's build byte; 0 for anything that is not a pump's shot.
+	/// </summary>
+	public static float PatternRadiansOf(byte definitionId, byte spawnBarrel) =>
+		Parts.PatternRadians(PlatformOf(definitionId), spawnBarrel);
+
+	/// <summary>
 	/// The numbers the loadout panel reads off (<see cref="LoadoutDraft"/>), from this
 	/// catalog: the same weights, pouches and magazines the simulation arms a kit with,
 	/// and the rifle's round for a vest's hits-to-kill (§7.2). The authored walk and

@@ -65,11 +65,16 @@ public partial class PrimaryPartDefinition : Resource
 	[Export]
 	public bool Scoped;
 
+	/// <summary>An optic drawn as a sight picture, a reticle ring over the view (<c>SightRing</c>, §6.3).</summary>
+	[Export]
+	public bool SightPicture;
+
 	public BarrelPart ToBarrel() =>
 		new(Name ?? string.Empty, MuzzleVelocityFactor, WeightFactor, KickFactor, AimSeconds, ConeDegrees);
 
 	public StockPart ToStock() =>
 		new(Name ?? string.Empty, WeightKg, KickFactor, AimSeconds, HipConeFactor, RaisesSights);
 
-	public OpticPart ToOptic() => new(Name ?? string.Empty, WeightKg, Magnification, AimSeconds, Scoped);
+	public OpticPart ToOptic() =>
+		new(Name ?? string.Empty, WeightKg, Magnification, AimSeconds, Scoped, SightPicture);
 }

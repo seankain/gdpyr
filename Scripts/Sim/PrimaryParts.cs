@@ -145,14 +145,25 @@ public readonly struct OpticPart
 	/// <summary>Drawn as today's scope overlay (<c>ScopeOverlay</c>) rather than raised sights.</summary>
 	public readonly bool Scoped;
 
-	public OpticPart(string name, float weightKg, float magnification, float aimSeconds, bool scoped = false)
+	/// <summary>
+	/// Drawn as a sight picture — a reticle ring over a view that is not blacked out
+	/// (§6.3, D41) — rather than raised sights: the medium-range optic.
+	/// </summary>
+	public readonly bool SightPicture;
+
+	public OpticPart(string name, float weightKg, float magnification, float aimSeconds, bool scoped = false,
+		bool sightPicture = false)
 	{
 		Name = name;
 		WeightKg = weightKg;
 		Magnification = magnification;
 		AimSeconds = aimSeconds;
 		Scoped = scoped;
+		SightPicture = sightPicture && !scoped;
 	}
+
+	/// <summary>What the player looks along with this optic's sights up (§6.3).</summary>
+	public AimSight Sight => Scoped ? AimSight.Scope : SightPicture ? AimSight.Ring : AimSight.Irons;
 }
 
 /// <summary>
@@ -227,6 +238,26 @@ public sealed class PrimaryParts
 			&& barrels[index].MuzzleVelocityFactor > 0f
 			? barrels[index].MuzzleVelocityFactor
 			: 1f;
+	}
+
+	/// <summary>
+	/// The half-angle of the buckshot pattern a shot's build byte names [rad] (LR-D18): the
+	/// pump barrel's cone (§4.6) — 0 for 0, a shot that is not a build's, and for any platform
+	/// but the pump or a barrel this table has not got. What every peer expands a pattern shot's
+	/// nine pellets with, from the spawn record alone (docs/LOADOUT_V2.md §6.1).
+	/// </summary>
+	public float PatternRadians(Platform platform, byte spawnBarrel)
+	{
+		if (platform != Platform.Pump || spawnBarrel == 0)
+		{
+			return 0f;
+		}
+
+		BarrelPart[] barrels = Barrels(platform);
+		int index = spawnBarrel - 1;
+		return index < barrels.Length && float.IsFinite(barrels[index].ConeDegrees) && barrels[index].ConeDegrees > 0f
+			? barrels[index].ConeDegrees * (MathF.PI / 180f)
+			: 0f;
 	}
 
 	/// <summary>
@@ -320,7 +351,7 @@ public sealed class PrimaryParts
 		{
 			new OpticPart("iron", 0.0f, 1.10f, 0.00f),
 			new OpticPart("reflex", 0.2f, 1.25f, 0.00f),
-			new OpticPart("medium", 0.5f, 2.50f, 0.06f),
+			new OpticPart("medium", 0.5f, 2.50f, 0.06f, sightPicture: true),
 			new OpticPart("sniper", 0.6f, 4.00f, 0.14f, scoped: true),
 		},
 	};

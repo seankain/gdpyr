@@ -4,55 +4,66 @@ using Godot;
 namespace Gdpyr.Sim;
 
 /// <summary>
-/// What the locker's resupply tops up on a player (docs/LOADOUT.md §4.4): the
-/// primary's spare rounds, the grenades and the vest's points. Copied out of the
-/// player's weapons, grenades and vest for <see cref="LockerSupply.Step"/> and back.
+/// What the locker's resupply tops up on a player (docs/LOADOUT_V2.md §5.3): the primary's
+/// spare rounds, the pistol's, the grenades and every armour piece's points. Copied out of the
+/// player's weapons, grenades and armour for <see cref="LockerSupply.Step"/> and back.
 /// </summary>
 public struct KitState
 {
 	/// <summary>The primary's spare rounds; -1 for a weapon that reloads forever, which nothing tops up.</summary>
 	public int Reserve;
 
+	/// <summary>The pistol's spare rounds (LR-D14); -1 for one that reloads forever.</summary>
+	public int PistolReserve;
+
 	public int Grenades;
 
-	public int ArmourPoints;
+	/// <summary>The armour worn, a piece over each region, with the points each has left.</summary>
+	public ArmourSet Armour;
 
-	public KitState(int reserve, int grenades, int armourPoints)
+	public KitState(int reserve, int pistolReserve, int grenades, in ArmourSet armour)
 	{
 		Reserve = reserve;
+		PistolReserve = pistolReserve;
 		Grenades = grenades;
-		ArmourPoints = armourPoints;
+		Armour = armour;
 	}
+
+	/// <summary>Every armour piece's points together.</summary>
+	public readonly int ArmourPoints => Armour.Points;
 }
 
 /// <summary>
-/// When the resupply may next give each thing (docs/LOADOUT.md L-D7): the earliest
-/// tick for the next pouch of rounds, the next grenade and the next armour points.
-/// Kept on the player for the life, so stepping out of the reach and back in does
-/// not buy a pouch sooner than the pace allows; the default is "at once".
+/// When the resupply may next give each thing (docs/LOADOUT_V2.md §5.3): the earliest tick
+/// for the next primary magazine (or shell carrier, or drum), pistol magazine, grenade and
+/// handful of armour points. Kept on the player for the life, so stepping out of the reach
+/// and back in does not buy an item sooner than the pace allows; the default is "at once".
 /// </summary>
 public struct SupplyPacing
 {
 	public uint NextRoundsTick;
+	public uint NextPistolTick;
 	public uint NextGrenadeTick;
 	public uint NextArmourTick;
 }
 
-/// <summary>What one <see cref="LockerSupply.Step"/> gave: rounds, grenades and armour points.</summary>
+/// <summary>What one <see cref="LockerSupply.Step"/> gave: primary rounds, pistol rounds, grenades and armour points.</summary>
 public readonly struct SupplyGiven
 {
 	public readonly int Rounds;
+	public readonly int PistolRounds;
 	public readonly int Grenades;
 	public readonly int ArmourPoints;
 
-	public SupplyGiven(int rounds, int grenades, int armourPoints)
+	public SupplyGiven(int rounds, int pistolRounds, int grenades, int armourPoints)
 	{
 		Rounds = rounds;
+		PistolRounds = pistolRounds;
 		Grenades = grenades;
 		ArmourPoints = armourPoints;
 	}
 
-	public bool Any => Rounds > 0 || Grenades > 0 || ArmourPoints > 0;
+	public bool Any => Rounds > 0 || PistolRounds > 0 || Grenades > 0 || ArmourPoints > 0;
 }
 
 /// <summary>
@@ -153,27 +164,43 @@ public static class LockerSupply
 		return points;
 	}
 
-	// ---- resupply (L-D7) ---------------------------------------------------
+	// ---- resupply (L-D7; docs/LOADOUT_V2.md §5.3, LR-D21, #125) --------------
 
-	/// <summary>Ticks between two pouches' rounds: half a second.</summary>
+	/// <summary>Ticks between two primary magazines or shell carriers: half a second.</summary>
 	public const int PouchIntervalTicks = SimConfig.TickRate / 2;
+
+	/// <summary>Ticks between two drums: a second, twice a magazine's — a drum is two chest slots' worth.</summary>
+	public const int DrumIntervalTicks = SimConfig.TickRate;
+
+	/// <summary>Ticks between two pistol magazines: half a second.</summary>
+	public const int PistolIntervalTicks = SimConfig.TickRate / 2;
 
 	/// <summary>Ticks between two grenades: a second.</summary>
 	public const int GrenadeIntervalTicks = SimConfig.TickRate;
 
-	/// <summary>Armour points a second.</summary>
+	/// <summary>Armour points a second, across the pieces in <see cref="ArmourOrder"/>.</summary>
 	public const int ArmourPerSecond = 30;
 
 	/// <summary>
 	/// Ticks between two handfuls of armour points: a tenth of a second. A tick's worth
 	/// of thirty a second is half a point, and points are whole; given as three every
-	/// six ticks, the vest still fills smoothly, and the event stream carries ten
+	/// six ticks, the armour still fills smoothly, and the event stream carries ten
 	/// records a second for it rather than thirty.
 	/// </summary>
 	public const int ArmourIntervalTicks = SimConfig.TickRate / 10;
 
 	/// <summary>Armour points one grant gives: <see cref="ArmourPerSecond"/> over the grants a second holds.</summary>
 	public const int ArmourPerGrant = ArmourPerSecond * ArmourIntervalTicks / SimConfig.TickRate;
+
+	/// <summary>
+	/// The order the armour is filled in (§5.3, D48 (a)): the vest, then the helmet, the neck
+	/// collar, the groin plate, the arm guards and the thigh guards — one piece at a time, a
+	/// grant that fills one going on into the next.
+	/// </summary>
+	public static ReadOnlySpan<HitRegion> ArmourOrder => new[]
+	{
+		HitRegion.Torso, HitRegion.Head, HitRegion.Neck, HitRegion.Groin, HitRegion.Arms, HitRegion.Legs,
+	};
 
 	/// <summary>
 	/// Whether a player last hurt on <paramref name="lastDamagedTick"/> (0 for never)
@@ -187,31 +214,38 @@ public static class LockerSupply
 	public static int TicksSinceHurt(uint tick, uint lastDamagedTick) =>
 		lastDamagedTick == 0 || tick < lastDamagedTick ? -1 : (int)Math.Min(tick - lastDamagedTick, int.MaxValue);
 
-	/// <summary>The most each part of <paramref name="loadout"/> holds: what the resupply tops up to.</summary>
+	/// <summary>
+	/// The most each part of <paramref name="loadout"/> holds — what the resupply tops up to: the
+	/// rig's primary items' rounds (<paramref name="primary"/>'s per item), its pistol magazines'
+	/// rounds, its grenades, and every armour piece full.
+	/// </summary>
 	public static KitState Ceiling(in LoadoutSelection loadout, in CarryStats primary) => new(
-		Loadout.ReserveFor(loadout, primary),
-		Math.Min((int)loadout.Grenades, Rig.MaxGrenades),
-		BodyArmour.MaxPoints(loadout.Armour));
+		loadout.Build.HasPrimary ? Rig.Counts(loadout.Rig, loadout.Build).Primary * primary.PouchRounds : 0,
+		Loadout.PistolReserve(loadout),
+		Math.Min(Loadout.GrenadesOf(loadout), Rig.MaxGrenades),
+		Loadout.ArmourOf(loadout));
 
 	/// <summary>Whether anything the resupply gives is short of what <paramref name="loadout"/> holds.</summary>
 	public static bool NeedsAnything(in KitState kit, in LoadoutSelection loadout, in CarryStats primary)
 	{
 		KitState full = Ceiling(loadout, primary);
-		return (kit.Reserve >= 0 && kit.Reserve < full.Reserve) || kit.Grenades < full.Grenades
-			|| kit.ArmourPoints < full.ArmourPoints;
+		return Short(kit.Reserve, full.Reserve) || Short(kit.PistolReserve, full.PistolReserve)
+			|| kit.Grenades < full.Grenades || ArmourShort(kit.Armour, full.Armour) > 0;
 	}
 
 	/// <summary>
-	/// One tick of resupply for a living player in a locker's reach (L-D7): the next
-	/// pouch's rounds — a magazine, or two launcher grenades — once
-	/// <see cref="PouchIntervalTicks"/> have passed since the last, one grenade every
-	/// <see cref="GrenadeIntervalTicks"/> and <see cref="ArmourPerGrant"/> points every
-	/// <see cref="ArmourIntervalTicks"/>; each the moment it falls short and is due, so a
-	/// player who walks up with three pouches empty has the first at once and the third a
-	/// second later. Never past what <paramref name="loadout"/> holds, never taking
-	/// anything away, nothing for a weapon that reloads forever, and nothing at all while
-	/// <see cref="IsLockedOut"/>. Health is not resupplied. The magazine is not either: a
-	/// pouch goes to the reserve, as a pouch picked up would.
+	/// One tick of resupply for a living player in a locker's reach (§5.3, D48): per rig item,
+	/// the next primary magazine or shell carrier's rounds once <see cref="PouchIntervalTicks"/>
+	/// have passed since the last — a drum's once <see cref="DrumIntervalTicks"/> have — the next
+	/// pistol magazine's every <see cref="PistolIntervalTicks"/>, one grenade every
+	/// <see cref="GrenadeIntervalTicks"/>, and <see cref="ArmourPerGrant"/> armour points every
+	/// <see cref="ArmourIntervalTicks"/>, into the pieces in <see cref="ArmourOrder"/>; each the
+	/// moment it falls short and is due, so a player who walks up with three magazines spent
+	/// has the first at once and the third a second later. Never past what
+	/// <paramref name="loadout"/> holds, never taking anything away, nothing for a weapon that
+	/// reloads forever, nothing for a piece not worn, and nothing at all while
+	/// <see cref="IsLockedOut"/>. Health is not resupplied. The magazine in the gun is not
+	/// either: an item's rounds go to the reserve, as an item picked up would.
 	///
 	/// Returns what it gave, for the server's counters and the <c>resupply</c> record.
 	/// </summary>
@@ -226,11 +260,19 @@ public static class LockerSupply
 		KitState full = Ceiling(loadout, primary);
 
 		int rounds = 0;
-		if (kit.Reserve >= 0 && kit.Reserve < full.Reserve && tick >= pacing.NextRoundsTick)
+		if (Short(kit.Reserve, full.Reserve) && tick >= pacing.NextRoundsTick)
 		{
 			rounds = Math.Min(Math.Max(primary.PouchRounds, 1), full.Reserve - kit.Reserve);
 			kit.Reserve += rounds;
-			pacing.NextRoundsTick = tick + PouchIntervalTicks;
+			pacing.NextRoundsTick = tick + (uint)(loadout.Build.HasDrum ? DrumIntervalTicks : PouchIntervalTicks);
+		}
+
+		int pistol = 0;
+		if (Short(kit.PistolReserve, full.PistolReserve) && tick >= pacing.NextPistolTick)
+		{
+			pistol = Math.Min(Loadout.PistolMagazineRounds, full.PistolReserve - kit.PistolReserve);
+			kit.PistolReserve += pistol;
+			pacing.NextPistolTick = tick + PistolIntervalTicks;
 		}
 
 		int grenades = 0;
@@ -242,13 +284,121 @@ public static class LockerSupply
 		}
 
 		int points = 0;
-		if (kit.ArmourPoints < full.ArmourPoints && tick >= pacing.NextArmourTick)
+		if (ArmourShort(kit.Armour, full.Armour) > 0 && tick >= pacing.NextArmourTick)
 		{
-			points = Math.Min(ArmourPerGrant, full.ArmourPoints - kit.ArmourPoints);
-			kit.ArmourPoints += points;
+			points = FillArmour(ref kit.Armour, full.Armour, ArmourPerGrant);
 			pacing.NextArmourTick = tick + ArmourIntervalTicks;
 		}
 
-		return new SupplyGiven(rounds, grenades, points);
+		return new SupplyGiven(rounds, pistol, grenades, points);
 	}
+
+	/// <summary>
+	/// Up to <paramref name="points"/> armour points into <paramref name="worn"/>, a piece at a
+	/// time in <see cref="ArmourOrder"/>, none past <paramref name="full"/>'s, and none into a
+	/// piece whose tier is not the kit's — a piece is only ever filled as what it is. The points
+	/// given.
+	/// </summary>
+	public static int FillArmour(ref ArmourSet worn, in ArmourSet full, int points)
+	{
+		int given = 0;
+		foreach (HitRegion region in ArmourOrder)
+		{
+			if (given >= points)
+			{
+				break;
+			}
+
+			ref BodyArmourState piece = ref ArmourSet.Piece(ref worn, region);
+			BodyArmourState ceiling = full[region];
+			if (piece.Tier != ceiling.Tier || piece.Points >= ceiling.Points)
+			{
+				continue;
+			}
+
+			int add = Math.Min(points - given, ceiling.Points - Math.Max(piece.Points, 0));
+			piece.Points = Math.Max(piece.Points, 0) + add;
+			given += add;
+		}
+
+		return given;
+	}
+
+	/// <summary>The armour points <paramref name="worn"/> is short of <paramref name="full"/>, over the pieces worn as the kit has them.</summary>
+	public static int ArmourShort(in ArmourSet worn, in ArmourSet full)
+	{
+		int missing = 0;
+		foreach (HitRegion region in ArmourOrder)
+		{
+			BodyArmourState piece = worn[region];
+			BodyArmourState ceiling = full[region];
+			if (piece.Tier == ceiling.Tier && piece.Points < ceiling.Points)
+			{
+				missing += ceiling.Points - Math.Max(piece.Points, 0);
+			}
+		}
+
+		return missing;
+	}
+
+	/// <summary>
+	/// What the resupply is filling, item by item, for the HUD's prompt (§5.3): each part of
+	/// <paramref name="loadout"/> that <paramref name="kit"/> is short of, named, with what is
+	/// carried and what the kit holds — <c>magazines 3/5</c>, <c>pistol magazines 1/2</c>,
+	/// <c>grenades 2/3</c>, <c>vest 40/60</c>, <c>helmet 12/30</c> — in the order they are
+	/// filled. Primary and pistol items count those full. Empty when nothing is short.
+	/// </summary>
+	public static string[] Filling(in KitState kit, in LoadoutSelection loadout, in CarryStats primary)
+	{
+		KitState full = Ceiling(loadout, primary);
+		var parts = new System.Collections.Generic.List<string>(4);
+
+		int perItem = Math.Max(primary.PouchRounds, 1);
+		if (Short(kit.Reserve, full.Reserve))
+		{
+			parts.Add($"{PrimaryItemName(loadout.Build)} {kit.Reserve / perItem}/{full.Reserve / perItem}");
+		}
+
+		if (Short(kit.PistolReserve, full.PistolReserve))
+		{
+			parts.Add($"pistol magazines {kit.PistolReserve / Loadout.PistolMagazineRounds}/"
+				+ $"{full.PistolReserve / Loadout.PistolMagazineRounds}");
+		}
+
+		if (kit.Grenades < full.Grenades)
+		{
+			parts.Add($"grenades {kit.Grenades}/{full.Grenades}");
+		}
+
+		foreach (HitRegion region in ArmourOrder)
+		{
+			BodyArmourState piece = kit.Armour[region];
+			BodyArmourState ceiling = full.Armour[region];
+			if (piece.Tier == ceiling.Tier && piece.Points < ceiling.Points)
+			{
+				parts.Add($"{PieceName(region)} {Math.Max(piece.Points, 0)}/{ceiling.Points}");
+			}
+		}
+
+		return parts.ToArray();
+	}
+
+	/// <summary>What one of a build's spares is called: a magazine, a drum, or a pump's shell carrier.</summary>
+	public static string PrimaryItemName(in PrimaryBuild build) =>
+		build.Platform == Platform.Pump ? "shell carriers" : build.HasDrum ? "drums" : "magazines";
+
+	/// <summary>The armour piece over a region, by name (§4.2).</summary>
+	public static string PieceName(HitRegion region) => region switch
+	{
+		HitRegion.Head => "helmet",
+		HitRegion.Neck => "neck collar",
+		HitRegion.Torso => "vest",
+		HitRegion.Arms => "arm guards",
+		HitRegion.Groin => "groin plate",
+		HitRegion.Legs => "thigh guards",
+		_ => "armour",
+	};
+
+	/// <summary>A finite count short of its ceiling; a count of -1 reloads forever and is never short.</summary>
+	private static bool Short(int carried, int full) => carried >= 0 && carried < full;
 }

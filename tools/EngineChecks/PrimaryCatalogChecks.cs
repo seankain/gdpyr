@@ -163,7 +163,8 @@ public partial class PrimaryCatalogChecks : Node
 
 		for (int i = 0; i < plan.Optics.Length; i++)
 		{
-			if (!Near(loaded.Optics[i].Magnification, plan.Optics[i].Magnification) || loaded.Optics[i].Scoped != plan.Optics[i].Scoped)
+			if (!Near(loaded.Optics[i].Magnification, plan.Optics[i].Magnification) || loaded.Optics[i].Scoped != plan.Optics[i].Scoped
+				|| loaded.Optics[i].SightPicture != plan.Optics[i].SightPicture)
 			{
 				differences.Add($"optic {i}");
 			}

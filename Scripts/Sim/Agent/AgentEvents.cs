@@ -163,9 +163,19 @@ public struct AgentEvent
 	/// </summary>
 	public float Z;
 
+	/// <summary>
+	/// The seventh and eighth slots, added for a damage record's <c>region</c> and
+	/// <c>penetration</c> (docs/LOADOUT_V2.md §5.1, #121) when the six were all spoken for.
+	/// Written only for a kind whose schema names eight slots.
+	/// </summary>
+	public int D;
+
+	/// <inheritdoc cref="D"/>
+	public float W;
+
 	public static AgentEvent Make(AgentEventKind kind, uint tick, int a = 0, int b = 0, int c = 0,
-		float x = 0f, float y = 0f, float z = 0f) =>
-		new() { Kind = kind, Tick = tick, A = a, B = b, C = c, X = x, Y = y, Z = z };
+		float x = 0f, float y = 0f, float z = 0f, int d = 0, float w = 0f) =>
+		new() { Kind = kind, Tick = tick, A = a, B = b, C = c, X = x, Y = y, Z = z, D = d, W = w };
 }
 
 /// <summary>
@@ -184,6 +194,16 @@ public static class AgentEventSchema
 	/// <summary>A <c>kit</c> record's <c>primary</c> for a kit with none.</summary>
 	public const int NoPrimary = -1;
 
+	/// <summary>
+	/// A <c>damage</c> record's <c>region</c> for a victim with no regions — a unit, a structure
+	/// (docs/LOADOUT_V2.md §5.1). A player's is its <c>HitRegion</c>: 0 head, 1 neck, 2 torso,
+	/// 3 arms, 4 groin, 5 legs.
+	/// </summary>
+	public const int NoRegion = -1;
+
+	/// <summary>Slots a kind may name: the six every kind has, and the two a <c>damage</c> record added.</summary>
+	public const int MaxSlots = 8;
+
 	private static readonly string[][] Names =
 	{
 		new[] { "seed", "ground_tickets", "strategist_points", "duration_minutes", "", "" },  // RoundStart
@@ -192,9 +212,11 @@ public static class AgentEventSchema
 		// ended (docs/LOADOUT.md L0); NoRoundsFired for a unit or a structure.
 		new[] { "attacker", "victim", "weapon", "distance", "rounds_fired", "" },              // Kill
 		// amount: the health a player victim lost, what a reward reads; absorbed: what its
-		// vest took on top of that (docs/LOADOUT.md §5.2), 0 with none and for a unit or a
-		// structure, whose armour is a scale and not a vest.
-		new[] { "attacker", "victim", "weapon", "amount", "remaining", "absorbed" },           // Damage
+		// armour took on top of that (docs/LOADOUT.md §5.2), 0 with none and for a unit or a
+		// structure, whose armour is a scale and not a vest. region: where on a player it
+		// landed (HitRegion's number), NoRegion for anything else; penetration: the round's,
+		// what the armour's share is kept by (docs/LOADOUT_V2.md §5.1, LR-D9).
+		new[] { "attacker", "victim", "weapon", "amount", "remaining", "absorbed", "region", "penetration" }, // Damage
 		// A unit a sniper tower or pillbox trained names it as barracks -(slot + 1)
 		// (docs/NETCODE.md §10.8): negative is "not a barracks" to a reader that only knows those.
 		new[] { "unit", "tier", "barracks", "x", "z", "" },                                    // UnitBuilt
@@ -242,10 +264,10 @@ public static class AgentEventSchema
 		// The player; the primary's catalog id, -1 for none; the vest's tier, 0 none to 3
 		// heavy; and the pouches: magazines and grenades (docs/LOADOUT.md §5.3).
 		new[] { "peer", "primary", "armour", "magazines", "grenades", "" },                    // Kit
-		// The player; the rounds, grenades and armour points the locker gave on this tick;
-		// and the ticks since anything last hurt them, -1 for never this life — never
-		// under 180, the lockout (docs/LOADOUT.md L-D7).
-		new[] { "peer", "rounds", "grenades", "armour", "since_hurt", "" },                    // Resupply
+		// The player; the primary rounds, grenades and armour points the locker gave on this
+		// tick; the ticks since anything last hurt them, -1 for never this life — never under
+		// 180, the lockout (docs/LOADOUT.md L-D7); and the pistol rounds (docs/LOADOUT_V2.md §5.3).
+		new[] { "peer", "rounds", "grenades", "armour", "since_hurt", "pistol" },              // Resupply
 		// Crew vehicles (docs/GROUND_VEHICLES.md §11). A vehicle is named by its slot, 0 to 3,
 		// as the vehicle record names it; its type by CrewVehicleKind, 0 the 4x4 and 1 the
 		// helicopter ("kind" is every record's own); a seat by its SeatRole, 0 the controls,
@@ -289,7 +311,10 @@ public static class AgentEventSchema
 	public static string NameOf(AgentEventKind kind) =>
 		(byte)kind < Kinds.Length ? Kinds[(byte)kind] : "unknown";
 
-	/// <summary>Names for <c>A</c>, <c>B</c>, <c>C</c>, <c>X</c>, <c>Y</c>, <c>Z</c>. An empty name means the slot is unused.</summary>
+	/// <summary>
+	/// Names for <c>A</c>, <c>B</c>, <c>C</c>, <c>X</c>, <c>Y</c>, <c>Z</c>, and for a kind that
+	/// has them <c>D</c> and <c>W</c>. An empty name means the slot is unused.
+	/// </summary>
 	public static ReadOnlySpan<string> FieldsOf(AgentEventKind kind) =>
 		(byte)kind < Names.Length ? Names[(byte)kind] : Array.Empty<string>();
 }
@@ -374,6 +399,6 @@ public static class AgentEventBus
 	public static AgentEventLog Active { get; set; }
 
 	public static void Emit(AgentEventKind kind, uint tick, int a = 0, int b = 0, int c = 0,
-		float x = 0f, float y = 0f, float z = 0f) =>
-		Active?.Emit(AgentEvent.Make(kind, tick, a, b, c, x, y, z));
+		float x = 0f, float y = 0f, float z = 0f, int d = 0, float w = 0f) =>
+		Active?.Emit(AgentEvent.Make(kind, tick, a, b, c, x, y, z, d, w));
 }

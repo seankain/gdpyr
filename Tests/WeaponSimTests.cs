@@ -617,6 +617,41 @@ public class WeaponSimTests
 		Assert.False(WeaponSim.SwitchFireMode(ref state, Pump()));
 	}
 
+	[Fact]
+	public void TheFireModeKey_SwitchesTheSelectorOnItsPress_AndDoesNothingElseThatTick()
+	{
+		// LR4 (#122): the fire_mode action is a button on the frame, stepped where the trigger
+		// is, so the server and the owning client move the selector on the same tick.
+		Assert.Equal(1 << 13, (int)InputButtons.FireMode);
+		WeaponStats stats = SelectFire(FireMode.Semi, ticks: 30);
+		WeaponState state = WeaponState.Ready(22, stats);
+
+		Assert.Equal(WeaponAction.SwitchMode,
+			WeaponSim.Step(ref state, stats, Input(InputButtons.FireMode | InputButtons.Fire), 10));
+		Assert.Equal(FireMode.Auto, WeaponSim.ModeOf(state, stats));
+		Assert.Equal(stats.MagazineSize, state.Ammo);
+
+		// Held, it is not pressed again.
+		Assert.Equal(WeaponAction.None, WeaponSim.Step(ref state, stats,
+			Input(InputButtons.FireMode, InputButtons.FireMode), 11));
+		Assert.Equal(FireMode.Auto, WeaponSim.ModeOf(state, stats));
+
+		// The battle rifle's .308 held in auto: a round every 30 ticks (select_fire.json).
+		Assert.Equal(2, FireFor(ref state, stats, 12, 60));
+	}
+
+	[Fact]
+	public void TheFireModeKey_IsIgnoredByAWeaponWithoutASelector()
+	{
+		foreach (WeaponStats stats in new[] { Rifle(), Pistol(), Pump() })
+		{
+			WeaponState state = WeaponState.Ready(3, stats);
+			WeaponState before = state;
+			Assert.NotEqual(WeaponAction.SwitchMode, WeaponSim.Step(ref state, stats, Input(InputButtons.FireMode), 5));
+			Assert.Equal(before.Mode, state.Mode);
+		}
+	}
+
 	// ---- the pump (docs/LOADOUT_V2.md §4.7, LR-D6) ------------------------------------
 
 	/// <summary>The default pump: 12 ga, an 8-shell tube, a 45-tick cycle and a shell every 27 ticks (0.45 s).</summary>

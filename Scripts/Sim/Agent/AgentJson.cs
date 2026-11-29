@@ -727,7 +727,7 @@ public static class AgentJson
 		writer.WriteNumber("tick", record.Tick);
 
 		ReadOnlySpan<string> fields = AgentEventSchema.FieldsOf(record.Kind);
-		if (fields.Length == 6)
+		if (fields.Length >= 6)
 		{
 			WriteSlot(writer, fields[0], record.A);
 			WriteSlot(writer, fields[1], record.B);
@@ -735,6 +735,12 @@ public static class AgentJson
 			WriteSlot(writer, fields[3], record.X);
 			WriteSlot(writer, fields[4], record.Y);
 			WriteSlot(writer, fields[5], record.Z);
+		}
+
+		if (fields.Length >= AgentEventSchema.MaxSlots)
+		{
+			WriteSlot(writer, fields[6], record.D);
+			WriteSlot(writer, fields[7], record.W);
 		}
 
 		writer.WriteEndObject();

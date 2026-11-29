@@ -285,7 +285,7 @@ public struct PrimaryBuild : IEquatable<PrimaryBuild>
 		float aimSeconds;
 		float reloadSeconds;
 		float magnification;
-		bool scoped;
+		AimSight sight;
 		float aimedCone;
 		float pattern;
 		CarryStats carry;
@@ -297,7 +297,7 @@ public struct PrimaryBuild : IEquatable<PrimaryBuild>
 				+ optic.AimSeconds;
 			reloadSeconds = receiver.ReloadSeconds * parts.ReloadFactor(size);
 			magnification = optic.Magnification;
-			scoped = optic.Scoped;
+			sight = optic.Sight;
 			aimedCone = barrel.ConeDegrees;
 			pattern = 0f;
 			carry = new CarryStats(weightKg, capacity, receiver.MagazineWeightKg(size));
@@ -308,8 +308,10 @@ public struct PrimaryBuild : IEquatable<PrimaryBuild>
 			aimSeconds = parts.BaseAimSeconds + parts.PumpAimSeconds + receiver.AimSeconds + barrel.AimSeconds
 				+ stock.AimSeconds;
 			reloadSeconds = receiver.ReloadSeconds;
+			// A pistol grip alone raises no sights (§6.3, D42): aiming braces it, narrowing the
+			// cone over the aim time, and magnifies nothing.
 			magnification = stock.RaisesSights ? parts.PumpMagnification : 1f;
-			scoped = false;
+			sight = stock.RaisesSights ? AimSight.Irons : AimSight.Unsighted;
 
 			// The pattern is the pump's spread when aimed: its centre goes through no cone
 			// of its own, so the pellets land where §4.6's table puts them (LR-D18).
@@ -330,7 +332,7 @@ public struct PrimaryBuild : IEquatable<PrimaryBuild>
 			Weapon = weapon,
 			Carry = carry,
 			Recoil = recoil,
-			Aim = new AimStats(magnification, WeaponStats.SecondsToTicks(aimSeconds), scoped),
+			Aim = new AimStats(magnification, WeaponStats.SecondsToTicks(aimSeconds), sight),
 			MuzzleVelocity = receiver.MuzzleVelocity * barrel.MuzzleVelocityFactor,
 			AimSeconds = aimSeconds,
 			ReloadSeconds = reloadSeconds,

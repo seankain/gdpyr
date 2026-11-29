@@ -1,0 +1,31 @@
+{
+  "repeat": false,
+  "steps": [
+    {"ticks": 60, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch"]},
+    {"ticks": 20, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]},
+    {"ticks": 16, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads", "fire"]},
+    {"ticks": 32, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["crouch", "ads"]}
+  ]
+}

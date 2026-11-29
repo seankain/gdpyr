@@ -168,6 +168,7 @@ public class PrimaryCatalogTests
 			Assert.Equal(Plan.Optics[i].Magnification, Number(optics[i], "Magnification", 1f), Tolerance);
 			Assert.Equal(Plan.Optics[i].AimSeconds, Number(optics[i], "AimSeconds", 0f), Tolerance);
 			Assert.Equal(Plan.Optics[i].Scoped, Flag(optics[i], "Scoped", false));
+			Assert.Equal(Plan.Optics[i].SightPicture, Flag(optics[i], "SightPicture", false));
 		}
 
 		Assert.Equal(Plan.MagazineNames, Strings(table["MagazineNames"]));
@@ -287,7 +288,8 @@ public class PrimaryCatalogTests
 			RifleStocks = parts.List("RifleStocks").Select(Stock).ToArray(),
 			PumpStocks = parts.List("PumpStocks").Select(Stock).ToArray(),
 			Optics = parts.List("Optics").Select(o => new OpticPart(Text(o, "Name"), Number(o, "WeightKg", 0f),
-				Number(o, "Magnification", 1f), Number(o, "AimSeconds", 0f), Flag(o, "Scoped", false))).ToArray(),
+				Number(o, "Magnification", 1f), Number(o, "AimSeconds", 0f), Flag(o, "Scoped", false),
+				Flag(o, "SightPicture", false))).ToArray(),
 			MagazineNames = Strings(parts.Resource["MagazineNames"]),
 			TubeNames = Strings(parts.Resource["TubeNames"]),
 			ReloadFactors = Floats(parts.Resource["ReloadFactors"]),

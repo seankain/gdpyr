@@ -6,7 +6,7 @@
   "roster": { "ground": 1, "strategists": 0 },
 
   "seats": [
-    { "id": "agent0", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_and_fire.json" }
+    { "id": "agent0", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/aimed_single_rounds.json" }
   ],
 
   "spawns": [

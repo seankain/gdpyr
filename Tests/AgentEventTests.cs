@@ -93,7 +93,7 @@ public class AgentEventTests
 		{
 			var value = (AgentEventKind)kind;
 			Assert.NotEqual("unknown", AgentEventSchema.NameOf(value));
-			Assert.Equal(6, AgentEventSchema.FieldsOf(value).Length);
+			Assert.Contains(AgentEventSchema.FieldsOf(value).Length, new[] { 6, AgentEventSchema.MaxSlots });
 		}
 	}
 
@@ -164,7 +164,7 @@ public class AgentEventTests
 		using (var writer = new Utf8JsonWriter(buffer))
 		{
 			AgentJson.WriteEvent(writer, AgentEvent.Make(AgentEventKind.Damage, 700, OwnerId.ForUnit(4), 3, 3, 7f, 93f,
-				13f));
+				13f, (int)HitRegion.Torso, 1f));
 		}
 
 		using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
@@ -173,8 +173,51 @@ public class AgentEventTests
 		Assert.Equal(7f, root.GetProperty("amount").GetSingle());
 		Assert.Equal(93f, root.GetProperty("remaining").GetSingle());
 		Assert.Equal(13f, root.GetProperty("absorbed").GetSingle());
-		Assert.Equal(8, CountProperties(root));
+		Assert.Equal(10, CountProperties(root));
 		Assert.Equal("absorbed", AgentEventSchema.FieldsOf(AgentEventKind.Damage)[5]);
+	}
+
+	[Fact]
+	public void ADamageRecordSaysWhereOnThePlayerItLandedAndWhatTheRoundPenetrates()
+	{
+		// docs/LOADOUT_V2.md §5.1 (#121): region and penetration beside absorbed — a .308 to
+		// the head through a standard helmet.
+		var buffer = new ArrayBufferWriter<byte>(256);
+		using (var writer = new Utf8JsonWriter(buffer))
+		{
+			AgentJson.WriteEvent(writer, AgentEvent.Make(AgentEventKind.Damage, 700, OwnerId.ForPeer(2), 3, 22, 123f,
+				0f, 6f, (int)HitRegion.Head, 3f));
+		}
+
+		using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
+		JsonElement root = document.RootElement;
+		Assert.Equal(0, root.GetProperty("region").GetInt32());
+		Assert.Equal(3f, root.GetProperty("penetration").GetSingle());
+		Assert.Equal("region", AgentEventSchema.FieldsOf(AgentEventKind.Damage)[6]);
+		Assert.Equal("penetration", AgentEventSchema.FieldsOf(AgentEventKind.Damage)[7]);
+	}
+
+	[Fact]
+	public void OnlyADamageRecordNamesTheSeventhAndEighthSlots()
+	{
+		for (byte kind = 0; kind <= (byte)AgentEventSchema.Last; kind++)
+		{
+			var value = (AgentEventKind)kind;
+			var buffer = new ArrayBufferWriter<byte>(256);
+			using (var writer = new Utf8JsonWriter(buffer))
+			{
+				AgentJson.WriteEvent(writer, AgentEvent.Make(value, 1, 2, 3, 4, 5f, 6f, 7f, 8, 9f));
+			}
+
+			using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
+			int named = 0;
+			foreach (string name in AgentEventSchema.FieldsOf(value))
+			{
+				named += name.Length > 0 ? 1 : 0;
+			}
+
+			Assert.Equal(named + 2, CountProperties(document.RootElement));
+		}
 	}
 
 	[Fact]
@@ -354,7 +397,7 @@ public class AgentEventTests
 		// every kind before it keeps its number.
 		Assert.Equal(22, (int)AgentEventKind.Resupply);
 		Assert.Equal("resupply", AgentEventSchema.NameOf(AgentEventKind.Resupply));
-		Assert.Equal(new[] { "peer", "rounds", "grenades", "armour", "since_hurt", "" },
+		Assert.Equal(new[] { "peer", "rounds", "grenades", "armour", "since_hurt", "pistol" },
 			AgentEventSchema.FieldsOf(AgentEventKind.Resupply).ToArray());
 		Assert.Equal("rounds", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("resupply"));
 	}

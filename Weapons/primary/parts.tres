@@ -125,6 +125,7 @@ WeightKg = 0.5
 AimSeconds = 0.06
 Magnification = 2.5
 Scoped = false
+SightPicture = true
 
 [sub_resource type="Resource" id="Optic_sniper"]
 script = ExtResource("2_part")

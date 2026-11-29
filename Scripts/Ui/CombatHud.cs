@@ -290,12 +290,13 @@ public partial class CombatHud : CanvasLayer
 			: $"HP {health}   vest {vest.Points}   grenades {grenades}";
 
 	/// <summary>
-	/// What a weapon locker's resupply is doing for a player in its reach
-	/// (docs/LOADOUT.md §7.4): <c>resupplying — 4/5 mags · 2/3 grenades · 40/60 vest</c>,
-	/// counting full magazines, for whatever the kit holds that is not yet full; or
-	/// <c>resupply waits: under fire</c> inside the three seconds after a hit. Nothing
-	/// out of reach, and nothing once the kit is full. A client's "hit" is its record's
-	/// health or vest falling, a one-way trip late (<see cref="PlayerCombat.LastDamagedTick"/>).
+	/// What a weapon locker's resupply is doing for a player in its reach (docs/LOADOUT.md
+	/// §7.4, docs/LOADOUT_V2.md §5.3): the items it is filling, each with what is carried and
+	/// what the kit holds — <c>resupplying — magazines 3/5 · grenades 2/3 · vest 40/60</c> —
+	/// in the order it fills them (<see cref="LockerSupply.Filling"/>); or
+	/// <c>resupply waits: under fire</c> inside the three seconds after a hit. Nothing out of
+	/// reach, and nothing once the kit is full. A client's "hit" is its record's health or
+	/// armour falling, a one-way trip late (<see cref="PlayerCombat.LastDamagedTick"/>).
 	/// </summary>
 	private static string ResupplyLine(PlayerCombat combat, EmplacementManager lockers, uint tick)
 	{
@@ -318,24 +319,7 @@ public partial class CombatHud : CanvasLayer
 			return "resupply waits: under fire";
 		}
 
-		KitState full = LockerSupply.Ceiling(kit, primary);
-		var parts = new List<string>(3);
-		if (kit.Magazines > 0 && primary.PouchRounds > 0 && carried.Reserve >= 0)
-		{
-			parts.Add($"{carried.Reserve / primary.PouchRounds}/{kit.Magazines} mags");
-		}
-
-		if (full.Grenades > 0)
-		{
-			parts.Add($"{carried.Grenades}/{full.Grenades} grenades");
-		}
-
-		if (full.ArmourPoints > 0)
-		{
-			parts.Add($"{carried.ArmourPoints}/{full.ArmourPoints} vest");
-		}
-
-		return $"resupplying — {string.Join(" · ", parts)}";
+		return $"resupplying — {string.Join(" · ", LockerSupply.Filling(carried, kit, primary))}";
 	}
 
 	private static string JoinLines(string first, string second) =>
