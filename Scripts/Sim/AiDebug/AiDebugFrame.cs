@@ -305,6 +305,29 @@ public enum AiValueKey : byte
 	/// absent without one.
 	/// </summary>
 	HitToken = 37,
+
+	/// <summary>
+	/// Ground: the kit's build with its platform (<c>KitFlags.PackBuildWithPlatform</c>,
+	/// docs/LOADOUT_V2.md §8). Since LR9 the kit is said by this and the three after it;
+	/// <see cref="KitPrimary"/>, <see cref="KitMagazines"/>, <see cref="KitGrenades"/> and
+	/// <see cref="KitVest"/> keep their numbers and are no longer published.
+	/// </summary>
+	KitBuild = 38,
+
+	/// <summary>Ground: the kit's armour tiers, helmet, vest and modules (<c>KitFlags.PackTiers</c>).</summary>
+	KitArmour = 39,
+
+	/// <summary>Ground: the kit's rig, two bits a slot (<c>Rig.Bits</c>).</summary>
+	KitRig = 40,
+
+	/// <summary>Ground: the pistol's spare rounds (LR-D14).</summary>
+	PistolReserve = 41,
+
+	/// <summary>Ground: the helmet's points left.</summary>
+	HelmetPoints = 42,
+
+	/// <summary>Ground: the modules' points left, a byte each: neck, arms, groin, legs from the low byte.</summary>
+	ModulePoints = 43,
 }
 
 public struct AiMarker

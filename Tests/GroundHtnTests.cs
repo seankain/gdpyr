@@ -388,6 +388,64 @@ public class GroundHtnTests
 	}
 
 	[Fact]
+	public void ABotWithNothingLeft_RunsToTheLockerThroughAFightItCanSee()
+	{
+		// docs/LOADOUT_V2.md §8: the pistol's rounds are finite (LR-D14), and a bot with its
+		// primary and its pistol both empty has nothing to fight with.
+		Bot bot = Seeing(Threat.Infantry);
+		bot.Sense(GroundFact.Ammo, AmmoBand.Spent);
+		bot.Tick();
+
+		Assert.Equal("[Rearm]", bot.LastPlan);
+		Assert.Equal(GroundMove.Run, bot.C.Intent.Move);
+
+		// The first magazine in does not end the stay: it is there until the kit is full.
+		bot.Tick(10);
+		bot.Sense(GroundFact.Ammo, AmmoBand.Low);
+		bot.Tick();
+		Assert.Equal(GroundGoal.Rearm, bot.Goal);
+	}
+
+	[Fact]
+	public void ABotWithNothingLeft_AndNoLockerOrSpares_FightsOnAsItCan()
+	{
+		Bot bot = Seeing(Threat.Infantry);
+		bot.Sense(GroundFact.Ammo, AmmoBand.Spent);
+		bot.C.HasLocker = false;
+		bot.Tick();
+
+		Assert.Equal("[Engage]", bot.LastPlan);
+	}
+
+	[Theory]
+	[InlineData(0, 0, 0, 0, AmmoBand.Spent)]
+	[InlineData(0, 0, 1, 0, AmmoBand.Dry)]
+	[InlineData(0, 0, 0, 12, AmmoBand.Dry)]
+	[InlineData(0, 30, 0, 0, AmmoBand.Ok)]
+	[InlineData(12, 0, 0, 0, AmmoBand.Low)]
+	public void Ammo_IsSpent_WhenThePrimaryIsDryAndThePistolToo(int magazine, int reserve, int pistolMagazine,
+		int pistolReserve, AmmoBand expected)
+	{
+		var rifle = new WeaponState { DefinitionId = 3, Ammo = (short)magazine, Reserve = (short)reserve };
+		var pistol = new WeaponState { DefinitionId = 1, Ammo = (short)pistolMagazine, Reserve = (short)pistolReserve };
+
+		Assert.Equal(expected, AmmoBands.Band(rifle, 30, pistol));
+	}
+
+	[Fact]
+	public void Ammo_IsNeverSpent_WithAPistolThatReloadsForever_AndIsWithNoPrimaryWhenThePistolIs()
+	{
+		var dry = new WeaponState { DefinitionId = 3, Ammo = 0, Reserve = 0 };
+		var forever = new WeaponState { DefinitionId = 1, Ammo = 0, Reserve = -1 };
+		var empty = new WeaponState { DefinitionId = 1, Ammo = 0, Reserve = 0 };
+
+		Assert.Equal(AmmoBand.Dry, AmmoBands.Band(dry, 30, forever));
+		Assert.Equal(AmmoBand.Spent, AmmoBands.Band(WeaponState.Empty, 0, empty));
+		Assert.Equal(AmmoBand.Ok, AmmoBands.Band(WeaponState.Empty, 0, forever));
+		Assert.Equal("Spent", Gdpyr.Sim.AiDebug.HtnSchema.Ground.FactValue((int)GroundFact.Ammo, (byte)AmmoBand.Spent));
+	}
+
+	[Fact]
 	public void AFightComingIntoSight_EndsTheWalk_AndItsEndStartsItAgain()
 	{
 		Bot bot = Dry();

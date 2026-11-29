@@ -222,35 +222,57 @@ public static class AiDebugText
 	}
 
 	/// <summary>
-	/// A ground player's kit and what is left of it, on a line of its own (docs/LOADOUT.md
-	/// §8): <c>kit rifle · 4 mags · 2 grenades · light vest · rounds 30 + 120 · grenades 2 · vest 35</c>.
+	/// A ground player's kit and what is left of it, on a line of its own (docs/LOADOUT_V2.md
+	/// §8): the build, the rig's items, the armour set, then what is left —
+	/// <c>kit .308 · marksman · standard stock · sniper · 10 · 5 mags · 1 grenade · 2 pistol mags · standard helmet · no vest · neck collar
+	/// · rounds 10 + 50 · pistol 24 · grenades 1 · helmet 30 · neck collar 20</c>.
 	/// Nothing for anything else.
 	/// </summary>
 	private static void AppendKit(StringBuilder text, AiInspect inspect)
 	{
-		if (!inspect.TryValue(AiValueKey.KitPrimary, out int primary))
+		if (!inspect.TryValue(AiValueKey.KitBuild, out int buildBits))
 		{
 			return;
 		}
 
-		inspect.TryValue(AiValueKey.KitMagazines, out int magazines);
-		inspect.TryValue(AiValueKey.KitGrenades, out int kitGrenades);
-		inspect.TryValue(AiValueKey.KitVest, out int vest);
+		inspect.TryValue(AiValueKey.KitArmour, out int tiers);
+		inspect.TryValue(AiValueKey.KitRig, out int rigBits);
 		inspect.TryValue(AiValueKey.Magazine, out int magazine);
 		inspect.TryValue(AiValueKey.Reserve, out int reserve);
+		inspect.TryValue(AiValueKey.PistolReserve, out int pistol);
 		inspect.TryValue(AiValueKey.Grenades, out int grenades);
-		inspect.TryValue(AiValueKey.VestPoints, out int points);
+		inspect.TryValue(AiValueKey.HelmetPoints, out int helmetPoints);
+		inspect.TryValue(AiValueKey.VestPoints, out int vestPoints);
+		inspect.TryValue(AiValueKey.ModulePoints, out int modulePoints);
 
-		bool armed = primary > 0 && primary < Loadout.PrimaryNames.Length;
-		text.Append("\nkit ").Append(armed ? Loadout.PrimaryNames[primary] : "no primary");
+		PrimaryBuild build = KitFlags.UnpackBuildWithPlatform((ushort)buildBits);
+		var rig = new Rig((uint)rigBits);
+		BodyArmourTier helmet = KitFlags.Helmet((byte)tiers);
+		BodyArmourTier vest = KitFlags.Vest((byte)tiers);
+		ArmourModules modules = KitFlags.Modules((byte)tiers);
+		RigCounts counts = Rig.Counts(rig, build);
+		bool armed = build.HasPrimary;
+
+		text.Append("\nkit ").Append(PrimaryBuild.Describe(build, PrimaryParts.Plan));
 		if (armed)
 		{
-			text.Append($" · {magazines} mag{(magazines == 1 ? string.Empty : "s")}");
+			text.Append(" · ").Append(Many(counts.Primary,
+				build.Platform == Platform.Pump ? "carrier" : build.HasDrum ? "drum" : "mag"));
 		}
 
-		text.Append($" · {kitGrenades} grenade{(kitGrenades == 1 ? string.Empty : "s")}");
-		bool worn = vest > 0 && vest < Loadout.ArmourNames.Length;
-		text.Append(worn ? $" · {Loadout.ArmourNames[vest]} vest" : " · no vest");
+		text.Append(" · ").Append(Many(counts.Grenades, "grenade"));
+		text.Append(" · ").Append(Many(counts.Pistol, "pistol mag"));
+		text.Append(helmet == BodyArmourTier.None ? " · no helmet"
+			: helmet == BodyArmourTier.Heavy ? " · heavy helmet" : " · standard helmet");
+		bool worn = vest > 0 && (int)vest < Loadout.ArmourNames.Length;
+		text.Append(worn ? $" · {Loadout.ArmourNames[(int)vest]} vest" : " · no vest");
+		foreach (HitRegion region in ModuleRegions)
+		{
+			if ((modules & ModuleOf(region)) != 0)
+			{
+				text.Append(" · ").Append(LockerSupply.PieceName(region));
+			}
+		}
 
 		if (armed)
 		{
@@ -261,12 +283,55 @@ public static class AiDebugText
 			}
 		}
 
+		text.Append($" · pistol {(pistol < 0 ? "∞" : pistol.ToString())}");
 		text.Append($" · grenades {grenades}");
+		if (helmet != BodyArmourTier.None)
+		{
+			text.Append($" · helmet {helmetPoints}");
+		}
+
 		if (worn)
 		{
-			text.Append($" · vest {points}");
+			text.Append($" · vest {vestPoints}");
+		}
+
+		for (int i = 0; i < ModuleRegions.Length; i++)
+		{
+			if ((modules & ModuleOf(ModuleRegions[i])) != 0)
+			{
+				text.Append($" · {LockerSupply.PieceName(ModuleRegions[i])} {(modulePoints >> (8 * i)) & 0xFF}");
+			}
 		}
 	}
+
+	/// <summary>The modules' regions in the order <see cref="PackModulePoints"/> packs them: neck, arms, groin, legs.</summary>
+	private static readonly HitRegion[] ModuleRegions = { HitRegion.Neck, HitRegion.Arms, HitRegion.Groin, HitRegion.Legs };
+
+	private static ArmourModules ModuleOf(HitRegion region) => region switch
+	{
+		HitRegion.Neck => ArmourModules.Neck,
+		HitRegion.Arms => ArmourModules.Arms,
+		HitRegion.Groin => ArmourModules.Groin,
+		HitRegion.Legs => ArmourModules.Legs,
+		_ => ArmourModules.None,
+	};
+
+	/// <summary>
+	/// The four modules' points in one value (<see cref="AiValueKey.ModulePoints"/>): a byte
+	/// each, neck from the low byte, then arms, groin, legs. Every module's full points fit a byte.
+	/// </summary>
+	public static int PackModulePoints(in ArmourSet armour)
+	{
+		int packed = 0;
+		for (int i = 0; i < ModuleRegions.Length; i++)
+		{
+			packed |= Math.Clamp(armour[ModuleRegions[i]].Points, 0, 0xFF) << (8 * i);
+		}
+
+		return packed;
+	}
+
+	private static string Many(int n, string what) => $"{n} {what}{(n == 1 ? string.Empty : "s")}";
 
 	/// <summary>What an owner id names: <c>unit 12</c>, <c>bot 3</c>, <c>structure 4</c>, <c>nothing</c>.</summary>
 	public static string Owner(int ownerId)

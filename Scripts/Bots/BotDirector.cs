@@ -695,7 +695,7 @@ public sealed class BotDirector
 		{
 			Equip(combat, peerId);
 			_pilots[peerId] = new BotPilot(peerId, character, BotTraits.Default, GroundContacts, _groundPlanning,
-				GroundCover);
+				GroundCover, WeaponCatalog.Sanitize(BotKitNames.RunnerKit(Kits, Loadout.DefaultKit)));
 
 			// A bot that plans perceives the strategist's fire (docs/TACTICS.md §5.7); a
 			// legacy one would only pay for a pass nothing reads.
@@ -775,17 +775,18 @@ public sealed class BotDirector
 	}
 
 	/// <summary>
-	/// Arms a fresh bot: a rifle, a DMR or a launcher, by roster slot, so six bots
-	/// carry two of each, and the rest of the kit as <see cref="Kits"/> says.
+	/// Arms a fresh bot for its roster slot's role (docs/LOADOUT_V2.md §8): a rifleman, a
+	/// marksman or anti-armour, so six bots are two of each, in the role's kit or the
+	/// default kit with the role's build, as <see cref="Kits"/> says.
 	///
-	/// Launchers were left out until armour arrived: the blast damages players on
+	/// Anti-armour was left out until armour arrived: the blast damages players on
 	/// both sides (<c>CombatManager.Explode</c>, which spares friendly *units* and
 	/// nobody else), and a bot that occasionally kills the person it spawned to help
 	/// is worse than no bot. Now a tank, a pillbox and a sniper tower take nothing
-	/// from a bullet (docs/NETCODE.md §10.6), and a ground force of bots with no
-	/// launcher could not touch any of them. What makes one safe to carry is the
-	/// pilot: it holds a launcher's fire while a teammate, or the bot itself, is
-	/// inside the blast (<c>BotPilot.BlastEndangersFriends</c>).
+	/// from a bullet (docs/NETCODE.md §10.6), and a ground force of bots with nothing
+	/// explosive could not touch any of them. What makes the HESH pump safe to carry is the
+	/// pilot: it holds its fire while a teammate, or the bot itself, is inside the blast
+	/// (<c>BotPilot.BlastEndangersFriends</c>).
 	/// </summary>
 	private void Equip(CombatManager combat, int peerId)
 	{
@@ -795,20 +796,8 @@ public sealed class BotDirector
 			return;
 		}
 
-		int slot = BotRoster.SlotOf(peerId);
-		byte large = slot % 3 == 2 ? WeaponCatalog.Launcher
-			: (slot & 1) == 0 ? WeaponCatalog.Rifle
-			: WeaponCatalog.Dmr;
-
-		// The primary by slot, and the rest the default kit's — five magazines, three
-		// grenades, no vest — or the primary's role's (docs/LOADOUT.md §8).
-		LoadoutSelection kit = WeaponCatalog.ToV1(WeaponCatalog.DefaultLoadout);
-		kit.Large = large;
-
-		// In the old form, as the role kits are spelt (docs/LOADOUT.md §8), worn as the build
-		// each primary's job has gone to (docs/LOADOUT_V2.md §8): the DMR's the marksman build,
-		// the launcher's the HESH pump. Role builds proper are LR9's.
-		player.PendingLoadout = WeaponCatalog.FromV1(BotKitNames.KitFor(Kits, kit, WeaponCatalog.LargeWeapons));
+		BotRole role = BotKitNames.RoleOf(BotRoster.SlotOf(peerId));
+		player.PendingLoadout = WeaponCatalog.Sanitize(BotKitNames.KitFor(Kits, role, Loadout.DefaultKit));
 		player.Equip(player.PendingLoadout);
 	}
 }

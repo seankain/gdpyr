@@ -214,8 +214,9 @@ public static class GroundSensor
 	/// Only what its weapon can hurt: a bot without an explosive passes over a tank,
 	/// a pillbox and a tower (docs/NETCODE.md §10.6), because a rifleman who stands
 	/// in front of armour emptying magazines into it is losing the argument by
-	/// choice. They are the launcher's (<see cref="BotDirector"/> arms one bot in
-	/// three with one).
+	/// choice. They are the HESH pump's, whose round goes off as the launcher's did
+	/// (<see cref="BotDirector"/> gives one bot in three the anti-armour role,
+	/// docs/LOADOUT_V2.md §8), and a locker runner's once it has taken one.
 	/// </summary>
 	public static int NearestHostileTarget(ReadOnlySpan<GroundContact> contacts, Team team, bool explosive)
 	{

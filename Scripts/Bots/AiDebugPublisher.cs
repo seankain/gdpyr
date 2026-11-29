@@ -338,23 +338,26 @@ public sealed class AiDebugPublisher
 	}
 
 	/// <summary>
-	/// A ground player's kit, and what is left of it: the primary, its magazine and spare
-	/// rounds, the grenades and the vest (docs/LOADOUT.md §8). For a person and a legacy
-	/// bot too, whose kits run out the same way.
+	/// A ground player's kit, and what is left of it (docs/LOADOUT_V2.md §8): the build, the
+	/// armour set and the rig; the primary's magazine and spare rounds, the pistol's spare
+	/// rounds, the grenades and each piece's points. For a person and a legacy bot too, whose
+	/// kits run out the same way.
 	/// </summary>
 	private static void AddKit(AiInspect inspect, PlayerCombat combat)
 	{
 		LoadoutSelection kit = combat.Loadout;
 		WeaponState primary = combat.Weapons[SimConfig.LargeSlot];
-		LoadoutSelection old = WeaponCatalog.ToV1(kit);
-		inspect.Add(AiValueKey.KitPrimary, old.HasPrimary ? WeaponCatalog.LargeChoiceOf(old.Large) + 1 : 0);
-		inspect.Add(AiValueKey.KitMagazines, kit.Magazines);
-		inspect.Add(AiValueKey.KitGrenades, kit.Grenades);
-		inspect.Add(AiValueKey.KitVest, (int)kit.Armour);
+		ArmourSet armour = combat.Armour;
+		inspect.Add(AiValueKey.KitBuild, KitFlags.PackBuildWithPlatform(kit.Build));
+		inspect.Add(AiValueKey.KitArmour, KitFlags.PackTiers(kit.Helmet, kit.Armour, kit.Modules));
+		inspect.Add(AiValueKey.KitRig, (int)kit.Rig.Bits);
 		inspect.Add(AiValueKey.Magazine, primary.IsEmpty ? 0 : primary.Ammo);
 		inspect.Add(AiValueKey.Reserve, primary.IsEmpty ? 0 : primary.Reserve);
+		inspect.Add(AiValueKey.PistolReserve, combat.Weapons[SimConfig.SidearmSlot].Reserve);
 		inspect.Add(AiValueKey.Grenades, combat.Grenades.Count);
-		inspect.Add(AiValueKey.VestPoints, combat.Vest.Points);
+		inspect.Add(AiValueKey.HelmetPoints, armour.Helmet.Points);
+		inspect.Add(AiValueKey.VestPoints, armour.Vest.Points);
+		inspect.Add(AiValueKey.ModulePoints, AiDebugText.PackModulePoints(armour));
 	}
 
 	private AiInspect InspectUnit(ushort unitId)

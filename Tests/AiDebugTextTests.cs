@@ -228,18 +228,20 @@ public class AiDebugTextTests
 		Assert.Contains(expected, AiDebugText.Header(inspect, new AiDebugFrame(), HtnTextStyle.Plain));
 	}
 
-	/// <summary>A ground player's kit values, as the publisher adds them (docs/LOADOUT.md §8).</summary>
-	private static void AddKit(AiInspect inspect, int primary, int magazines, int grenades, BodyArmourTier vest,
-		int magazine, int reserve, int carried, int points)
+	/// <summary>A ground player's kit values, as the publisher adds them (docs/LOADOUT_V2.md §8).</summary>
+	private static void AddKit(AiInspect inspect, in LoadoutSelection kit, int magazine, int reserve, int pistol,
+		int carried, in ArmourSet armour)
 	{
-		inspect.Add(AiValueKey.KitPrimary, primary);
-		inspect.Add(AiValueKey.KitMagazines, magazines);
-		inspect.Add(AiValueKey.KitGrenades, grenades);
-		inspect.Add(AiValueKey.KitVest, (int)vest);
+		inspect.Add(AiValueKey.KitBuild, KitFlags.PackBuildWithPlatform(kit.Build));
+		inspect.Add(AiValueKey.KitArmour, KitFlags.PackTiers(kit.Helmet, kit.Armour, kit.Modules));
+		inspect.Add(AiValueKey.KitRig, (int)kit.Rig.Bits);
 		inspect.Add(AiValueKey.Magazine, magazine);
 		inspect.Add(AiValueKey.Reserve, reserve);
+		inspect.Add(AiValueKey.PistolReserve, pistol);
 		inspect.Add(AiValueKey.Grenades, carried);
-		inspect.Add(AiValueKey.VestPoints, points);
+		inspect.Add(AiValueKey.HelmetPoints, armour.Helmet.Points);
+		inspect.Add(AiValueKey.VestPoints, armour.Vest.Points);
+		inspect.Add(AiValueKey.ModulePoints, AiDebugText.PackModulePoints(armour));
 	}
 
 	[Fact]
@@ -251,26 +253,46 @@ public class AiDebugTextTests
 		bot.Add(AiValueKey.Role, (int)GroundRole.Assault);
 		bot.Add(AiValueKey.FailedRearms, 1);
 
-		// Rifle is the second of the large weapons: DMR, rifle, launcher.
-		AddKit(bot, 2, 4, 2, BodyArmourTier.Light, 0, 0, 1, 12);
+		// The rifleman's role kit, dry, its light vest worn down to 12.
+		LoadoutSelection kit = BotKitNames.RoleKit(BotRole.Rifleman);
+		ArmourSet armour = Loadout.ArmourOf(kit);
+		armour.Vest.Points = 12;
+		AddKit(bot, kit, 0, 0, 24, 1, armour);
 
 		string[] lines = AiDebugText.Header(bot, new AiDebugFrame(), HtnTextStyle.Plain).Split('\n');
 		Assert.Equal("goal Rearm (Resupply) · 1 rearms given up", lines[1]);
-		Assert.Equal("kit rifle · 4 mags · 2 grenades · light vest · rounds 0 + 0 dry · grenades 1 · vest 12", lines[2]);
+		Assert.Equal("kit 5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 4 mags · 2 grenades"
+			+ " · 2 pistol mags · standard helmet · light vest · rounds 0 + 0 dry · pistol 24 · grenades 1"
+			+ " · helmet 30 · vest 12", lines[2]);
 	}
 
 	[Fact]
-	public void APersonsKit_IsShownToo_AndNoPrimaryOrVestSaysSo()
+	public void TheMarksmansKit_SaysItsBuildAndItsCollar()
+	{
+		var bot = new AiInspect { Ref = AiEntityRef.Player(BotRoster.PeerIdFor(1)) };
+		bot.Add(AiValueKey.Team, (int)Team.GroundForce);
+		LoadoutSelection kit = BotKitNames.RoleKit(BotRole.Marksman);
+		AddKit(bot, kit, 10, 50, 24, 1, Loadout.ArmourOf(kit));
+
+		Assert.Contains("kit .308 · marksman · standard stock · sniper · 10 · 5 mags · 1 grenade · 2 pistol mags"
+			+ " · standard helmet · no vest · neck collar · rounds 10 + 50 · pistol 24 · grenades 1 · helmet 30"
+			+ " · neck collar 20", AiDebugText.Header(bot, new AiDebugFrame(), HtnTextStyle.Plain));
+	}
+
+	[Fact]
+	public void APersonsKit_IsShownToo_AndNoPrimaryOrArmourSaysSo()
 	{
 		var person = new AiInspect { Ref = AiEntityRef.Player(77) };
 		person.Add(AiValueKey.Person, 1);
 		person.Add(AiValueKey.Team, (int)Team.GroundForce);
 		person.Add(AiValueKey.Health, 100);
-		AddKit(person, 0, 0, 3, BodyArmourTier.None, 0, 0, 3, 0);
+		var kit = new LoadoutSelection { Rig = Rig.Of(0, 3, 0) };
+		AddKit(person, kit, 0, 0, 0, 3, default);
 
 		string[] lines = AiDebugText.Header(person, new AiDebugFrame(), HtnTextStyle.Plain).Split('\n');
 		Assert.Contains("a person", lines[0]);
-		Assert.Equal("kit no primary · 3 grenades · no vest · grenades 3", lines[1]);
+		Assert.Equal("kit no primary · 3 grenades · 0 pistol mags · no helmet · no vest · pistol 0 · grenades 3",
+			lines[1]);
 
 		// A strategist has no kit, and nothing is said about one.
 		var strategist = new AiInspect { Ref = AiEntityRef.Player(78) };
@@ -281,16 +303,30 @@ public class AiDebugTextTests
 	[Fact]
 	public void TheKitsValues_SurviveTheWire()
 	{
-		var inspect = new AiInspect { Ref = AiEntityRef.Player(BotRoster.PeerIdFor(1)) };
+		var inspect = new AiInspect { Ref = AiEntityRef.Player(BotRoster.PeerIdFor(2)) };
 		inspect.Add(AiValueKey.Team, (int)Team.GroundForce);
-		AddKit(inspect, 3, 3, 3, BodyArmourTier.Medium, 1, 4, 2, 60);
+
+		// The anti-armour kit with every module, each worn down: the packed points come back
+		// a byte each.
+		LoadoutSelection kit = BotKitNames.RoleKit(BotRole.AntiArmour);
+		kit.Modules = ArmourModules.All;
+		ArmourSet armour = Loadout.ArmourOf(kit);
+		armour.Vest.Points = 60;
+		armour.Neck.Points = 7;
+		armour.Arms.Points = 30;
+		armour.Groin.Points = 1;
+		armour.Legs.Points = 40;
+		AddKit(inspect, kit, 1, 4, 12, 2, armour);
 		var frame = new AiDebugFrame { Tick = 9 };
 		frame.Inspected.Add(inspect);
 
 		Assert.True(AiDebugCodec.TryDecodeFrame(AiDebugCodec.EncodeFrame(frame), out AiDebugFrame back));
 		string text = AiDebugText.Header(Assert.Single(back.Inspected), back, HtnTextStyle.Plain);
 
-		Assert.Contains("kit launcher · 3 mags · 3 grenades · medium vest · rounds 1 + 4 · grenades 2 · vest 60", text);
+		Assert.Contains("kit 2-bore HESH · standard barrel · full · 2-round tube · 3 carriers · 2 grenades"
+			+ " · 2 pistol mags · standard helmet · medium vest · neck collar · arm guards · groin plate · thigh guards"
+			+ " · rounds 1 + 4 · pistol 12 · grenades 2 · helmet 30 · vest 60 · neck collar 7 · arm guards 30"
+			+ " · groin plate 1 · thigh guards 40", text);
 	}
 
 	[Fact]

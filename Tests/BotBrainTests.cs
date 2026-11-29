@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Gdpyr.Sim;
 using Godot;
 using Xunit;
@@ -612,5 +614,219 @@ public class BotBrainTests
 		// And a tap asked for from a later tick is not down before it.
 		Assert.False(BotBrain.UseDown(99, 100));
 		Assert.True(BotBrain.UseDown(100, 100));
+	}
+
+	// ---- recoil (docs/LOADOUT_V2.md §8, D69 (a)) -------------------------------
+
+	private static BotTraits Skilled(float skill) => new(
+		turnRateRadians: 4.5f,
+		aimConeRadians: 0f,
+		aimJitterTicks: 20,
+		reactionTicks: 12,
+		engageRangeMeters: 70f,
+		preferredRangeMeters: 25f,
+		sensorRadiusMeters: 80f,
+		fireAngleRadians: Spread.ConeFromDegrees(6f),
+		strafePeriodTicks: 45,
+		recoilSkill: skill);
+
+	private static readonly float Degree = MathF.PI / 180f;
+
+	/// <summary>
+	/// A bot holding on a target straight ahead at <paramref name="distance"/> with
+	/// <paramref name="build"/> for <paramref name="ticks"/>, through the pilot's inputs and the
+	/// weapon step a player's frames go through: each round's tick and how far above the target
+	/// it left [rad] — the look plus the kick before it (LR-D16), with no cone.
+	/// </summary>
+	private static List<(uint Tick, float Above)> HoldOn(PrimaryBuild build, float distance, float skill, int ticks)
+	{
+		PrimaryStats stats = PrimaryBuild.Stats(build, PrimaryParts.Plan);
+		WeaponState weapon = WeaponState.Ready(3, stats.Weapon, 500);
+		BotTraits traits = Skilled(skill);
+		Vector3 target = Vector3.Right;
+		float yaw = YawTowards(target);
+		float pitch = 0f;
+		uint burstStart = 0;
+		ushort previous = 0;
+		var shots = new List<(uint, float)>();
+
+		for (uint tick = 0; tick < ticks; tick++)
+		{
+			FireMode mode = WeaponSim.ModeOf(weapon, stats.Weapon);
+			Recoil.Offset(weapon, stats.Recoil, tick, out float kickPitch, out float kickYaw);
+			bool pause = BotBrain.BurstHolds(weapon, stats.Recoil, mode, distance, tick, ref burstStart);
+			var situation = new BotSituation(true, yaw, pitch, 0f, true, target, distance, true, 30, false, default,
+				0f, false, false, semiAutomatic: mode != FireMode.Auto, kickPitch: kickPitch, kickYaw: kickYaw,
+				burstPause: pause);
+
+			InputFrame frame = BotBrain.Frame(tick, BotPeerId, situation, traits);
+			yaw = frame.YawRadians;
+			pitch = frame.PitchRadians;
+			var input = new InputContext(frame, previous, SimConfig.TickDelta);
+			if (WeaponSim.Step(ref weapon, stats.Weapon, stats.Recoil, input, tick) == WeaponAction.Fire)
+			{
+				// The step that fired left the kick the round went out with in the state.
+				Vector3 shot = Recoil.Apply(Aim.Direction(yaw, pitch), weapon.KickPitch, weapon.KickYaw);
+				shots.Add((tick, MathF.Asin(Math.Clamp(shot.Y, -1f, 1f))));
+			}
+
+			previous = frame.Buttons;
+		}
+
+		return shots;
+	}
+
+	[Theory]
+	[InlineData(0f, 2.70f)]
+	[InlineData(0.5f, 1.35f)]
+	[InlineData(1f, 0f)]
+	public void HeldInAuto_TheTenthRoundClimbsByTheKickItDidNotPullDown(float skill, float climbDegrees)
+	{
+		// Inside the burst range the default build is held: nine kicks of 0.30° are under the
+		// tenth round (§4.5's 2.7°), and the bot takes out its skill's share of them (D69 (a)).
+		List<(uint Tick, float Above)> shots = HoldOn(PrimaryBuild.Default, 20f, skill, 60);
+
+		Assert.True(shots.Count >= 10);
+		Assert.Equal(0f, shots[0].Above / Degree, 1);
+		Assert.InRange(shots[9].Above / Degree, climbDegrees - 0.02f, climbDegrees + 0.02f);
+	}
+
+	[Fact]
+	public void TheShippedProfile_TakesOutHalfItsKick()
+	{
+		Assert.Equal(0.5f, BotTraits.Default.RecoilSkill);
+		Assert.Equal(BotTraits.DefaultRecoilSkill, BotTraits.Default.RecoilSkill);
+	}
+
+	[Fact]
+	public void Compensation_TurnsTheAimDownAndBackByTheSkillsShareOfTheKick()
+	{
+		Vector3 aim = Aim.Direction(0.3f, 0.1f);
+		Aim.Angles(BotBrain.Compensate(aim, 2f * Degree, 1f * Degree, 0.5f), out float yaw, out float pitch);
+
+		Assert.Equal(0.3f - (0.5f * Degree), yaw, 5);
+		Assert.Equal(0.1f - (1f * Degree), pitch, 5);
+
+		// No skill, or no kick, leaves the aim exactly as it was: a weapon that does not
+		// kick has to be aimed as it was before recoil.
+		Assert.Equal(aim, BotBrain.Compensate(aim, 2f * Degree, 1f * Degree, 0f));
+		Assert.Equal(aim, BotBrain.Compensate(aim, 0f, 0f, 0.5f));
+	}
+
+	[Fact]
+	public void ABotPullingDownAgainstItsKick_StillFiresAtTheTarget()
+	{
+		// It points where it means to: below the target by its share of the kick. The trigger
+		// is tested against that, so a long burst's pull-down does not stop it firing.
+		Vector3 target = Vector3.Right;
+		Vector3 meant = BotBrain.Compensate(target, 8f * Degree, 0f, 1f);
+		Aim.Angles(meant, out float yaw, out float pitch);
+		var situation = new BotSituation(true, yaw, pitch, 0f, true, target, 20f, true, 30, false, default, 0f, false,
+			false, kickPitch: 8f * Degree);
+
+		Assert.True(BotBrain.ShouldFire(situation, Skilled(1f), yaw, pitch));
+		Assert.False(BotBrain.ShouldFire(situation, Skilled(1f), YawTowards(target), 0f));
+	}
+
+	[Theory]
+	[InlineData(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard, PrimaryBuild.StockTelescoping,
+		PrimaryBuild.OpticReflex, PrimaryBuild.MagazineStandard, 5)]
+	[InlineData(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard,
+		PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum, 6)]
+	[InlineData(PrimaryBuild.Receiver300, PrimaryBuild.BarrelCompact, PrimaryBuild.StockNone,
+		PrimaryBuild.OpticIron, PrimaryBuild.MagazineStandard, 3)]
+	public void ABurstIs_TheRoundsWhoseKickStaysUnderOneAndAHalfDegrees(byte receiver, byte barrel, byte stock,
+		byte optic, byte magazine, int rounds)
+	{
+		// §8: ceil(1.5° / kick) — the default build 0.30°, the drum 0.26°, the CQB carbine 0.74°.
+		PrimaryBuild build = PrimaryBuild.Rifle(receiver, barrel, stock, optic, magazine, FireMode.Auto);
+		Assert.Equal(rounds, BotBrain.BurstRounds(PrimaryBuild.Stats(build, PrimaryParts.Plan).Recoil.KickRadians));
+		Assert.Equal(int.MaxValue, BotBrain.BurstRounds(0f));
+	}
+
+	[Fact]
+	public void AtRange_TheDefaultBuildFiresBurstsOfFive_AndWaitsForItsKickToComeBack()
+	{
+		PrimaryStats stats = PrimaryBuild.Stats(PrimaryBuild.Default, PrimaryParts.Plan);
+		List<(uint Tick, float Above)> shots = HoldOn(PrimaryBuild.Default, 40f, 0.5f, 120);
+
+		// Bursts: runs of rounds a cycle apart, split by gaps.
+		var bursts = new List<List<uint>> { new() { shots[0].Tick } };
+		for (int i = 1; i < shots.Count; i++)
+		{
+			if (shots[i].Tick - shots[i - 1].Tick > (uint)stats.Weapon.TicksBetweenShots)
+			{
+				bursts.Add(new List<uint>());
+			}
+
+			bursts[^1].Add(shots[i].Tick);
+		}
+
+		Assert.True(bursts.Count >= 3);
+		for (int b = 0; b + 1 < bursts.Count; b++)
+		{
+			Assert.Equal(5, bursts[b].Count);
+
+			// The next burst waits until the climb of five kicks has come back.
+			int settle = Recoil.SettleTicks(5 * stats.Recoil.KickRadians, stats.Recoil);
+			Assert.True(bursts[b + 1][0] - bursts[b][^1] >= (uint)settle);
+		}
+
+		// So no round of a burst leaves more than its share of four kicks above the target.
+		foreach ((uint _, float above) in shots)
+		{
+			Assert.True(above <= (0.5f * 4f * stats.Recoil.KickRadians) + (0.05f * Degree));
+		}
+	}
+
+	[Fact]
+	public void InsideTheBurstRange_TheDefaultBuildIsHeldForTheWholeMagazine()
+	{
+		List<(uint Tick, float Above)> shots = HoldOn(PrimaryBuild.Default, 30f, 0.5f, 200);
+		Assert.Equal(30, shots.Count);
+		Assert.Equal(29u * 6u, shots[^1].Tick - shots[0].Tick);
+	}
+
+	[Fact]
+	public void TheMarksmanAndThePump_NeverWaitForABurst()
+	{
+		// Semi and the pump fire a round a pull; only an automatic build bursts (§8).
+		foreach (PrimaryBuild build in new[] { PrimaryBuild.Marksman, PrimaryBuild.Hesh, PrimaryBuild.DefaultPump })
+		{
+			PrimaryStats stats = PrimaryBuild.Stats(build, PrimaryParts.Plan);
+			var weapon = WeaponState.Ready(3, stats.Weapon, 50);
+			uint start = 0;
+			for (uint tick = 0; tick < 600; tick += 3)
+			{
+				Assert.False(BotBrain.BurstHolds(weapon, stats.Recoil, WeaponSim.ModeOf(weapon, stats.Weapon), 60f,
+					tick, ref start));
+				weapon.ShotIndex++;
+				weapon.LastShotTick = tick;
+			}
+		}
+	}
+
+	[Fact]
+	public void ABurstCountsFromWhereTheKickWasLastBack_AndANewLifeStartsAnother()
+	{
+		PrimaryStats stats = PrimaryBuild.Stats(PrimaryBuild.Default, PrimaryParts.Plan);
+		var weapon = WeaponState.Ready(3, stats.Weapon, 150);
+		uint start = 0;
+		// Five rounds held at range: the burst is spent until the kick is back.
+		uint tick = 0;
+		for (; weapon.ShotIndex < 5; tick++)
+		{
+			Assert.False(BotBrain.BurstHolds(weapon, stats.Recoil, FireMode.Auto, 40f, tick, ref start));
+			var input = new InputContext(InputFrame.Create(tick, 0f, 0f, 0f, 0f, InputButtons.Fire),
+				(ushort)InputButtons.Fire, SimConfig.TickDelta);
+			WeaponSim.Step(ref weapon, stats.Weapon, stats.Recoil, input, tick);
+		}
+
+		Assert.True(BotBrain.BurstHolds(weapon, stats.Recoil, FireMode.Auto, 40f, tick, ref start));
+
+		// A fresh weapon — a respawn, or a locker's new build — counts from its own first round.
+		WeaponState fresh = WeaponState.Ready(3, stats.Weapon, 150);
+		Assert.False(BotBrain.BurstHolds(fresh, stats.Recoil, FireMode.Auto, 40f, tick, ref start));
+		Assert.Equal(0u, start);
 	}
 }
