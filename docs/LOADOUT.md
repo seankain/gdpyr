@@ -331,7 +331,9 @@ sends `ClientSelectLoadout`. A dead player's look is unaffected until they press
 
 ### 7.5 Presentation
 
-A remote player's vest is drawn as a greybox chest band coloured by tier, from the record. The
+A remote player's vest is drawn as a greybox chest band coloured by tier, from the record (since
+LOADOUT_V2 LR8 the whole kit is drawn instead — every armour piece, the rig and the build:
+[`LOADOUT_V2.md`](LOADOUT_V2.md) §11.9). The
 locker cabinet's label gains `RESUPPLY` and a 1 m ring on the floor around the footprint, the way a
 supply truck's reach is drawn.
 

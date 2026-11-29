@@ -1,0 +1,43 @@
+# GODOT=<Godot 4.6 .NET> ./scripts/body-kit-checks.sh: net (a listen host and a client, headless, real time at --max-fps 60, one machine), playback (--playdemo, --fixed-fps 60), look (with SHOTS on xvfb-run: body-kit-godot.png).
+# Run on the branch that adds it, on top of 8fab534 (docs/LOADOUT_V2.md §11.9).
+[checks] body kit check: host
+[checks] PASS host: the host and a client on the ground force, alive
+[checks] PASS host: the client's body wears its spawn kit on the host: Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine hand:Rifle/0/1/1/1/0/0
+[checks] PASS host: the console's record starts a demo
+[checks] PASS host: kit 1 on the client's body, on the listen host: ArmLeft:1 ArmRight:1 Groin:1 Helmet:3 Neck:1 C1:Drum C3:Grenade C4:Grenade W1:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:3 hand:Rifle/0/1/2/2/2/0
+[checks] PASS host: the build is carried in the right hand while it is up (its origin 0.24 m from the wrist)
+[checks] measured host: the host took kit 2 at tick 583
+[checks] PASS host: kit 2 on the client's body, on the listen host: Groin:1 Neck:1 C1:ShellCarrier C2:ShellCarrier C3:ShellCarrier W1:Grenade Vest:2 hand:Pump/1/1/0/0/0/1
+[checks] measured host: the host took kit 3 at tick 706
+[checks] PASS host: kit 3 on the client's body, on the listen host: ArmLeft:1 ArmRight:1 Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:1 hand:Rifle/2/2/2/3/0/0
+[checks] measured host: the host took kit 1 at tick 829
+[checks] PASS host: the console's stoprecord closes the demo
+[checks] host: 8 of 8 facts hold
+[checks] body kit check: client
+[checks] PASS client: connected, in the game
+[checks] PASS client: on the ground force, alive
+[checks] PASS client: the host's player is here
+[checks] measured client: the host's body at the start: Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine hand:Rifle/0/1/1/1/0/0
+[checks] measured client: the host's kit 2, changed at tick 583: in the record from the snapshot of tick 584, on the body 0 frame(s) later: Groin:1 Neck:1 C1:ShellCarrier C2:ShellCarrier C3:ShellCarrier W1:Grenade Vest:2 hand:Pump/1/1/0/0/0/1
+[checks] measured client: the host's kit 3, changed at tick 706: in the record from the snapshot of tick 708, on the body 0 frame(s) later: ArmLeft:1 ArmRight:1 Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:1 hand:Rifle/2/2/2/3/0/0
+[checks] measured client: the host's kit 1, changed at tick 829: in the record from the snapshot of tick 830, on the body 0 frame(s) later: ArmLeft:1 ArmRight:1 Groin:1 Helmet:3 Neck:1 C1:Drum C3:Grenade C4:Grenade W1:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:3 hand:Rifle/0/1/2/2/2/0
+[checks] PASS client: the host's body wears each of its three kits on the client, from the record (3 of 3)
+[checks] PASS client: each from the first snapshot at or after the change: the snapshot's tick less the change's, 1, 2, 1 (a snapshot every 2 ticks); on the body 0, 0, 0 frame(s) after the record
+[checks] client: 5 of 5 facts hold
+[checks] body kit check: playback
+[checks] PASS playback: the host's record of the six kit changes is read (6)
+[checks] PASS playback: --playdemo plays lr8-body-kit
+[checks] measured playback: peer 1965874456 at tick 586: ArmLeft:1 ArmRight:1 Groin:1 Helmet:3 Neck:1 C1:Drum C3:Grenade C4:Grenade W1:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:3 hand:Rifle/0/1/2/2/2/0
+[checks] measured playback: peer 1 at tick 589: Groin:1 Neck:1 C1:ShellCarrier C2:ShellCarrier C3:ShellCarrier W1:Grenade Vest:2 hand:Pump/1/1/0/0/0/1
+[checks] measured playback: peer 1965874456 at tick 709: Groin:1 Neck:1 C1:ShellCarrier C2:ShellCarrier C3:ShellCarrier W1:Grenade Vest:2 hand:Pump/1/1/0/0/0/1
+[checks] measured playback: peer 1 at tick 712: ArmLeft:1 ArmRight:1 Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:1 hand:Rifle/2/2/2/3/0/0
+[checks] measured playback: peer 1965874456 at tick 832: ArmLeft:1 ArmRight:1 Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:1 hand:Rifle/2/2/2/3/0/0
+[checks] measured playback: peer 1 at tick 835: ArmLeft:1 ArmRight:1 Groin:1 Helmet:3 Neck:1 C1:Drum C3:Grenade C4:Grenade W1:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:3 hand:Rifle/0/1/2/2/2/0
+[checks] PASS playback: played back, each body wears each kit the recording had, a few ticks after each change (6 of 6)
+[checks] playback: 3 of 3 facts hold
+[checks] body kit check: look
+[checks] PASS look: three bodies in front of the camera wear their three kits (3 of 3)
+[checks] measured look: LookBody0: ArmLeft:1 ArmRight:1 Groin:1 Helmet:3 Neck:1 C1:Drum C3:Grenade C4:Grenade W1:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:3 hand:Rifle/0/1/2/2/2/0
+[checks] measured look: LookBody1: Groin:1 Neck:1 C1:ShellCarrier C2:ShellCarrier C3:ShellCarrier W1:Grenade Vest:2 hand:Pump/1/1/0/0/0/1
+[checks] measured look: LookBody2: ArmLeft:1 ArmRight:1 Helmet:1 C1:Magazine C2:Magazine C3:Magazine C4:Magazine W1:Magazine W2:Grenade W3:Grenade W4:Grenade W5:PistolMagazine W6:PistolMagazine ThighLeft:1 ThighRight:1 Vest:1 hand:Rifle/2/2/2/3/0/0
+[checks] look: 1 of 1 facts hold

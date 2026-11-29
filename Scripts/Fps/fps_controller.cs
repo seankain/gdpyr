@@ -209,8 +209,6 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	private bool _fogHidden;
 	private HumanoidRig _body;
 	private HitCapsule _seatHitbox;
-	private BodyArmourTier _vestTier;
-	private MeshInstance3D _vestBand;
 
 	public override void _Ready()
 	{
@@ -429,47 +427,25 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	}
 
 	/// <summary>
-	/// Draws the vest another player is wearing (docs/LOADOUT.md §7.5): a greybox band
-	/// round the chest in its tier's colour, and nothing with no vest. From the kit,
-	/// which the record carries to every client, so each draws the vest the server
-	/// says. Presentation only: never on the character a process looks out of, whose
-	/// chest is not in its view, nor on a dedicated server, which draws nothing.
-	///
-	/// A child of the body's chest bone, so it crouches, runs and falls with it, sized
-	/// to the mannequin's chest in its own metres; and of the character, so a dead or
-	/// fogged one hides it too.
+	/// Draws the kit another player wears and carries (docs/LOADOUT_V2.md §11 LR8, #134): every armour
+	/// piece in its protection class, the rig's pouches with their items, the primary's build in the
+	/// hand — <see cref="HumanoidRig.Wear"/>. From the kit, which the record carries to every client
+	/// (D66 (a): everyone sees everyone's armour), so each draws what the server says, within a
+	/// snapshot of a change; the primary is in the hands while <paramref name="primaryInHands"/> (the
+	/// large slot up), else slung. Presentation only: never on the character a process looks out of,
+	/// whose body is not in its view, nor on a dedicated server, which draws nothing. It replaces
+	/// the vest band of docs/LOADOUT.md §7.5.
 	/// </summary>
-	public void SetVestPresentation(BodyArmourTier tier)
+	public void SetKitPresentation(in BodyKit kit, bool primaryInHands)
 	{
-		if (tier == _vestTier || IsLocalPlayer || Bootstrap.IsDedicatedServer || _body == null)
+		if (IsLocalPlayer || Bootstrap.IsDedicatedServer || _body == null)
 		{
 			return;
 		}
 
-		_vestTier = tier;
-		if (_vestBand == null)
-		{
-			_vestBand = new MeshInstance3D
-			{
-				Name = "VestBand",
-				Mesh = new CylinderMesh { TopRadius = 0.23f, BottomRadius = 0.23f, Height = 0.26f },
-				MaterialOverride = new StandardMaterial3D(),
-				CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-			};
-			_body.Chest.AddChild(_vestBand);
-		}
-
-		_vestBand.Visible = tier != BodyArmourTier.None;
-		((StandardMaterial3D)_vestBand.MaterialOverride).AlbedoColor = VestColour(tier);
+		_body.Wear(kit);
+		_body.PrimaryInHands = primaryInHands;
 	}
-
-	/// <summary>Light khaki, medium olive, heavy charcoal: heavier is darker, read at a glance.</summary>
-	private static Color VestColour(BodyArmourTier tier) => tier switch
-	{
-		BodyArmourTier.Light => new Color(0.76f, 0.69f, 0.5f),
-		BodyArmourTier.Medium => new Color(0.42f, 0.47f, 0.28f),
-		_ => new Color(0.18f, 0.2f, 0.22f),
-	};
 
 	/// <summary>
 	/// The one place <see cref="Node3D.Visible"/> is decided. Two reasons to hide a

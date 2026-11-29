@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using Gdpyr.Fps;
 using Gdpyr.Sim;
+using Gdpyr.Ui.Loadouts;
 using Godot;
 
 namespace Gdpyr.Characters;
@@ -34,6 +36,10 @@ public interface IHumanoidPoseSource
 /// whatever is in the hands, and there is no throw among them, so the throw is the
 /// one-handed overhand attack — the right hand goes back over the head and forward
 /// and down, which is a throw's arc.
+///
+/// What the body wears is <see cref="Wear"/>'s (docs/LOADOUT_V2.md §11 LR8, #134): each armour piece
+/// as a greybox in its protection class's colour on the bone it covers, the rig's pouches with their
+/// items on the chest and the cummerbund, and the primary's build in the right hand.
 /// </summary>
 public partial class HumanoidRig : Node3D
 {
@@ -114,6 +120,13 @@ public partial class HumanoidRig : Node3D
 	private BoneAttachment3D _chest;
 	private float _scale = 1f;
 
+	/// <summary>What <see cref="Wear"/> last drew; and the nodes it drew it with, by name.</summary>
+	private BodyKit _worn;
+	private bool _wearing;
+	private readonly Dictionary<string, Node3D> _kit = new();
+	private readonly Dictionary<string, BoneAttachment3D> _bones = new();
+	private WeaponAssembly _carried;
+
 	/// <summary>Where a dead body faces, in the world: a dead player keeps turning their view, and their corpse does not.</summary>
 	private Basis _deathBasis;
 
@@ -160,6 +173,11 @@ public partial class HumanoidRig : Node3D
 		_torso.Configure(skeleton, spine, TorsoAlign.PoseRotation(AnimationOf(BodyClip.Aim), skeletonPath, skeleton,
 			spine >= 0 ? skeleton.GetBoneParent(spine) : -1));
 		skeleton.AddChild(_torso);
+
+		// The weapons a body may carry, read once, with the first body: not the first time a pump is
+		// seen in a firefight (docs/LOADOUT_V2.md §11.9).
+		WeaponPartLibrary.Load(WeaponModel.RiflePartsScene);
+		WeaponPartLibrary.Load(WeaponModel.PumpPartsScene);
 
 		_animator = new BodyAnimator(new BodyClipTimes(Seconds(BodyClip.JumpStart), Seconds(BodyClip.Land),
 			Seconds(BodyClip.Shoot), Seconds(BodyClip.Throw), Seconds(BodyClip.Death)));
@@ -208,6 +226,12 @@ public partial class HumanoidRig : Node3D
 	{
 		_scale = heightMeters / ModelHeightMeters;
 		Scale = Vector3.One * _scale;
+
+		// The weapon carried is its own size whatever the body's: put it on again at this scale.
+		if (_carried != null && FindSkeleton() is { } skeleton && GetNodeOrNull<Node3D>("Model") is { } model)
+		{
+			Carry(skeleton, Between(model, skeleton));
+		}
 	}
 
 	/// <summary>Paints the body <paramref name="color"/> and its joints a darker shade of it.</summary>
@@ -449,6 +473,381 @@ public partial class HumanoidRig : Node3D
 		}
 
 		return null;
+	}
+
+	// ---- the kit worn (docs/LOADOUT_V2.md §11 LR8, #134) ------------------------------------
+
+	/// <summary>What the body was last told to wear.</summary>
+	public BodyKit Worn => _worn;
+
+	/// <summary>The nodes drawing it, by name: <c>Kit_Helmet</c>, <c>Kit_Pouch_C1</c>, <c>Kit_Primary</c>.</summary>
+	public IReadOnlyDictionary<string, Node3D> KitNodes => _kit;
+
+	/// <summary>The primary in the right hand, put together from its build; null with none.</summary>
+	public WeaponAssembly Carried => _carried;
+
+	/// <summary>A material per protection class (1–3), the webbing's and the items'.</summary>
+	private static readonly Dictionary<Color, StandardMaterial3D> KitPaints = new();
+
+	/// <summary>
+	/// Draws <paramref name="kit"/> on the body, replacing what it wore (D67 (a): greybox pieces in
+	/// their protection classes' colours, as the HUD's doll draws them): the helmet and the vest, the
+	/// neck collar, the arm guards, the groin plate and the thigh guards, each on the bone it covers;
+	/// the rig's pouches, C1–C4 across the chest and W1–W6 round the cummerbund (W1–W3 on the left),
+	/// each with its item; and the primary's build in the right hand (docs/VIEWMODELS.md §8). The
+	/// same kit again changes nothing. Placed in the mannequin's own metres from its bones' rest, so
+	/// they crouch, run and fall with it.
+	/// </summary>
+	public void Wear(in BodyKit kit)
+	{
+		if (_wearing && kit == _worn)
+		{
+			return;
+		}
+
+		_worn = kit;
+		_wearing = true;
+		foreach (Node3D node in _kit.Values)
+		{
+			node.QueueFree();
+		}
+
+		_kit.Clear();
+		_carried = null;
+		if (FindSkeleton() is not { } skeleton || GetNodeOrNull<Node3D>("Model") is not { } model)
+		{
+			return;
+		}
+
+		Transform3D toModel = Between(model, skeleton);
+
+		// Armour. The mannequin faces +Z in its own space, its left is +X; head at 1.57 m, 1.83 m tall.
+		foreach (BodyPiece piece in BodyKit.Pieces)
+		{
+			int protection = kit.ClassOf(piece);
+			if (protection > 0)
+			{
+				PutPiece(skeleton, toModel, piece, protection, kit.TierOf(piece));
+			}
+		}
+
+		// The rig, on the vest's front if there is one, else on the chest.
+		float front = kit.Vest == BodyArmourTier.None ? 0.13f : VestFront(kit.Vest);
+		for (int slot = 0; slot < Rig.Slots; slot++)
+		{
+			if (kit.HasPouch(slot))
+			{
+				PutPouch(skeleton, toModel, slot, kit.Pouch(slot), front);
+			}
+		}
+
+		// The primary: in the right hand while it is up, else slung across the back.
+		if (kit.Build.HasPrimary && WeaponAssembly.ForKit(kit.Build, viewmodel: false) is { } weapon)
+		{
+			weapon.Name = "Kit_Primary";
+			_kit[weapon.Name] = weapon;
+			_carried = weapon;
+			_slung = !_primaryInHands;
+			Carry(skeleton, toModel);
+		}
+	}
+
+	/// <summary>
+	/// Whether the primary is in the hands (the large slot up, as the record says) or slung across the
+	/// back; the body keeps drawing it either way.
+	/// </summary>
+	public bool PrimaryInHands
+	{
+		get => _primaryInHands;
+		set
+		{
+			_primaryInHands = value;
+			if (_carried != null && _slung == value && FindSkeleton() is { } skeleton && GetNodeOrNull<Node3D>("Model") is { } model)
+			{
+				_slung = !value;
+				Carry(skeleton, Between(model, skeleton));
+			}
+		}
+	}
+
+	private bool _primaryInHands = true;
+	private bool _slung;
+
+	/// <summary>Puts the carried weapon in the right hand, or across the back, at its own size whatever the body's.</summary>
+	private void Carry(Skeleton3D skeleton, Transform3D toModel)
+	{
+		Transform3D gripInWeapon = GripOf(_carried);
+		Transform3D unscaled = Transform3D.Identity.Scaled(Vector3.One / _scale);
+		_carried.GetParent()?.RemoveChild(_carried);
+		if (!_slung)
+		{
+			// In the hand bone's axes: +Y runs out along the hand, +X is the back of it (up, aiming),
+			// so the weapon's forward (−Z) is the bone's +Y and its up the bone's +X.
+			var basis = new Basis(new Vector3(0f, 0f, -1f), new Vector3(1f, 0f, 0f), new Vector3(0f, -1f, 0f));
+			_carried.Transform = new Transform3D(basis, new Vector3(-0.015f, 0.065f, 0f)) * unscaled * gripInWeapon.AffineInverse();
+			Attachment(skeleton, "hand_r").AddChild(_carried);
+			return;
+		}
+
+		// Across the back, the muzzle up over the left shoulder, the weapon's top away from the body.
+		int spine = skeleton.FindBone("spine_03");
+		if (spine < 0)
+		{
+			return;
+		}
+
+		Vector3 forward = new Vector3(0.45f, 0.89f, 0f).Normalized();
+		var up = new Vector3(0f, 0f, -1f);
+		Vector3 z = -forward;
+		Vector3 x = up.Cross(z).Normalized();
+		var onBack = new Transform3D(new Basis(x, up, z), new Vector3(0f, 1.27f, -0.20f));
+		Transform3D rest = toModel * skeleton.GetBoneGlobalRest(spine);
+		_carried.Transform = rest.AffineInverse() * onBack * unscaled * gripInWeapon.AffineInverse();
+		Attachment(skeleton, "spine_03").AddChild(_carried);
+	}
+
+	/// <summary>Where the right hand holds a weapon, in the weapon's space: its receiver's grip, else the origin.</summary>
+	private static Transform3D GripOf(WeaponAssembly weapon)
+	{
+		if (weapon.Grip == null)
+		{
+			return Transform3D.Identity;
+		}
+
+		Transform3D t = weapon.Grip.Transform;
+		for (Node at = weapon.Grip.GetParent(); at is Node3D n && at != weapon; at = at.GetParent())
+		{
+			t = n.Transform * t;
+		}
+
+		return new Transform3D(Basis.Identity, t.Origin);
+	}
+
+	/// <summary>The front face of a vest of <paramref name="tier"/> [m, the mannequin's +Z].</summary>
+	private static float VestFront(BodyArmourTier tier) => -0.016f + VestSize(tier).Z * 0.5f;
+
+	private static Vector3 VestSize(BodyArmourTier tier) => tier switch
+	{
+		BodyArmourTier.Heavy => new Vector3(0.40f, 0.34f, 0.33f),
+		BodyArmourTier.Medium => new Vector3(0.39f, 0.31f, 0.32f),
+		_ => new Vector3(0.38f, 0.28f, 0.31f),
+	};
+
+	private void PutPiece(Skeleton3D skeleton, Transform3D toModel, BodyPiece piece, int protection, BodyArmourTier tier)
+	{
+		StandardMaterial3D paint = KitPaint(protection switch
+		{
+			1 => LoadoutStyle.Tier1,
+			2 => LoadoutStyle.Tier2,
+			_ => LoadoutStyle.Tier3,
+		});
+		string name = "Kit_" + piece;
+		Node3D node;
+		switch (piece)
+		{
+			case BodyPiece.Helmet:
+			{
+				bool heavy = tier == BodyArmourTier.Heavy;
+				node = Put(skeleton, toModel, "Head", name,
+					new SphereMesh { Radius = heavy ? 0.124f : 0.116f, Height = heavy ? 0.20f : 0.17f, RadialSegments = 12, Rings = 6 },
+					new Transform3D(Basis.Identity, new Vector3(0f, heavy ? 1.762f : 1.765f, -0.01f)), paint);
+				if (heavy)
+				{
+					foreach (float x in new[] { -0.105f, 0.105f })
+					{
+						Child(node, new BoxMesh { Size = new Vector3(0.025f, 0.09f, 0.11f) },
+							new Transform3D(Basis.Identity, new Vector3(x, -0.07f, 0.0f)), paint);
+					}
+
+					Child(node, new BoxMesh { Size = new Vector3(0.17f, 0.03f, 0.025f) },
+						new Transform3D(Basis.Identity, new Vector3(0f, -0.045f, 0.115f)), paint);
+				}
+
+				break;
+			}
+
+			case BodyPiece.Vest:
+			{
+				Vector3 size = VestSize(tier);
+				node = Put(skeleton, toModel, "spine_03", name, new BoxMesh { Size = size },
+					new Transform3D(Basis.Identity, new Vector3(0f, 1.30f, -0.016f)), paint);
+				foreach (float x in new[] { -0.11f, 0.11f })
+				{
+					// The shoulder straps, over the top.
+					Child(node, new BoxMesh { Size = new Vector3(0.05f, 0.05f, size.Z * 0.9f) },
+						new Transform3D(Basis.Identity, new Vector3(x, size.Y * 0.5f + 0.02f, 0f)), paint);
+				}
+
+				break;
+			}
+
+			case BodyPiece.Neck:
+				node = Put(skeleton, toModel, "neck_01", name,
+					new CylinderMesh { TopRadius = 0.085f, BottomRadius = 0.105f, Height = 0.07f, RadialSegments = 12, Rings = 1 },
+					new Transform3D(Basis.Identity, new Vector3(0f, 1.505f, -0.02f)), paint);
+				break;
+
+			case BodyPiece.ArmLeft:
+			case BodyPiece.ArmRight:
+			{
+				float side = piece == BodyPiece.ArmLeft ? 1f : -1f;
+				node = Put(skeleton, toModel, piece == BodyPiece.ArmLeft ? "upperarm_l" : "upperarm_r", name,
+					new CylinderMesh { TopRadius = 0.074f, BottomRadius = 0.078f, Height = 0.18f, RadialSegments = 10, Rings = 1 },
+					new Transform3D(new Basis(Vector3.Back, Mathf.Pi * 0.5f), new Vector3(side * 0.31f, 1.44f, -0.065f)), paint);
+				break;
+			}
+
+			case BodyPiece.Groin:
+				node = Put(skeleton, toModel, "pelvis", name, new BoxMesh { Size = new Vector3(0.19f, 0.17f, 0.03f) },
+					new Transform3D(new Basis(Vector3.Right, -0.12f), new Vector3(0f, 0.84f, 0.118f)), paint);
+				break;
+
+			default:
+			{
+				float side = piece == BodyPiece.ThighLeft ? 1f : -1f;
+				node = Put(skeleton, toModel, piece == BodyPiece.ThighLeft ? "thigh_l" : "thigh_r", name,
+					new CylinderMesh { TopRadius = 0.092f, BottomRadius = 0.084f, Height = 0.20f, RadialSegments = 10, Rings = 1 },
+					new Transform3D(Basis.Identity, new Vector3(side * 0.089f, 0.76f, 0.012f)), paint);
+				break;
+			}
+		}
+
+		node?.SetMeta("class", protection);
+	}
+
+	private void PutPouch(Skeleton3D skeleton, Transform3D toModel, int slot, PouchItem item, float front)
+	{
+		StandardMaterial3D webbing = KitPaint(LoadoutStyle.Hex("2a3127"));
+		string name = "Kit_Pouch_" + Rig.SlotName(slot);
+		Node3D node;
+		if (Rig.IsChest(slot))
+		{
+			// C1 on the wearer's left (+X), C4 on the right; a drum across its pair.
+			float x = 0.105f - (slot * 0.07f);
+			if (item == PouchItem.Drum)
+			{
+				x -= 0.035f;
+			}
+
+			float width = item == PouchItem.Drum ? 0.13f : 0.062f;
+			node = Put(skeleton, toModel, "spine_03", name, new BoxMesh { Size = new Vector3(width, 0.10f, 0.04f) },
+				new Transform3D(Basis.Identity, new Vector3(x, 1.235f, front + 0.02f)), webbing);
+		}
+		else
+		{
+			// W1–W3 on the left from the back round to the front, W4–W6 on the right from the front round to the back.
+			int w = slot - Rig.ChestSlots;
+			float side = w < 3 ? 1f : -1f;
+			float along = w < 3 ? (w - 1) : -(w - 4);
+			float angle = side * (Mathf.Pi * 0.5f - (along * 0.55f));
+			var outward = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+			Vector3 at = new Vector3(outward.X * 0.155f, 1.07f, 0.01f + (outward.Z * 0.125f));
+			node = Put(skeleton, toModel, "spine_01", name, new BoxMesh { Size = new Vector3(0.045f, 0.085f, 0.035f) },
+				new Transform3D(new Basis(Vector3.Up, angle), at), webbing);
+		}
+
+		node.SetMeta("item", (int)item);
+		AddItem(node, item);
+	}
+
+	/// <summary>What sticks out of a pouch's top, in the pouch's own space (its front +Z).</summary>
+	private static void AddItem(Node3D pouch, PouchItem item)
+	{
+		var box = pouch is MeshInstance3D { Mesh: BoxMesh b } ? b.Size : new Vector3(0.06f, 0.1f, 0.04f);
+		float top = box.Y * 0.5f;
+		switch (item)
+		{
+			case PouchItem.Magazine:
+				Child(pouch, new BoxMesh { Size = new Vector3(box.X * 0.65f, 0.035f, 0.022f) },
+					new Transform3D(Basis.Identity, new Vector3(0f, top + 0.012f, 0f)), KitPaint(LoadoutStyle.Hex("3b444b")));
+				break;
+			case PouchItem.Drum:
+				Child(pouch, new CylinderMesh { TopRadius = 0.045f, BottomRadius = 0.045f, Height = 0.035f, RadialSegments = 12, Rings = 1 },
+					new Transform3D(new Basis(Vector3.Right, Mathf.Pi * 0.5f), new Vector3(0f, 0.01f, box.Z * 0.5f + 0.018f)),
+					KitPaint(LoadoutStyle.Hex("3b444b")));
+				break;
+			case PouchItem.ShellCarrier:
+				Child(pouch, new BoxMesh { Size = new Vector3(box.X * 0.8f, 0.02f, 0.03f) },
+					new Transform3D(Basis.Identity, new Vector3(0f, top + 0.008f, 0f)), KitPaint(LoadoutStyle.Hex("b02c24")));
+				break;
+			case PouchItem.PistolMagazine:
+				Child(pouch, new BoxMesh { Size = new Vector3(box.X * 0.45f, 0.025f, 0.016f) },
+					new Transform3D(Basis.Identity, new Vector3(0f, top + 0.009f, 0f)), KitPaint(LoadoutStyle.Hex("353d43")));
+				break;
+			case PouchItem.Grenade:
+				Child(pouch, new SphereMesh { Radius = 0.026f, Height = 0.052f, RadialSegments = 8, Rings = 4 },
+					new Transform3D(Basis.Identity, new Vector3(0f, top + 0.016f, 0f)), KitPaint(LoadoutStyle.Hex("55613f")));
+				break;
+		}
+	}
+
+	/// <summary>A piece on <paramref name="bone"/>, placed where <paramref name="atRest"/> puts it in the mannequin's own space at rest.</summary>
+	private Node3D Put(Skeleton3D skeleton, Transform3D toModel, string bone, string name, Mesh mesh, Transform3D atRest,
+		Material paint)
+	{
+		int b = skeleton.FindBone(bone);
+		if (b < 0)
+		{
+			GD.PushWarning($"[humanoid] no bone named {bone} for {name}");
+			return null;
+		}
+
+		Transform3D rest = toModel * skeleton.GetBoneGlobalRest(b);
+		var node = new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = paint, Transform = rest.AffineInverse() * atRest };
+		Attachment(skeleton, bone).AddChild(node);
+		_kit[name] = node;
+		return node;
+	}
+
+	private static MeshInstance3D Child(Node3D parent, Mesh mesh, Transform3D at, Material paint)
+	{
+		if (parent == null)
+		{
+			return null;
+		}
+
+		var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = paint, Transform = at };
+		parent.AddChild(node);
+		return node;
+	}
+
+	/// <summary>A node that follows <paramref name="bone"/>, made the first time it is asked for.</summary>
+	private BoneAttachment3D Attachment(Skeleton3D skeleton, string bone)
+	{
+		if (!_bones.TryGetValue(bone, out BoneAttachment3D attachment))
+		{
+			attachment = new BoneAttachment3D { Name = "Kit_" + bone, BoneName = bone };
+			skeleton.AddChild(attachment);
+			_bones[bone] = attachment;
+		}
+
+		return attachment;
+	}
+
+	/// <summary><paramref name="node"/>'s transform in <paramref name="ancestor"/>'s space, from the local ones.</summary>
+	private static Transform3D Between(Node3D ancestor, Node3D node)
+	{
+		Transform3D t = Transform3D.Identity;
+		for (Node at = node; at != null && at != ancestor; at = at.GetParent())
+		{
+			if (at is Node3D n)
+			{
+				t = n.Transform * t;
+			}
+		}
+
+		return t;
+	}
+
+	private static StandardMaterial3D KitPaint(Color color)
+	{
+		if (!KitPaints.TryGetValue(color, out StandardMaterial3D paint))
+		{
+			paint = new StandardMaterial3D { AlbedoColor = color, Roughness = 0.8f };
+			KitPaints[color] = paint;
+		}
+
+		return paint;
 	}
 
 	private static StandardMaterial3D Paint(Color color) => new()

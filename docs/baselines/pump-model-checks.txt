@@ -1,0 +1,50 @@
+# GODOT=<Godot 4.6 .NET> ./scripts/pump-model-checks.sh: a headless listen host on Test.tscn at --fixed-fps 60 (docs/VIEWMODELS.md §8, docs/LOADOUT_V2.md §11.9).
+# Run on the branch that adds it, on top of 8fab534. Pictures from the same check with SHOTS on xvfb-run (Compatibility renderer, llvmpipe, 1280 x 720): pump-model-godot.png.
+[checks] pump model check: listen
+[checks] PASS listen: the parts scene loads (res://Models/Weapons/pump/pump_parts.glb: 18 parts)
+[checks] measured listen: part barrel_12ga_compact: 144 triangles, points muzzle sight_front socket_tube_short
+[checks] measured listen: part barrel_12ga_long: 144 triangles, points muzzle sight_front socket_tube_full socket_tube_short
+[checks] measured listen: part barrel_12ga_standard: 144 triangles, points muzzle sight_front socket_tube_full socket_tube_short
+[checks] measured listen: part barrel_hesh_compact: 144 triangles, points muzzle sight_front socket_tube_short
+[checks] measured listen: part barrel_hesh_long: 144 triangles, points muzzle sight_front socket_tube_full socket_tube_short
+[checks] measured listen: part barrel_hesh_standard: 144 triangles, points muzzle sight_front socket_tube_full socket_tube_short
+[checks] measured listen: part forend_12ga: 160 triangles, points grip_forend
+[checks] measured listen: part forend_hesh: 160 triangles, points grip_forend
+[checks] measured listen: part receiver_12ga: 180 triangles, points grip sight_rear socket_barrel socket_forend socket_shell socket_stock
+[checks] measured listen: part receiver_hesh: 180 triangles, points grip sight_rear socket_barrel socket_forend socket_shell socket_stock
+[checks] measured listen: part shell_12ga: 76 triangles, points 
+[checks] measured listen: part shell_hesh: 92 triangles, points 
+[checks] measured listen: part stock_full: 120 triangles, points 
+[checks] measured listen: part stock_pistol_grip: 96 triangles, points 
+[checks] measured listen: part tube_12ga_full: 80 triangles, points 
+[checks] measured listen: part tube_12ga_short: 80 triangles, points 
+[checks] measured listen: part tube_hesh_full: 80 triangles, points 
+[checks] measured listen: part tube_hesh_short: 80 triangles, points 
+[checks] PASS listen: every build the rules accept assembles without a missing part or socket (20 of 20)
+[checks] PASS listen: each within the budget of 2000 triangles (the most 684: receiver_12ga + barrel_12ga_compact + stock_full + tube_12ga_short + forend_12ga; the fewest 660: receiver_12ga + barrel_12ga_compact + stock_pistol_grip + tube_12ga_short + forend_12ga)
+[checks] PASS listen: each has a muzzle and both sights (0 without a muzzle, 0 without sights)
+[checks] PASS listen: no build the rules refuse assembles (0 of 4: ShortTubeOnly: barrel_12ga_compact has no socket_tube_full for tube_12ga_full; ShortTubeOnly: barrel_hesh_compact has no socket_tube_full for tube_hesh_full)
+[checks] PASS listen: 12ga's rig (res://Models/Weapons/pump/pump_12ga_fp.glb): 40 bones, 5 of 5 clips, its weapon frame
+[checks] PASS listen: hesh's rig (res://Models/Weapons/pump/pump_hesh_fp.glb): 40 bones, 5 of 5 clips, its weapon frame
+[checks] measured listen: sights up: receiver_12ga + barrel_12ga_compact + stock_full + tube_12ga_short + forend_12ga [aim]: rear (0.000, -0.000, -0.220), front (0.000, 0.000, -0.596), 0.0000°
+[checks] measured listen: sights up: receiver_12ga + barrel_12ga_standard + stock_full + tube_12ga_short + forend_12ga [aim]: rear (0.000, -0.000, -0.220), front (0.000, 0.000, -0.718), 0.0000°
+[checks] measured listen: sights up: receiver_12ga + barrel_12ga_long + stock_full + tube_12ga_short + forend_12ga [aim]: rear (0.000, -0.000, -0.220), front (0.000, 0.000, -0.818), 0.0000°
+[checks] measured listen: sights up: receiver_hesh + barrel_hesh_compact + stock_full + tube_hesh_short + forend_hesh [aim]: rear (0.000, -0.000, -0.220), front (0.000, -0.000, -0.606), 0.0000°
+[checks] measured listen: sights up: receiver_hesh + barrel_hesh_standard + stock_full + tube_hesh_short + forend_hesh [aim]: rear (0.000, -0.000, -0.220), front (0.000, -0.000, -0.728), 0.0000°
+[checks] measured listen: sights up: receiver_hesh + barrel_hesh_long + stock_full + tube_hesh_short + forend_hesh [aim]: rear (0.000, -0.000, -0.220), front (0.000, -0.000, -0.828), 0.0000°
+[checks] PASS listen: with the sights up, every optic's rear and front sights are on the line of sight, within 0.05° (6 builds; the worst 0.0000°)
+[checks] PASS listen: the listen host's player is alive on the ground force
+[checks] PASS listen: the build in the hands is drawn by its receiver's rig and its parts, not the mesh (receiver_12ga + barrel_12ga_standard + stock_full + tube_12ga_full + forend_12ga; /root/PlayerManager/Players/Player_1/CameraController/Camera3D/WeaponRig/Weapon/Viewmodel_Pump_010001)
+[checks] PASS listen: every surface, arms and parts, is drawn at 55° and pulled in from walls, none casts a shadow (14 of 14; 0 casting)
+[checks] PASS listen: held, the muzzle is ahead, right and below the eye ((0.077, -0.097, -0.651))
+[checks] PASS listen: held, it idles (idle)
+[checks] PASS listen: a shot plays the cycle over the action's 45 ticks (46 drawn), the forend back 0.070 m and home (0.000 m)
+[checks] PASS listen: and it idles after (idle)
+[checks] PASS listen: the reload plays the shell's clip once a shell (2 clips for 2 shells, 6 → 8; the shell in the hand for 28 ticks)
+[checks] PASS listen: a pull during the reload stops it after the shell in hand (6 → 7); the next pull plays the cycle (cycle)
+[checks] PASS listen: with the sights up (aim, 1.00) its sights are on the line of sight: rear (0.000, 0.000, -0.220), front (0.000, 0.000, -0.718), 0.0000° off
+[checks] PASS listen: a pistol grip alone is braced, not raised: the aim is up (1.00) and the sights' clip is not (0.00)
+[checks] PASS listen: the HESH build is drawn by its own rig and parts (receiver_hesh + barrel_hesh_standard + stock_full + tube_hesh_full + forend_hesh)
+[checks] PASS listen: its cycle runs its own 90 ticks (92 drawn)
+[checks] PASS listen: with the sights up (aim, 1.00) its sights are on the line of sight: rear (0.000, 0.000, -0.220), front (0.000, 0.000, -0.728), 0.0000° off
+[checks] listen: 22 of 22 facts hold

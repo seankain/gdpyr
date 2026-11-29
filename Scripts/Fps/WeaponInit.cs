@@ -23,6 +23,11 @@ namespace Gdpyr.Fps;
 /// A weapon with a <see cref="WeaponDefinition.Viewmodel"/> is drawn by that scene instead of
 /// the mesh — arms and weapon, animated by its fire and reload from the same simulated state
 /// (<see cref="AnimatedViewmodel"/>, docs/VIEWMODELS.md).
+///
+/// The primary is a build (docs/LOADOUT_V2.md LR-D2), and is drawn as one: its receiver's rig
+/// holding the weapon put together from the build's parts (<see cref="WeaponAssembly"/>,
+/// docs/VIEWMODELS.md §8), one viewmodel per build the player has held, kept. A build whose models
+/// cannot be read is drawn as its receiver's mesh, as every build was before LR8.
 /// </summary>
 public partial class WeaponInit : Node3D
 {
@@ -34,8 +39,17 @@ public partial class WeaponInit : Node3D
 	/// <summary>Each weapon's animated viewmodel, made the first time it is drawn and kept.</summary>
 	private readonly Dictionary<WeaponDefinition, AnimatedViewmodel> _animated = new();
 
+	/// <summary>Each build's viewmodel, by its model (<see cref="WeaponModel.ModelKey"/>), made the first time it is drawn and kept.</summary>
+	private readonly Dictionary<PrimaryBuild, AnimatedViewmodel> _builds = new();
+
 	/// <summary>The animated viewmodel in shot, or null when the weapon is drawn as a mesh.</summary>
 	private AnimatedViewmodel _shownAnimated;
+
+	/// <summary>The build in the hands, as its model; <see cref="PrimaryBuild.None"/> for anything but the primary.</summary>
+	private PrimaryBuild _build;
+
+	/// <summary>A build's viewmodel is framed from the eye, with its sights in its clips: drawn where the camera is.</summary>
+	private bool _framedFromEye;
 
 	/// <summary>The weapon's animated viewmodel while one is in shot (<see cref="WeaponDefinition.Viewmodel"/>); null otherwise.</summary>
 	public AnimatedViewmodel Animated => _shownAnimated;
@@ -78,6 +92,44 @@ public partial class WeaponInit : Node3D
 		}
 
 		WeaponMesh = GetNode<MeshInstance3D>("MeshInstance3D");
+
+		// Every receiver's rig, read on a loader thread now rather than the first time a build is
+		// taken: a rig is the arms and every clip, and reading one on the frame a locker hands it
+		// over stalls the process — a listen host's whole simulation with it — for a third of a second.
+		foreach (string path in WeaponModel.ViewmodelScenes(WeaponCatalog.Parts))
+		{
+			if (!Rigs.ContainsKey(path) && ResourceLoader.Exists(path)
+				&& ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.InvalidResource)
+			{
+				ResourceLoader.LoadThreadedRequest(path);
+			}
+		}
+
+		WeaponPartLibrary.Load(WeaponModel.RiflePartsScene);
+		WeaponPartLibrary.Load(WeaponModel.PumpPartsScene);
+	}
+
+	/// <summary>The receivers' rigs read so far, kept for the process.</summary>
+	private static readonly Dictionary<string, PackedScene> Rigs = new();
+
+	/// <summary>A receiver's rig: the one read ahead (waiting for it if it is still being read), else read now.</summary>
+	private static PackedScene Rig(string path)
+	{
+		if (path == null || !ResourceLoader.Exists(path))
+		{
+			return null;
+		}
+
+		if (!Rigs.TryGetValue(path, out PackedScene scene))
+		{
+			ResourceLoader.ThreadLoadStatus status = ResourceLoader.LoadThreadedGetStatus(path);
+			scene = status is ResourceLoader.ThreadLoadStatus.InProgress or ResourceLoader.ThreadLoadStatus.Loaded
+				? ResourceLoader.LoadThreadedGet(path) as PackedScene
+				: GD.Load<PackedScene>(path);
+			Rigs[path] = scene;
+		}
+
+		return scene;
 	}
 
 	// Sway is cosmetic and stays on the render frame: it must never feed the
@@ -107,10 +159,16 @@ public partial class WeaponInit : Node3D
 	/// </summary>
 	private void FollowSimulation()
 	{
-		byte? equipped = CombatManager.Instance?.Local?.EquippedDefinitionId;
-		if (equipped.HasValue)
+		PlayerCombat local = CombatManager.Instance?.Local;
+		if (local != null)
 		{
-			EquipWeapon(WeaponCatalog.Definition(equipped.Value));
+			// The build, when what is up is its receiver: anything else in the large slot (a weapon
+			// put there by hand, as the launcher's check does) is drawn as that weapon.
+			PrimaryBuild build = local.Slot == SimConfig.LargeSlot && local.Loadout.Build.HasPrimary
+				&& WeaponCatalog.ReceiverOf(local.Loadout.Build) == local.EquippedDefinitionId
+				? WeaponModel.ModelKey(local.Loadout.Build)
+				: PrimaryBuild.None;
+			EquipWeapon(WeaponCatalog.Definition(local.EquippedDefinitionId), build);
 		}
 	}
 
@@ -136,8 +194,8 @@ public partial class WeaponInit : Node3D
 		// A weapon with nothing to raise to the eye — a pump with a pistol grip alone (D42) —
 		// is braced where it is carried: aiming narrows its cone, and the viewmodel stays put.
 		float raised = stats.RaisesSights ? progress : 0f;
-		Position = WeaponType.Position.Lerp(WeaponType.AimPosition, raised);
-		Rotation = WeaponType.Rotation.Lerp(WeaponType.AimRotation, raised);
+		Position = _framedFromEye ? Vector3.Zero : WeaponType.Position.Lerp(WeaponType.AimPosition, raised);
+		Rotation = _framedFromEye ? Vector3.Zero : WeaponType.Rotation.Lerp(WeaponType.AimRotation, raised);
 
 		bool inShot = !stats.IsScoped || progress < ScopeHidesViewmodelAt;
 		if (WeaponMesh != null)
@@ -170,7 +228,10 @@ public partial class WeaponInit : Node3D
 		}
 
 		double now = (NetworkManager.Instance?.Tick ?? 0u) + Engine.GetPhysicsInterpolationFraction();
-		_shownAnimated.Draw(local.Equipped, local.EquippedStats, now, delta, LocalAim.Progress);
+
+		// A pump with a pistol grip alone is braced, not raised (D42): its sights' clip stays down.
+		LocalAim.TryRead(out AimStats stats, out float progress);
+		_shownAnimated.Draw(local.Equipped, local.EquippedStats, now, delta, stats.RaisesSights ? progress : 0f);
 	}
 
 	/// <summary>
@@ -215,20 +276,25 @@ public partial class WeaponInit : Node3D
 		return true;
 	}
 
-	private void EquipWeapon(WeaponDefinition weapon)
+	private void EquipWeapon(WeaponDefinition weapon, PrimaryBuild build)
 	{
-		if (weapon == null || weapon == WeaponType)
+		if (weapon == null || (weapon == WeaponType && build == _build))
 		{
 			return;
 		}
 		WeaponType = weapon;
+		_build = build;
 		LoadWeapon();
 	}
 
 	private void LoadWeapon()
 	{
 		WeaponMesh.Mesh = WeaponType.Mesh;
-		ShowAnimated(WeaponType);
+		if (!ShowBuild(_build))
+		{
+			ShowAnimated(WeaponType);
+		}
+
 		Position = WeaponType.Position;
 		Rotation = WeaponType.Rotation;
 		// reset the sway state to the new weapon's rest transform
@@ -240,14 +306,70 @@ public partial class WeaponInit : Node3D
 		randomSwayAmount = WeaponType.RandomSwayAmount;
 	}
 
-	/// <summary>Puts the weapon's animated viewmodel in shot, making it the first time; hides any other.</summary>
-	private void ShowAnimated(WeaponDefinition weapon)
+	/// <summary>
+	/// Puts a build's viewmodel in shot (docs/VIEWMODELS.md §8), making it the first time: its receiver's
+	/// rig holding the weapon put together from its parts. False, with nothing shown, for anything but a
+	/// build, or one whose rig or parts cannot be read — which is then drawn as its receiver's mesh.
+	/// </summary>
+	private bool ShowBuild(PrimaryBuild build)
+	{
+		HideAnimated();
+		if (!build.HasPrimary)
+		{
+			return false;
+		}
+
+		if (!_builds.TryGetValue(build, out AnimatedViewmodel animated))
+		{
+			string path = WeaponModel.ViewmodelScene(build, WeaponCatalog.Parts);
+			PackedScene scene = Rig(path);
+			WeaponAssembly assembly = scene != null
+				? WeaponAssembly.Assemble(build, WeaponCatalog.Parts, viewmodel: true, out string fault)
+				: null;
+			animated = assembly != null
+				? AnimatedViewmodel.Instantiate(scene, WeaponType.ViewmodelFovDegrees, assembly,
+					WeaponModel.AimClip(build, WeaponCatalog.Parts), WeaponModel.AimFireClip(build, WeaponCatalog.Parts))
+				: null;
+			if (animated == null)
+			{
+				GD.PushWarning($"[viewmodel] the build {build.Platform} {build.Receiver}/{build.Barrel}/{build.Stock}/"
+					+ $"{build.Optic}/{build.Magazine}/{build.Tube} has no model ({path ?? "no rig"}); drawing its mesh");
+				assembly?.Free();
+				_builds[build] = null;
+				return false;
+			}
+
+			animated.Root.Name = $"Viewmodel_{build.Platform}_{build.Receiver}{build.Barrel}{build.Stock}{build.Optic}"
+				+ $"{build.Magazine}{build.Tube}";
+			AddChild(animated.Root);
+			_builds[build] = animated;
+		}
+		else if (animated == null)
+		{
+			return false;
+		}
+
+		animated.Visible = true;
+		_shownAnimated = animated;
+		_framedFromEye = true;
+		return true;
+	}
+
+	private void HideAnimated()
 	{
 		if (_shownAnimated != null)
 		{
 			_shownAnimated.Visible = false;
 			_shownAnimated = null;
 		}
+
+		_framedFromEye = false;
+	}
+
+	/// <summary>Puts the weapon's animated viewmodel in shot, making it the first time; hides any other.</summary>
+	private void ShowAnimated(WeaponDefinition weapon)
+	{
+		HideAnimated();
 
 		if (weapon.Viewmodel == null)
 		{
