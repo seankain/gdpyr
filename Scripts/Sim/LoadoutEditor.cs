@@ -46,6 +46,9 @@ public enum EditorOutcome : byte
 	PresetsChanged,
 
 	Close,
+
+	/// <summary>Ask for a new name for <see cref="LoadoutEditor.PresetFocus"/> (the Presets tab's <c>F2</c>).</summary>
+	RenamePreset,
 }
 
 /// <summary>One thing a key or a button asks of the screen.</summary>
@@ -82,6 +85,28 @@ public enum EditorAction : byte
 	NextPart,
 	PreviousOption,
 	NextOption,
+
+	// The armour on the Kit tab (§7.1, #127): every chip has a key as well as a click.
+	CycleHelmet,
+	CycleVest,
+	ToggleNeck,
+	ToggleArms,
+	ToggleGroin,
+	ToggleLegs,
+
+	// The Presets tab (LR-D24, #130): up / down move the focus over the four presets.
+	PresetPrevious,
+	PresetNext,
+
+	/// <summary>The focused preset becomes the kit being edited.</summary>
+	LoadPreset,
+
+	/// <summary>The kit being edited is kept as the focused preset (Save as…).</summary>
+	StorePreset,
+
+	/// <summary>The focused preset goes back to the default kit and its default name.</summary>
+	DeletePreset,
+	RenamePreset,
 }
 
 /// <summary>A part of a build the bench offers a choice of (§7.3, §7.4).</summary>
@@ -271,12 +296,16 @@ public sealed class EditorCatalog
 /// converts the rig (<see cref="Rig.Convert"/>), so <see cref="PrimaryBuild.IsValid"/> and
 /// <see cref="Rig.Fits"/> hold after every action.
 ///
-/// It replaces <see cref="LoadoutDraft"/>, which stays only as long as
-/// <c>LoadoutPanel</c>, the v1 panel that draws it and sends v1 requests, until #126.
+/// It replaced <c>LoadoutDraft</c>, and the screen replaced the v1 panel that drew it (#126).
+/// The presets' names, the preset the kit came from and the Presets tab's focus are here
+/// too (#130), as is every key the screen has (D55): the widgets only draw and forward.
 /// </summary>
 public sealed class LoadoutEditor
 {
 	public const int PresetCount = 4;
+
+	/// <summary>The longest name a preset keeps (D59): it has to fit the header's picker.</summary>
+	public const int PresetNameLength = 24;
 
 	private static readonly BuildPart[] RifleParts =
 	{
@@ -293,6 +322,7 @@ public sealed class LoadoutEditor
 
 	private readonly EditorCatalog _catalog;
 	private readonly LoadoutSelection[] _presets = new LoadoutSelection[PresetCount];
+	private readonly string[] _presetNames = new string[PresetCount];
 	private byte _team;
 
 	public LoadoutEditor(EditorCatalog catalog)
@@ -303,7 +333,35 @@ public sealed class LoadoutEditor
 		for (int i = 0; i < PresetCount; i++)
 		{
 			_presets[i] = Kit;
+			_presetNames[i] = DefaultPresetName(i);
 		}
+	}
+
+	/// <summary>What an unnamed or deleted preset is called: <c>Preset 1</c> to <c>Preset 4</c>.</summary>
+	public static string DefaultPresetName(int index) => $"Preset {index + 1}";
+
+	/// <summary>
+	/// A name as a preset keeps it: printable characters only, trimmed, at most
+	/// <see cref="PresetNameLength"/> long; empty for one with nothing printable left.
+	/// </summary>
+	public static string CleanPresetName(string name)
+	{
+		if (string.IsNullOrWhiteSpace(name))
+		{
+			return string.Empty;
+		}
+
+		var kept = new System.Text.StringBuilder(Math.Min(name.Length, PresetNameLength));
+		foreach (char c in name)
+		{
+			if (!char.IsControl(c) && !char.IsSurrogate(c))
+			{
+				kept.Append(c);
+			}
+		}
+
+		string clean = kept.ToString().Trim();
+		return clean.Length <= PresetNameLength ? clean : clean[..PresetNameLength].TrimEnd();
 	}
 
 	public EditorCatalog Catalog => _catalog;
@@ -346,6 +404,21 @@ public sealed class LoadoutEditor
 	/// <summary>The four named presets (LR-D24), each a valid kit.</summary>
 	public ReadOnlySpan<LoadoutSelection> Presets => _presets;
 
+	/// <summary>The presets' names, in <see cref="Presets"/>' order: never empty.</summary>
+	public ReadOnlySpan<string> PresetNames => _presetNames;
+
+	/// <summary>The preset row the Presets tab's keys act on.</summary>
+	public int PresetFocus { get; private set; }
+
+	/// <summary>
+	/// The preset the kit came from or was last kept as, for the header's picker
+	/// (<c>PRESET Rifleman · edited</c>); -1 for none.
+	/// </summary>
+	public int ActivePreset { get; private set; } = -1;
+
+	/// <summary>The kit came from <see cref="ActivePreset"/> and has been changed since.</summary>
+	public bool PresetEdited => ActivePreset >= 0 && _presets[ActivePreset] != Kit;
+
 	// ---- opening, closing and the mode ----------------------------------------------
 
 	/// <summary>
@@ -366,6 +439,7 @@ public sealed class LoadoutEditor
 		Focus = Rig.C1;
 		FocusedPart = BuildPart.Receiver;
 		Preview = null;
+		ActivePreset = MatchingPreset(Kit);
 	}
 
 	public void Close()
@@ -375,13 +449,90 @@ public sealed class LoadoutEditor
 		Preview = null;
 	}
 
-	/// <summary>Replaces the presets, as read from the saved file; each is trimmed to a valid kit.</summary>
-	public void LoadPresets(ReadOnlySpan<LoadoutSelection> presets)
+	/// <summary>
+	/// Replaces the presets, as read from the saved file; each is trimmed to a valid kit, and
+	/// a name left out or with nothing printable in it is the slot's default.
+	/// </summary>
+	public void LoadPresets(ReadOnlySpan<LoadoutSelection> presets, ReadOnlySpan<string> names = default)
 	{
 		for (int i = 0; i < PresetCount; i++)
 		{
 			_presets[i] = i < presets.Length ? Sane(presets[i]) : _catalog.DefaultKit;
+			string name = i < names.Length ? CleanPresetName(names[i]) : string.Empty;
+			_presetNames[i] = name.Length > 0 ? name : DefaultPresetName(i);
 		}
+
+		ActivePreset = IsOpen ? MatchingPreset(Kit) : -1;
+	}
+
+	/// <summary>Renames preset <paramref name="index"/>; an empty name gives it back its default.</summary>
+	public EditorOutcome RenamePreset(int index, string name)
+	{
+		if ((uint)index >= PresetCount)
+		{
+			return EditorOutcome.None;
+		}
+
+		string clean = CleanPresetName(name);
+		if (clean.Length == 0)
+		{
+			clean = DefaultPresetName(index);
+		}
+
+		if (clean == _presetNames[index])
+		{
+			return EditorOutcome.None;
+		}
+
+		_presetNames[index] = clean;
+		Message = $"preset {index + 1} is {clean}";
+		return EditorOutcome.PresetsChanged;
+	}
+
+	/// <summary>Puts preset <paramref name="index"/> back to the default kit and its default name.</summary>
+	public EditorOutcome DeletePreset(int index)
+	{
+		if (!IsOpen || (uint)index >= PresetCount
+			|| (_presets[index] == _catalog.DefaultKit && _presetNames[index] == DefaultPresetName(index)))
+		{
+			return EditorOutcome.None;
+		}
+
+		string was = _presetNames[index];
+		_presets[index] = _catalog.DefaultKit;
+		_presetNames[index] = DefaultPresetName(index);
+		if (ActivePreset == index)
+		{
+			ActivePreset = -1;
+		}
+
+		Message = $"{was} deleted";
+		return EditorOutcome.PresetsChanged;
+	}
+
+	/// <summary>A click on a preset's row: the Presets tab's keys act on it.</summary>
+	public EditorOutcome FocusPreset(int index)
+	{
+		if (!IsOpen || (uint)index >= PresetCount || index == PresetFocus)
+		{
+			return EditorOutcome.None;
+		}
+
+		PresetFocus = index;
+		return EditorOutcome.Edited;
+	}
+
+	private int MatchingPreset(in LoadoutSelection kit)
+	{
+		for (int i = 0; i < PresetCount; i++)
+		{
+			if (_presets[i] == kit)
+			{
+				return i;
+			}
+		}
+
+		return -1;
 	}
 
 	/// <summary>
@@ -463,8 +614,12 @@ public sealed class LoadoutEditor
 	/// <summary>
 	/// The screen's keys (D55): on the Kit tab arrows move the rig's focus, <c>1</c> / <c>2</c> /
 	/// <c>3</c> put a primary magazine, a pistol magazine or a grenade in it, <c>Del</c>
-	/// empties it and <c>F</c> fills the chest; on the Primary tab <c>Q</c> / <c>E</c> step
-	/// between parts and the arrows between options. Everywhere, Enter is the mode's action,
+	/// empties it, <c>F</c> fills the chest, <c>R</c> is the default rig and <c>X</c> empties
+	/// it; <c>H</c> and <c>V</c> step the helmet and the vest and <c>N</c>, <c>A</c>, <c>G</c>,
+	/// <c>T</c> put the neck, arm, groin and thigh pieces on or off. On the Primary tab
+	/// <c>Q</c> / <c>E</c> step between parts and the arrows between options. On the Presets
+	/// tab the arrows move between presets, Space loads one, <c>S</c> keeps the kit as it,
+	/// <c>F2</c> renames it and <c>Del</c> deletes it. Everywhere, Enter is the mode's action,
 	/// Backspace reverts, <c>D</c> is the default kit, Tab the next tab and Escape closes.
 	/// </summary>
 	public EditorAction ActionOf(Key key)
@@ -501,11 +656,48 @@ public sealed class LoadoutEditor
 				Key.Key3 or Key.Kp3 => EditorAction.PlaceGrenade,
 				Key.Delete => EditorAction.EmptySlot,
 				Key.F => EditorAction.FillChest,
+				Key.R => EditorAction.DefaultRig,
+				Key.X => EditorAction.EmptyRig,
+				Key.H => EditorAction.CycleHelmet,
+				Key.V => EditorAction.CycleVest,
+				Key.N => EditorAction.ToggleNeck,
+				Key.A => EditorAction.ToggleArms,
+				Key.G => EditorAction.ToggleGroin,
+				Key.T => EditorAction.ToggleLegs,
 				_ => EditorAction.None,
 			};
 		}
 
-		return EditorAction.None;
+		return key switch
+		{
+			Key.Up or Key.Left => EditorAction.PresetPrevious,
+			Key.Down or Key.Right => EditorAction.PresetNext,
+			Key.Space => EditorAction.LoadPreset,
+			Key.S => EditorAction.StorePreset,
+			Key.F2 => EditorAction.RenamePreset,
+			Key.Delete => EditorAction.DeletePreset,
+			_ => EditorAction.None,
+		};
+	}
+
+	/// <summary>The helmet after <paramref name="tier"/>, round the pieces the head has: none, standard, heavy.</summary>
+	public static BodyArmourTier NextHelmet(BodyArmourTier tier) => NextPiece(HitRegion.Head, tier);
+
+	/// <summary>The vest after <paramref name="tier"/>: none, light, medium, heavy, none.</summary>
+	public static BodyArmourTier NextVest(BodyArmourTier tier) => NextPiece(HitRegion.Torso, tier);
+
+	private static BodyArmourTier NextPiece(HitRegion region, BodyArmourTier tier)
+	{
+		for (int step = 1; step <= 4; step++)
+		{
+			var next = (BodyArmourTier)(((int)tier + step) % 4);
+			if (BodyArmour.HasPiece(region, next))
+			{
+				return next;
+			}
+		}
+
+		return BodyArmourTier.None;
 	}
 
 	/// <summary>Whether an action would do anything now: what the screen greys out.</summary>
@@ -536,6 +728,15 @@ public sealed class LoadoutEditor
 			EditorAction.NextPart => PartIndex(FocusedPart) < Parts.Length - 1,
 			EditorAction.PreviousOption => StepOption(-1) >= 0,
 			EditorAction.NextOption => StepOption(+1) >= 0,
+			EditorAction.CycleHelmet or EditorAction.CycleVest or EditorAction.ToggleNeck or EditorAction.ToggleArms
+				or EditorAction.ToggleGroin or EditorAction.ToggleLegs => true,
+			EditorAction.PresetPrevious => PresetFocus > 0,
+			EditorAction.PresetNext => PresetFocus < PresetCount - 1,
+			EditorAction.LoadPreset => _presets[PresetFocus] != kit,
+			EditorAction.StorePreset => _presets[PresetFocus] != kit,
+			EditorAction.DeletePreset => _presets[PresetFocus] != _catalog.DefaultKit
+				|| _presetNames[PresetFocus] != DefaultPresetName(PresetFocus),
+			EditorAction.RenamePreset => true,
 			_ => false,
 		};
 	}
@@ -595,6 +796,32 @@ public sealed class LoadoutEditor
 				return Choose(FocusedPart, StepOption(-1));
 			case EditorAction.NextOption:
 				return Choose(FocusedPart, StepOption(+1));
+			case EditorAction.CycleHelmet:
+				return ChooseHelmet(NextHelmet(Kit.Helmet));
+			case EditorAction.CycleVest:
+				return ChooseVest(NextVest(Kit.Armour));
+			case EditorAction.ToggleNeck:
+				return ToggleModule(ArmourModules.Neck);
+			case EditorAction.ToggleArms:
+				return ToggleModule(ArmourModules.Arms);
+			case EditorAction.ToggleGroin:
+				return ToggleModule(ArmourModules.Groin);
+			case EditorAction.ToggleLegs:
+				return ToggleModule(ArmourModules.Legs);
+			case EditorAction.PresetPrevious:
+				PresetFocus--;
+				return EditorOutcome.Edited;
+			case EditorAction.PresetNext:
+				PresetFocus++;
+				return EditorOutcome.Edited;
+			case EditorAction.LoadPreset:
+				return UsePreset(PresetFocus);
+			case EditorAction.StorePreset:
+				return StorePreset(PresetFocus);
+			case EditorAction.DeletePreset:
+				return DeletePreset(PresetFocus);
+			case EditorAction.RenamePreset:
+				return EditorOutcome.RenamePreset;
 		}
 
 		return EditorOutcome.None;
@@ -768,6 +995,21 @@ public sealed class LoadoutEditor
 		return ChangeBuild(With(Kit.Build, part, index));
 	}
 
+	/// <summary>
+	/// A whole build at once — the bench's build picker (§7.3) — trimmed to a valid one, the
+	/// rig's spares converted as a part's change converts them (LR-D12).
+	/// </summary>
+	public EditorOutcome ChooseBuild(in PrimaryBuild build)
+	{
+		if (!IsOpen)
+		{
+			return EditorOutcome.None;
+		}
+
+		Preview = null;
+		return ChangeBuild(build);
+	}
+
 	/// <summary>The pointer over an option: the read-outs preview the kit with it chosen.</summary>
 	public EditorOutcome Hover(BuildPart part, int index)
 	{
@@ -918,6 +1160,73 @@ public sealed class LoadoutEditor
 		return EditRig(rig, displaced.Length > 0 ? $"{displaced} returned to the tray" : null);
 	}
 
+	/// <summary>
+	/// An item from the tray dragged over <paramref name="slot"/> (§7.2): the read-outs preview
+	/// the kit it would leave — the footer's <c>load 17.7 → 18.2 kg</c>. A refused target
+	/// previews nothing.
+	/// </summary>
+	public EditorOutcome HoverPlace(RigItem item, int slot) => ShowPreview(Placed(item, slot));
+
+	/// <summary>The item in <paramref name="from"/> dragged over <paramref name="to"/>: its preview, as <see cref="HoverPlace"/>.</summary>
+	public EditorOutcome HoverMove(int from, int to)
+	{
+		if (!IsOpen || (uint)from >= Rig.Slots || (uint)to >= Rig.Slots || Kit.Rig[from] == RigItem.Empty)
+		{
+			return ClearHover();
+		}
+
+		return ShowPreview(Placed(Kit.Rig[from], to, Emptied(Kit.Rig, from)));
+	}
+
+	private EditorOutcome ShowPreview(Rig? rig)
+	{
+		if (rig is not { } placed)
+		{
+			return ClearHover();
+		}
+
+		LoadoutSelection preview = Kit;
+		preview.Rig = placed;
+		preview = Sane(preview);
+		if (Preview is { } shown && shown == preview)
+		{
+			return EditorOutcome.None;
+		}
+
+		Preview = preview;
+		return EditorOutcome.Edited;
+	}
+
+	/// <summary>
+	/// Whether the tray's card for <paramref name="item"/> can be dragged (§7.2), and why not:
+	/// a primary's spares with no primary; a drum once two drums take both chest pairs; a
+	/// grenade once four are on the rig.
+	/// </summary>
+	public bool TrayAvailable(RigItem item, out string reason)
+	{
+		LoadoutSelection kit = Kit;
+		reason = string.Empty;
+		switch (item)
+		{
+			case RigItem.Primary when !kit.Build.HasPrimary:
+				reason = "no primary";
+				return false;
+			case RigItem.Primary when kit.Build.HasDrum && Rig.Counts(kit.Rig, kit.Build).Primary >= Rig.MaxDrums:
+				reason = $"{Rig.MaxDrums} drums at most";
+				return false;
+			case RigItem.Grenade when kit.Rig.Count(RigItem.Grenade) >= Rig.MaxGrenades:
+				reason = $"{Rig.MaxGrenades} grenades at most";
+				return false;
+			case RigItem.Empty:
+				return false;
+			default:
+				return IsOpen;
+		}
+	}
+
+	/// <summary>What an item is called on the tray and in the footer: <c>magazine</c>, <c>drum</c>, <c>shell carrier</c>, <c>pistol magazine</c>, <c>grenade</c>.</summary>
+	public static string ItemNameOf(RigItem item, in PrimaryBuild build) => ItemName(item, build);
+
 	/// <summary>Right-click or <c>Del</c>: the slot's item — a drum's both slots — returns to the tray.</summary>
 	public EditorOutcome EmptySlot(int slot)
 	{
@@ -939,19 +1248,44 @@ public sealed class LoadoutEditor
 			return EditorOutcome.None;
 		}
 
-		return Edit(_presets[index], $"preset {index + 1}");
+		EditorOutcome outcome = Edit(_presets[index], _presetNames[index]);
+		if (outcome != EditorOutcome.None || ActivePreset != index)
+		{
+			ActivePreset = index;
+			PresetFocus = index;
+			return EditorOutcome.Edited;
+		}
+
+		return EditorOutcome.None;
 	}
 
-	/// <summary>Stores the kit being edited as preset <paramref name="index"/>.</summary>
-	public EditorOutcome StorePreset(int index)
+	/// <summary>
+	/// Stores the kit being edited as preset <paramref name="index"/> (Save as…), renamed to
+	/// <paramref name="name"/> when one is given; it is then the header's preset.
+	/// </summary>
+	public EditorOutcome StorePreset(int index, string name = null)
 	{
-		if (!IsOpen || (uint)index >= PresetCount || _presets[index] == Kit)
+		if (!IsOpen || (uint)index >= PresetCount)
+		{
+			return EditorOutcome.None;
+		}
+
+		string clean = CleanPresetName(name);
+		bool renamed = clean.Length > 0 && clean != _presetNames[index];
+		if (_presets[index] == Kit && !renamed)
 		{
 			return EditorOutcome.None;
 		}
 
 		_presets[index] = Kit;
-		Message = $"kept as preset {index + 1}";
+		if (renamed)
+		{
+			_presetNames[index] = clean;
+		}
+
+		ActivePreset = index;
+		PresetFocus = index;
+		Message = $"kept as {_presetNames[index]}";
 		return EditorOutcome.PresetsChanged;
 	}
 
@@ -1270,6 +1604,26 @@ public sealed class LoadoutEditor
 			_ => string.Empty,
 		};
 	}
+
+	/// <summary>A click on a part of the drawn build, or on its chip: its picker opens, as <c>Q</c> / <c>E</c> reach it.</summary>
+	public EditorOutcome FocusPart(BuildPart part)
+	{
+		if (!IsOpen || PartIndex(part) < 0 || part == FocusedPart)
+		{
+			return EditorOutcome.None;
+		}
+
+		FocusedPart = part;
+		Preview = null;
+		return EditorOutcome.Edited;
+	}
+
+	/// <summary>
+	/// <paramref name="build"/> with <paramref name="part"/> set to option <paramref name="index"/>,
+	/// before trimming: what an option's card shows the numbers of (a compact pump barrel
+	/// takes the short tube with it).
+	/// </summary>
+	public static PrimaryBuild BuildWith(PrimaryBuild build, BuildPart part, int index) => With(build, part, index);
 
 	/// <summary>The build with <paramref name="part"/> set to option <paramref name="index"/>; a platform change starts from its default build.</summary>
 	private static PrimaryBuild With(PrimaryBuild build, BuildPart part, int index)

@@ -383,10 +383,11 @@ public partial class Debug : PanelContainer
 	}
 
 	/// <summary>
-	/// What the ground force carries (docs/LOADOUT.md §7.4): the living by vest, and
-	/// their mean load, from the kits every peer's records carry; and on the authority
-	/// what the weapon lockers did this round — kits taken, and what their resupply gave.
-	/// "0 rounds" at a locker everybody walks past is how its reach being wrong shows.
+	/// What the ground force carries (docs/LOADOUT.md §7.4, docs/LOADOUT_V2.md §7.6): the living
+	/// by build platform and by vest, and their mean load, from the kits every peer's records
+	/// carry; and on the authority what the weapon lockers did this round — kits taken, and the
+	/// items their resupply gave. "0 rounds" at a locker everybody walks past is how its reach
+	/// being wrong shows.
 	/// </summary>
 	private void FillKits()
 	{
@@ -396,6 +397,7 @@ public partial class Debug : PanelContainer
 		}
 
 		int none = 0, light = 0, medium = 0, heavy = 0;
+		int rifles = 0, pumps = 0, unarmed = 0;
 		float load = 0f;
 		for (int i = 0; i < combat.PlayerCount; i++)
 		{
@@ -406,6 +408,13 @@ public partial class Debug : PanelContainer
 			}
 
 			load += player.LoadKg;
+			switch (player.Loadout.Build.Platform)
+			{
+				case Platform.Rifle: rifles++; break;
+				case Platform.Pump: pumps++; break;
+				default: unarmed++; break;
+			}
+
 			switch (player.Loadout.Armour)
 			{
 				case BodyArmourTier.Light: light++; break;
@@ -416,14 +425,14 @@ public partial class Debug : PanelContainer
 		}
 
 		int alive = none + light + medium + heavy;
-		SetProperty("kit", $"vests {none} none  {light} light  {medium} medium  {heavy} heavy"
-			+ $"  mean load {(alive > 0 ? load / alive : 0f):0.0} kg");
+		SetProperty("kit", $"{rifles} rifle  {pumps} pump  {unarmed} no primary  ·  vests {none} none  {light} light"
+			+ $"  {medium} medium  {heavy} heavy  ·  mean load {(alive > 0 ? load / alive : 0f):0.0} kg");
 
 		if (NetworkManager.Instance is { IsServer: true })
 		{
-			SetProperty("locker", $"{combat.KitsTaken} kits taken  resupplied {combat.PlayersResupplied} players"
+			SetProperty("locker", $"{combat.KitsTaken} kits taken  ·  resupplied {combat.PlayersResupplied} players:"
 				+ $"  {combat.RoundsResupplied} rounds  {combat.PistolRoundsResupplied} pistol rounds"
-				+ $"  {combat.GrenadesResupplied} grenades  {combat.ArmourResupplied} armour");
+				+ $"  {combat.GrenadesResupplied} grenades  {combat.ArmourResupplied} armour points");
 		}
 	}
 

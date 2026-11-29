@@ -68,7 +68,7 @@ public readonly struct KioskMenuSituation
 /// The vehicle kiosk's panel, as a model (docs/GROUND_VEHICLES.md §8.5): a row per kind
 /// with its status, <c>1</c> and <c>2</c> to ask, the refusal at its foot, and when the
 /// panel is no longer wanted. The widget, <c>Scripts/Ui/KioskPanel.cs</c>, draws this and
-/// nothing else — <see cref="LoadoutDraft"/>'s pattern, so every key, line and closing
+/// nothing else — <see cref="LoadoutEditor"/>'s pattern, so every key, line and closing
 /// rule is a question <c>dotnet test</c> answers without a window.
 ///
 /// The panel asks whatever the status says: the server's one validator

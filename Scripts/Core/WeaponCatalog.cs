@@ -217,8 +217,8 @@ public static class WeaponCatalog
 	public static readonly byte[] LargeWeapons = { Dmr, Rifle, Launcher };
 
 	/// <summary>
-	/// The primaries in the loadout panel's order, keys 1 and 2 (docs/LOADOUT.md §7.2): none,
-	/// then the default kit's rifle. The DMR and the launcher are no longer a player's to
+	/// The old panel's primaries (docs/LOADOUT.md §7.2), kept for what still names a kit in
+	/// the old form: none, then the default kit's rifle. The DMR and the launcher are no longer a player's to
 	/// choose (docs/LOADOUT_V2.md LR-D2, LR2): the marksman build and the HESH pump take their
 	/// jobs, and their ids stay in the catalog for demos, units and the agent's old
 	/// <c>loadout</c> form. Presentation only; what a record or a request names a primary by
@@ -651,33 +651,37 @@ public static class WeaponCatalog
 	public static float PatternRadiansOf(byte definitionId, byte spawnBarrel) =>
 		Parts.PatternRadians(PlatformOf(definitionId), spawnBarrel);
 
+	/// <summary>The authored walk and sprint [m/s] where no character is at hand to read them from: the main menu's screen.</summary>
+	public const float AuthoredWalk = 5f;
+
+	public const float AuthoredSprint = 8f;
+
+	/// <summary>A slide needs a sprint faster than this [m/s] (§4.4: 5.9 m/s does not slide, 6.1 does).</summary>
+	public const float SlideMinSpeed = 6f;
+
 	/// <summary>
-	/// The numbers the loadout panel reads off (<see cref="LoadoutDraft"/>), from this
-	/// catalog: the same weights, pouches and magazines the simulation arms a kit with,
-	/// and the rifle's round for a vest's hits-to-kill (§7.2). The authored walk and
-	/// sprint are the character's (<c>fps_controller.AuthoredSpeed</c>). The panel edits the
-	/// old form; what it weighs is the v2 kit that form maps to, which is what is worn.
+	/// The numbers the loadout screen reads off (<see cref="LoadoutEditor"/>, #126), from this
+	/// catalog: the parts the simulation builds a primary from, the default kit it arms, and
+	/// the four rifle receivers' rounds — damage and penetration from their files — for the
+	/// Kit tab's hits to kill (§7.1). The authored walk and sprint are the character's
+	/// (<c>fps_controller.AuthoredSpeed</c>), or the scene's 5 and 8 m/s from the main menu.
 	/// </summary>
-	public static DraftCatalog DraftCatalogFor(float walkSpeed, float sprintSpeed)
+	public static EditorCatalog EditorCatalogFor(float walkSpeed = AuthoredWalk, float sprintSpeed = AuthoredSprint)
 	{
-		var magazines = new int[Stats.Length];
-		var names = new string[Definitions.Length];
-		for (int i = 0; i < Stats.Length; i++)
+		var rounds = new ReferenceRound[Parts.RifleReceivers.Length];
+		for (int i = 0; i < rounds.Length; i++)
 		{
-			magazines[i] = Stats[i].MagazineSize;
+			ReceiverPart receiver = Parts.RifleReceivers[i];
+			rounds[i] = new ReferenceRound(receiver.Label, receiver.Damage, receiver.Penetration);
 		}
 
-		for (int i = 0; i < Definitions.Length; i++)
-		{
-			names[i] = NameOf((byte)i);
-		}
-
-		return new DraftCatalog(PanelPrimaries, LargeWeapons, Carry, magazines, names, ToV1(DefaultLoadout),
-			ReferenceWeightKg, walkSpeed, sprintSpeed, NameOf(Rifle), RoundFor(Rifle).Damage)
-		{
-			Weigh = kit => WeightOf(FromV1(kit)),
-		};
+		return new EditorCatalog(Parts, DefaultLoadout, walkSpeed > 0f ? walkSpeed : AuthoredWalk,
+			sprintSpeed > 0f ? sprintSpeed : AuthoredSprint, SlideMinSpeed, rounds);
 	}
+
+	/// <summary>The round a build fires (its receiver's), for the bench's drop curve; the 5.56's for no primary.</summary>
+	public static ProjectileStats RoundOf(in PrimaryBuild build) =>
+		RoundFor(build.HasPrimary ? ReceiverOf(build) : Rifle);
 
 	/// <summary>
 	/// A kit in one line, for a log, the console or a death screen:

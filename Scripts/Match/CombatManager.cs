@@ -2253,6 +2253,14 @@ public partial class CombatManager : Node
 		// a second menu (docs/NETCODE.md §7).
 		LocalAwaitingRole = false;
 
+		// The kit kept in user://loadouts.cfg goes first, as the next spawn's (docs/LOADOUT_V2.md
+		// LR-D24, D60), so the spawn the side brings is the kit built in the main menu: both
+		// requests are reliable on one channel, so the server has the kit before the side.
+		if (team == Team.GroundForce && LoadoutLibrary.SendOnJoin)
+		{
+			RequestLoadout(LoadoutLibrary.Current);
+		}
+
 		NetworkManager net = NetworkManager.Instance;
 		if (net != null && net.IsClient)
 		{
@@ -2265,6 +2273,22 @@ public partial class CombatManager : Node
 		}
 
 		AssignTeam(Local.PeerId, team);
+	}
+
+	/// <summary>
+	/// Whether the local player can open the loadout screen now (docs/LOADOUT_V2.md §7.5): on
+	/// the ground force, a side picked, the round not over. The pause menu's row asks.
+	/// </summary>
+	public bool CanOpenLoadout => Local is { Team: Team.GroundForce, Character: not null } && !LocalAwaitingRole
+		&& Match.Phase != RoundPhase.Ended && _hud != null;
+
+	/// <summary>The pause menu's Loadout row: the screen, in take-now mode within a locker's reach, else next-spawn.</summary>
+	public void OpenLoadoutScreen()
+	{
+		if (CanOpenLoadout)
+		{
+			_hud.OpenLoadout(Local);
+		}
 	}
 
 	/// <summary>
