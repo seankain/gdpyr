@@ -865,6 +865,28 @@ per armour piece** (D43–D48 at their defaults, (a) each).
   | Spent magazines and grenades come back per item within 3 s of walking up | `locker_resupply.json` | 2 × 30 rounds, 3 grenades, no pistol rounds or armour, 4 records |
   | A whole kit with a new build and a full rig is taken; five grenades are refused `rig_full` | `locker_kit_v2.json` | applied: the .308 (22), 6 magazines, 2 grenades, a light vest, 20 + 120 rounds; then refused `rig_full` |
 
+- **The scenarios.** All 77 run on this branch, two runners at a time, each on its seeds; where one
+  failed it was run again on the commit before LR4 (`3471851`). **70 pass.**
+  - *Changed by LR4, and migrated* (D38: a change recorded with its reason). Five held the trigger
+    from the hip at their target, and with the kick (LR-D16) and the 1.5° hip cone (LR-D17) stopped
+    landing what they claim on: `magazines_run_dry` (2 of 30 rounds on the sandbags), `sandbag_absorbs`
+    (2 hits), `rifle_lethality` (no kill at 100 m), `technical_wreck_ejects` (3 HESH hits of 4),
+    `vehicle_passenger_fires` (2 hits of 3). Their scripts now raise the sights and fire single rounds
+    or short bursts that let the kick come back (`aimed_single_rounds`, `crouch_aimed_bursts` — aimed
+    0.025 rad low so a burst's third round stays on the sandbags — `hesh_four_rounds_aimed`,
+    `passenger_aimed_bursts`); each passes with its old script on `3471851` and with its new one
+    here. `armour_vs_rifleman` claimed a single vest's numbers: with regions its "bare" seat's old-form
+    kit wears the default kit's helmet, and a vest sees only torso hits; it now compares no armour
+    (4–5 rifle hits, nothing absorbed) with heavy armour on every region (8–10 hits, 99–105 points).
+  - *Fail on `3471851` too* — six on the same assertions: `htn_commander_trains` (a sniper tower on
+    ground too steep), `htn_locker_runner_kit` (no kit: it walks to where the locker was),
+    `htn_strategist_digs_in`, `tactics_move_to_node`, `operative_covering_fire` and
+    `vehicle_4x4_small_arms` (58 hull hits of 60, units' rounds, which LR4 leaves alone).
+    `locker_resupply_under_fire` stands where the locker was, as on `3471851`, and here also its
+    infantry kills the seat through regions and its medium vest is rarely hit; it is not migrated —
+    its claim needs a seat at the locker inside the bunker that survives a rifleman outside the door.
+  - `htn_squad_retreats`, which LR3 found failing on both, passes here.
+
 ## 12. Risks
 
 | Risk | Mitigation |
