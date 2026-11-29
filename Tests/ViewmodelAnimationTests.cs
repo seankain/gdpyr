@@ -168,3 +168,130 @@ public class ViewmodelAnimationTests
 		Assert.Equal(drawn, moved, 5);
 	}
 }
+
+/// <summary>
+/// A pump's viewmodel (docs/LOADOUT_V2.md §11 LR8, #133): the shot and its cycle placed by where the
+/// drawn tick is between the shot and the tick the action lets the next go, and the reload a shell
+/// at a time — a clip per shell, and a pull that stops the reload stopping it after the shell in hand.
+/// Every state from the weapon step itself; nothing kept but what the animator keeps.
+/// </summary>
+public class PumpViewmodelAnimationTests
+{
+	private const byte PumpId = 24;
+	private const float FireSeconds = 0.4f;
+
+	/// <summary>The 12 ga as PrimaryParts.Plan has it with the full tube: 80 rpm (45 ticks), 8 shells, 0.45 s a shell.</summary>
+	private static readonly WeaponStats Pump =
+		new(FireMode.Pump, 45, magazineSize: 8, reloadTicks: WeaponStats.SecondsToTicks(0.45f), damage: 12f);
+
+	private static InputContext Press(InputButtons buttons, InputButtons was = InputButtons.None) =>
+		new(InputFrame.Create(0, 0f, 0f, 0f, 0f, buttons), (ushort)was, SimConfig.TickDelta);
+
+	[Fact]
+	public void AShot_PlaysTheCycleOverTheActionsOwnTicks()
+	{
+		var animator = new ViewmodelAnimator();
+		WeaponState state = WeaponState.Ready(PumpId, Pump, reserve: 12);
+		animator.Step(state, Pump, 99.0, FireSeconds);
+
+		Assert.Equal(WeaponAction.Fire, WeaponSim.Step(ref state, Pump, Press(InputButtons.Fire), 100));
+
+		ViewmodelFrame start = animator.Step(state, Pump, 100.0, FireSeconds);
+		Assert.Equal(ViewmodelClip.Cycle, start.Clip);
+		Assert.Equal(0f, start.Progress, 4);
+
+		// Halfway through the 45 ticks, whatever the fire clip's length: the forend is where the action is.
+		ViewmodelFrame half = animator.Step(state, Pump, 122.5, FireSeconds);
+		Assert.Equal(ViewmodelClip.Cycle, half.Clip);
+		Assert.Equal(0.5f, half.Progress, 4);
+
+		Assert.Equal(ViewmodelClip.Cycle, animator.Step(state, Pump, 144.9, FireSeconds).Clip);
+		Assert.Equal(ViewmodelClip.Idle, animator.Step(state, Pump, 145.0, FireSeconds).Clip);
+	}
+
+	[Fact]
+	public void TheHeshCycle_IsTwiceAsLong()
+	{
+		var hesh = new WeaponStats(FireMode.Pump, 90, magazineSize: 2, reloadTicks: WeaponStats.SecondsToTicks(1.25f),
+			damage: 150f);
+		var animator = new ViewmodelAnimator();
+		WeaponState state = WeaponState.Ready(25, hesh, reserve: 2);
+		animator.Step(state, hesh, 99.0, FireSeconds);
+		WeaponSim.Step(ref state, hesh, Press(InputButtons.Fire), 100);
+
+		Assert.Equal(0.5f, animator.Step(state, hesh, 145.0, FireSeconds).Progress, 4);
+	}
+
+	[Fact]
+	public void TheReload_PlaysOneShellsClipPerShell()
+	{
+		var animator = new ViewmodelAnimator();
+		WeaponState state = WeaponState.Ready(PumpId, Pump, reserve: 12);
+		state.Ammo = 5;
+		animator.Step(state, Pump, 99.0, FireSeconds);
+
+		Assert.Equal(WeaponAction.ReloadStart, WeaponSim.Step(ref state, Pump, Press(InputButtons.Reload), 100));
+		int shell = Pump.ReloadTicks;
+
+		// Each shell's span runs the clip from its start to its end, then the next starts it again.
+		for (int i = 0; i < 3; i++)
+		{
+			uint start = (uint)(100 + i * shell);
+			ViewmodelFrame begun = animator.Step(state, Pump, start, FireSeconds);
+			Assert.Equal(ViewmodelClip.Reload, begun.Clip);
+			Assert.Equal(0f, begun.Progress, 4);
+			Assert.Equal(0.5f, animator.Step(state, Pump, start + shell / 2.0, FireSeconds).Progress, 4);
+
+			WeaponAction action = WeaponAction.None;
+			for (uint t = start + 1; t <= start + (uint)shell; t++)
+			{
+				action = WeaponSim.Step(ref state, Pump, Press(InputButtons.None), t);
+			}
+
+			Assert.Equal(i < 2 ? WeaponAction.ReloadShell : WeaponAction.ReloadFinish, action);
+		}
+
+		Assert.Equal(8, state.Ammo);
+		Assert.Equal(ViewmodelClip.Idle, animator.Step(state, Pump, 100 + 3 * shell + 0.5, FireSeconds).Clip);
+	}
+
+	[Fact]
+	public void APullDuringTheReload_EndsItAfterTheShellInHand_AndTheNextPullCycles()
+	{
+		var animator = new ViewmodelAnimator();
+		WeaponState state = WeaponState.Ready(PumpId, Pump, reserve: 12);
+		state.Ammo = 4;
+		animator.Step(state, Pump, 99.0, FireSeconds);
+		WeaponSim.Step(ref state, Pump, Press(InputButtons.Reload), 100);
+		int shell = Pump.ReloadTicks;
+
+		// A pull a third of the way into the first shell: the shell's clip plays out, and no other.
+		WeaponSim.Step(ref state, Pump, Press(InputButtons.Fire), 100 + (uint)(shell / 3));
+		Assert.Equal(ViewmodelClip.Reload, animator.Step(state, Pump, 100 + shell * 0.9, FireSeconds).Clip);
+		WeaponAction action = WeaponAction.None;
+		uint t = 101 + (uint)(shell / 3);
+		for (; t <= 100 + (uint)shell; t++)
+		{
+			action = WeaponSim.Step(ref state, Pump, Press(InputButtons.None, InputButtons.Fire), t);
+		}
+
+		Assert.Equal(WeaponAction.ReloadFinish, action);
+		Assert.Equal(5, state.Ammo);
+		Assert.Equal(ViewmodelClip.Idle, animator.Step(state, Pump, t + 0.5, FireSeconds).Clip);
+
+		Assert.Equal(WeaponAction.Fire, WeaponSim.Step(ref state, Pump, Press(InputButtons.Fire), t + 1));
+		Assert.Equal(ViewmodelClip.Cycle, animator.Step(state, Pump, t + 2.0, FireSeconds).Clip);
+	}
+
+	[Fact]
+	public void ARifle_StillPlaysItsFireClip()
+	{
+		var rifle = new WeaponStats(FireMode.Auto, 6, magazineSize: 30, reloadTicks: 132, damage: 20f, selectFire: true);
+		var animator = new ViewmodelAnimator();
+		WeaponState state = WeaponState.Ready(3, rifle, reserve: 90);
+		animator.Step(state, rifle, 99.0, FireSeconds);
+		WeaponSim.Step(ref state, rifle, Press(InputButtons.Fire), 100);
+
+		Assert.Equal(ViewmodelClip.Fire, animator.Step(state, rifle, 101.0, FireSeconds).Clip);
+	}
+}

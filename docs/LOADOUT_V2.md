@@ -1,7 +1,7 @@
 # Ground-force loadout v2: the loadout screen, primary builds, armour by region, the chest rig — design plan
 
 Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3 built (§11.3,
-§11.4), LR4 and LR5 built (§11.5, §11.6), LR6 and LR7 built (§11.7, §11.8); LR8 onward not built.** Planned from the code at
+§11.4), LR4 and LR5 built (§11.5, §11.6), LR6 and LR7 built (§11.7, §11.8), LR8 built (§11.9); LR9 onward not built.** Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -997,6 +997,84 @@ presets in `user://loadouts.cfg`** (D49–D61 at their defaults, (a) each).
   | The reload and resupply prompts | listen | `reloading · from the chest, C2`; `resupplying — magazines 3/4 · vest 21/60 · groin plate 9/20` |
   | The debug HUD's kit row | listen | `1 rifle 0 pump 0 no primary · vests … · mean load 17.7 kg`; kits taken, items resupplied |
   | The doll updates within one snapshot of a hit | hudnet (host and client, headless) | six hits on the client's heavy vest: each on its doll from the snapshot 2 ticks after the hit (a snapshot every 2), 49–51 ms wall clock |
+
+### 11.9 LR8 — result (#132–#134)
+
+**Done: the rifle and the pump are built from modelled parts, held in the hands by a rig per receiver;
+every other player's body wears its armour, its rig and its build** (D64–D67 at their defaults, (a)
+each). docs/VIEWMODELS.md §8 has the models, the rigs and how a build is put together.
+
+- **The rifle (#132).** `tools/blender/rifle.py` (with `tools/blender/weaponkit.py`, the helpers it
+  shares with the pump's) builds every part as its own mesh with its sockets — 4 receivers, 3 barrels
+  a receiver, 3 stocks, 4 optics and the iron sight's post, 3 magazines a receiver; no bipod (D4) —
+  into `Models/Weapons/rifle/rifle_parts.glb`, and a rig per receiver (`rifle_<r>_fp.glb`: the arms,
+  the `Weapon` and `Magazine` bones, `idle`, `fire`, `reload`, and `aim_<optic>`/`aim_fire_<optic>` for
+  each optic). `Scripts/Sim/WeaponModel.cs` (engine-free) names a build's parts and the sockets they
+  plug into; `Scripts/Fps/WeaponAssembly.cs` puts them together and hangs them on the rig's bones;
+  `WeaponInit` draws the large slot's build so, one viewmodel per build held, and the receiver's mesh
+  only if the models do not load. Low-poly and flat-shaded (D64 (a)).
+- **The pump (#133).** `tools/blender/pump.py`: both receivers (the 2-bore's bore 33.7 mm, 1.8 × the
+  12 ga's, D65 (a)), 3 barrels, 2 tubes, a forend and a shell a receiver, 2 stocks, into
+  `Models/Weapons/pump/pump_parts.glb`, and a rig per receiver (`pump_<r>_fp.glb`: `Forend` and
+  `Shell` bones; `idle`, `cycle`, `reload` — one shell —, `aim`, `aim_cycle`). It replaces the
+  launcher's viewmodel as the second core primary. A tube hangs off a ring on the barrel, and the
+  compact barrel has no ring for the full tube, so that build has no assembly, as the rules give it
+  none. `ViewmodelAnimation` places the cycle from the shot's tick to `NextFireTick` and the reload a
+  shell at a time from `ReloadEndTick` (D65 (a)): no state the engine keeps.
+- **The body (#134).** `HumanoidRig.Wear` draws a `BodyKit` (`Scripts/Sim/BodyKit.cs`, engine-free:
+  each piece's protection class, each pouch's item, the build as its model): the helmet (standard or
+  heavy), the vest by tier, the neck collar, the arm guards, the groin plate and the thigh guards as
+  greybox pieces in their classes' colours (D67 (a), the doll's colours) on the bones they cover; the
+  rig's pouches, C1–C4 across the chest and W1–W6 round the cummerbund (W1–W3 the left), each with its
+  item — a drum once across its pair, a pump's spares as shell carriers; and the build's parts in the
+  right hand while the large slot is up, slung across the back otherwise. From the kit on the
+  authority and from the v3 record on a client and in a demo (`PlayerManager.ApplyPlaybackSnapshot`),
+  for every player (D66 (a)). It replaces the vest band (LOADOUT §7.5).
+- **Loading ahead.** The first body reads both parts scenes and the viewmodel requests every receiver's
+  rig on a loader thread when it is readied: reading a rig on the frame a locker hands over a new
+  receiver stalled a listen host for about 0.4 s, which the record showed as 20–27 ticks between a
+  kit change and the snapshot carrying it.
+- **Verified.** `dotnet test`: 4,526 pass, 21 more than LR7's 4,505 (`WeaponModelTests`,
+  `BodyKitTests`, `PumpViewmodelAnimationTests`). `EscortTests.AssigningEscorts_AllocatesNothing` and
+  `ContactMemoryTests.ObservingAndAgeing_AllocateNothing` fail now and then on a loaded machine; the
+  first does so on `8fab534` as well (1 run in 6). The engine checks, Godot 4.6 .NET, outputs in
+  `docs/baselines/{rifle,pump}-model-checks.txt` and `body-kit-checks.txt`:
+
+  | Claim | Where | Measured |
+  |---|---|---|
+  | Every rifle build the rules accept assembles without a missing part or socket | `scripts/rifle-model-checks.sh` | 432 of 432 |
+  | … within the triangle budget, 2,000 (D64), as `TankModelChecks` | rifle | 758–1,070 (the most: .50, marksman, telescoping, sniper, drum) |
+  | Every receiver's rig: its bones and clips | rifle | 4 rigs, 39 bones, 11 of 11 clips each |
+  | With the sights up, every optic's rear and front sights on the line of sight, every receiver, irons on every barrel | rifle | 24 builds, the worst 0.0000° (tolerance 0.05°) |
+  | In play: the build's rig and parts, not the mesh; 55° and no shadow; fire, reload (the magazine out 0.45 m and swapped unseen), idle; the sights; a build taken at the locker drawn by its own rig | rifle | 22 of 22 facts |
+  | Every pump build the rules accept assembles; the compact barrel with the full tube does not | `scripts/pump-model-checks.sh` | 20 of 20; 0 of 4 (`barrel_12ga_compact has no socket_tube_full`, likewise HESH) |
+  | The cycle from `ViewmodelAnimation`, over the action's ticks; the forend back and home | pump | 45 ticks (46 drawn), 0.070 m; HESH 90 (92 drawn) |
+  | The reload, one shell's clip a shell; a pull stops it after the shell in hand, the next pull cycles | pump | 2 clips for 2 shells; 6 → 7, then `cycle` |
+  | A pistol grip alone is braced, not raised (D42) | pump | aim 1.00, sights' clip 0.00 |
+  | A remote player's armour and rig match their kit on a listen host | `scripts/body-kit-checks.sh net` (host) | the spawn kit and three kits given as the locker gives them, each piece and pouch as the kit says; the build in the right hand |
+  | A kit change reaches the body within one snapshot | net (client) | the host's three changes in the record from the snapshot 1, 2 and 1 ticks after (a snapshot every 2), on the body the same frame |
+  | And in a demo | `body-kit-checks.sh playback` | 6 of 6 kits on both bodies after each change |
+
+  Pictures: `docs/baselines/{rifle,pump}-model-{parts,builds,eye}.png` (Blender) and
+  `{rifle,pump}-model-godot.png`, `body-kit-godot.png` (the game under xvfb).
+
+  ![Three kits on three bodies: heavy armour with every module and a drum rifle; a medium vest, collar and groin plate with the HESH pump and shell carriers; light armour, arm and thigh guards with the marksman build](baselines/body-kit-godot.png)
+
+- **Where this departs from the issues as written:**
+  - *Barrels "per receiver family"* are per receiver: the .300's bore and brake differ from the 5.56's
+    (the bench draws them so). Its magazines have the 5.56's shape (LR-D5) with the .300's band.
+  - *Aim positions per optic* are clips, one per optic in each receiver's rig, not numbers on the
+    weapon definition: the sights' line differs per optic and receiver, and a clip moves the hands with
+    the weapon.
+  - *The pump's stocks* share one pistol grip, so the hand holds either the same way; the full stock adds
+    the butt.
+  - *`Scenes/humanoid.tscn`* is unchanged: the pieces are made in `HumanoidRig`, placed from the
+    mannequin's bone rests.
+- **Not done:**
+  - The bench still draws the gun in 2D: D57 (b) replaces it with a 3D render of these models, which
+    is #129's to do.
+  - Modelled armour pieces (D67's later half), and armour drawn worn down (§13).
+  - Sounds for the reload's and the cycle's beats; the pistol's, the hammer's and the grenade's models.
 
 ## 12. Risks
 

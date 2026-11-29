@@ -4,7 +4,7 @@ namespace Gdpyr.Sim;
 
 /// <summary>
 /// The clips an animated viewmodel is drawn with (docs/VIEWMODELS.md §3): what its glTF names
-/// <c>idle</c>, <c>fire</c> and <c>reload</c>.
+/// <c>idle</c>, <c>fire</c>, <c>reload</c> and <c>cycle</c>.
 /// </summary>
 public enum ViewmodelClip : byte
 {
@@ -14,8 +14,19 @@ public enum ViewmodelClip : byte
 	/// <summary>One round's kick and trigger, played once from the tick the round was fired.</summary>
 	Fire,
 
-	/// <summary>The whole reload, stretched over however long the weapon's reload is.</summary>
+	/// <summary>
+	/// The whole reload, stretched over however long the weapon's reload is. A pump's reload is a
+	/// shell at a time (docs/LOADOUT_V2.md §4.7), and the state's span is the shell going in, so its
+	/// clip is one shell's, played once a shell — and a shot that stops the reload stops it after
+	/// the shell in hand, clip and all (D65).
+	/// </summary>
 	Reload,
+
+	/// <summary>
+	/// A pump's shot and its cycle (docs/LOADOUT_V2.md §4.7, #133): the kick, then the forend back
+	/// and forward, stretched over the ticks from the shot to the next one the action allows.
+	/// </summary>
+	Cycle,
 }
 
 /// <summary>Which clip a viewmodel shows, and how far into it, from 0 to 1.</summary>
@@ -72,8 +83,12 @@ public static class ViewmodelOptics
 /// dated from <see cref="WeaponState.NextFireTick"/>, which the step that fired it set one
 /// cadence ahead of the shot.
 ///
+/// A pump's shot is followed by its cycle (<see cref="ViewmodelClip.Cycle"/>), a span too: from the
+/// shot's tick to <see cref="WeaponState.NextFireTick"/>, the tick the action lets the next round go.
+///
 /// Engine-free, so that "a weapon just picked up does not play its recoil" and "the reload is
-/// half done half way through" are answered by a test rather than by looking.
+/// half done half way through" are answered by a test rather than by looking; and the pump's
+/// cycle and shells are placed from the state alone, with nothing kept by the engine.
 /// </summary>
 public struct ViewmodelAnimator
 {
@@ -97,6 +112,18 @@ public struct ViewmodelAnimator
 			double remaining = state.ReloadEndTick - now;
 			float progress = (float)Math.Clamp(1.0 - remaining / stats.ReloadTicks, 0.0, 1.0);
 			return new ViewmodelFrame(ViewmodelClip.Reload, progress);
+		}
+
+		if (_hasShot && stats.Mode == FireMode.Pump)
+		{
+			// The cycle runs from the shot to the tick the next may go, however long that is.
+			double ticks = now - _shotTick;
+			if (ticks >= 0.0 && ticks < stats.TicksBetweenShots)
+			{
+				return new ViewmodelFrame(ViewmodelClip.Cycle, (float)(ticks / stats.TicksBetweenShots));
+			}
+
+			return ViewmodelFrame.Idle;
 		}
 
 		if (_hasShot && fireSeconds > 0f)

@@ -836,8 +836,10 @@ public partial class PlayerManager : Node
 			player.DemoDead = !snapshot.IsAlive;
 			player.Character.SetDeadPresentation(player.DemoDead);
 
-			// A demo has no combat state, but the record says the vest (docs/LOADOUT.md §7.5).
-			player.Character.SetVestPresentation(snapshot.Armour.Vest.Tier);
+			// A demo has no combat state, but the record says the kit: armour, rig and build
+			// (docs/LOADOUT_V2.md §11 LR8), drawn as a live client draws it.
+			player.Character.SetKitPresentation(BodyKit.Of(WeaponCatalog.RecordedKit(snapshot)),
+				WeaponFlags.Slot(snapshot.WeaponFlags) == SimConfig.LargeSlot);
 
 			if (playback.Simulated)
 			{

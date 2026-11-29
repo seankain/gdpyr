@@ -3546,7 +3546,7 @@ public partial class CombatManager : Node
 	{
 		SyncLocalRole();
 		Economy.Refresh();
-		PresentVests();
+		PresentKits();
 		_view?.Render(_projectiles);
 		_hud?.Refresh(Local, Match, tick, LocalAwaitingRole);
 		_strategist?.Refresh(tick);
@@ -3559,11 +3559,11 @@ public partial class CombatManager : Node
 	}
 
 	/// <summary>
-	/// Every other player's vest, as their kit says (docs/LOADOUT.md §7.5): on a client
-	/// the kit is the record's, on the authority its own, so the one pass draws both.
-	/// Unchanged tiers cost a comparison each.
+	/// Every other player's kit on their body — armour pieces, rig, primary (docs/LOADOUT_V2.md
+	/// §11 LR8, #134): on a client the kit is the record's, on the authority its own, so the one
+	/// pass draws both. An unchanged kit costs a comparison each.
 	/// </summary>
-	private void PresentVests()
+	private void PresentKits()
 	{
 		if (Bootstrap.IsDedicatedServer)
 		{
@@ -3575,7 +3575,7 @@ public partial class CombatManager : Node
 			PlayerCombat combat = _ordered[i];
 			if (combat != Local)
 			{
-				combat.Character?.SetVestPresentation(combat.Loadout.Armour);
+				combat.Character?.SetKitPresentation(BodyKit.Of(combat.Loadout), combat.Slot == SimConfig.LargeSlot);
 			}
 		}
 	}

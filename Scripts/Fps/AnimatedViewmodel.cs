@@ -28,6 +28,11 @@ namespace Gdpyr.Fps;
 /// (<see cref="LocalAim"/>), bone by bone, so the shoulders stay where they are and only the
 /// weapon and the hands come up — which moving the whole viewmodel, as a mesh is moved, cannot
 /// do. A reload takes the sights down: it is a held clip.
+///
+/// A build's viewmodel (docs/VIEWMODELS.md §8) is a rig with no weapon in it — the arms, the bones
+/// and the clips for one receiver — and the weapon put together from the build's parts
+/// (<see cref="WeaponAssembly"/>), hung on the rig's bones every frame. Its sights' clip is its
+/// optic's (<c>aim_reflex</c>), and a pump's shot is its cycle (<see cref="ViewmodelClip.Cycle"/>).
 /// </summary>
 public sealed class AnimatedViewmodel
 {
@@ -37,9 +42,11 @@ public sealed class AnimatedViewmodel
 	/// <summary>How long the sights take to come down for a reload, and back up after it [s].</summary>
 	public const float AimBlendSeconds = 0.15f;
 
-	private static readonly StringName[] ClipNames = { "idle", "fire", "reload" };
-	private static readonly StringName AimName = "aim";
-	private static readonly StringName AimFireName = "aim_fire";
+	private static readonly StringName[] ClipNames = { "idle", "fire", "reload", "cycle" };
+	private static readonly StringName AimCycleName = "aim_cycle";
+	private readonly StringName AimName;
+	private readonly StringName AimFireName;
+	private readonly WeaponAssembly _assembly;
 
 	private readonly Node3D _root;
 	private readonly AnimationPlayer _player;
@@ -57,13 +64,26 @@ public sealed class AnimatedViewmodel
 	private Quaternion[] _rotations = System.Array.Empty<Quaternion>();
 	private Vector3[] _scales = System.Array.Empty<Vector3>();
 
-	private AnimatedViewmodel(Node3D root, float fovDegrees)
+	private AnimatedViewmodel(Node3D root, float fovDegrees, WeaponAssembly assembly = null, string aim = "aim",
+		string aimFire = "aim_fire")
 	{
 		_root = root;
 		FovDegrees = fovDegrees;
+		AimName = aim;
+		AimFireName = aimFire;
 		_player = Find<AnimationPlayer>(root);
-		_muzzle = root.FindChild("Muzzle*", true, false) as Node3D;
 		_skeleton = Find<Skeleton3D>(root);
+		_assembly = assembly;
+		if (assembly != null && _skeleton != null)
+		{
+			// The weapon hangs off the skeleton, placed where the rig's rest holds it.
+			_skeleton.AddChild(assembly);
+			Node3D frame = root.FindChild("WeaponFrame*", true, false) as Node3D;
+			assembly.Hold(_skeleton, frame != null ? Between(_skeleton, frame) : Transform3D.Identity);
+			assembly.Follow();
+		}
+
+		_muzzle = assembly?.Muzzle ?? root.FindChild("Muzzle*", true, false) as Node3D;
 
 		if (_player != null)
 		{
@@ -96,6 +116,12 @@ public sealed class AnimatedViewmodel
 	/// <summary>The vertical field of view it is drawn at [deg].</summary>
 	public float FovDegrees { get; }
 
+	/// <summary>The build's weapon, hung on the rig's bones; null for a scene that holds its own weapon.</summary>
+	public WeaponAssembly Assembly => _assembly;
+
+	/// <summary>The clip shown with the sights up.</summary>
+	public StringName AimClip => AimName;
+
 	/// <summary>A viewmodel from <paramref name="scene"/>; null when the scene is not a 3D one.</summary>
 	public static AnimatedViewmodel Instantiate(PackedScene scene, float fovDegrees)
 	{
@@ -106,6 +132,29 @@ public sealed class AnimatedViewmodel
 
 		root.Name = "Viewmodel";
 		return new AnimatedViewmodel(root, fovDegrees);
+	}
+
+	/// <summary>
+	/// A build's viewmodel: the rig <paramref name="scene"/> (arms, bones, clips) holding
+	/// <paramref name="assembly"/>, with the sights' clips <paramref name="aim"/> and
+	/// <paramref name="aimFire"/>; null when the scene is not a 3D one or has no skeleton to hang it on.
+	/// </summary>
+	public static AnimatedViewmodel Instantiate(PackedScene scene, float fovDegrees, WeaponAssembly assembly,
+		string aim, string aimFire)
+	{
+		if (scene?.Instantiate() is not Node3D root)
+		{
+			return null;
+		}
+
+		if (Find<Skeleton3D>(root) == null)
+		{
+			root.Free();
+			return null;
+		}
+
+		root.Name = "Viewmodel";
+		return new AnimatedViewmodel(root, fovDegrees, assembly, aim, aimFire);
 	}
 
 	public bool Visible
@@ -120,6 +169,12 @@ public sealed class AnimatedViewmodel
 	/// which no state says the place of.
 	/// </summary>
 	public void Draw(in WeaponState state, in WeaponStats stats, double now, double delta, float aim)
+	{
+		Pose(state, stats, now, delta, aim);
+		_assembly?.Follow();
+	}
+
+	private void Pose(in WeaponState state, in WeaponStats stats, double now, double delta, float aim)
 	{
 		if (_player == null)
 		{
@@ -155,14 +210,17 @@ public sealed class AnimatedViewmodel
 		// taken down over a moment for a reload, and put back after it.
 		float target = frame.Clip == ViewmodelClip.Reload ? 0f : Mathf.Clamp(aim, 0f, 1f);
 		_aimWeight = Mathf.MoveToward(_aimWeight, target, (float)delta / AimBlendSeconds);
-		bool shot = frame.Clip == ViewmodelClip.Fire && _player.HasAnimation(AimFireName);
-		if (_aimWeight <= 0.001f || _skeleton == null || !_player.HasAnimation(shot ? AimFireName : AimName))
+		StringName shotClip = clip == (int)ViewmodelClip.Cycle ? AimCycleName
+			: clip == (int)ViewmodelClip.Fire ? AimFireName
+			: null;
+		bool shot = shotClip != null && _player.HasAnimation(shotClip);
+		if (_aimWeight <= 0.001f || _skeleton == null || !_player.HasAnimation(shot ? shotClip : AimName))
 		{
 			return;
 		}
 
 		Capture();
-		StringName sights = shot ? AimFireName : AimName;
+		StringName sights = shot ? shotClip : AimName;
 		Seek(sights, shot ? frame.Progress * _player.GetAnimation(sights).Length : 0.0);
 		Blend(_aimWeight);
 	}
@@ -267,6 +325,23 @@ public sealed class AnimatedViewmodel
 				mesh.SetSurfaceOverrideMaterial(i, copy);
 			}
 		}
+	}
+
+	/// <summary><paramref name="node"/>'s transform in <paramref name="ancestor"/>'s space, read from the local ones: neither need be in the tree yet.</summary>
+	private static Transform3D Between(Node3D ancestor, Node3D node)
+	{
+		Transform3D Above(Node3D n)
+		{
+			Transform3D t = Transform3D.Identity;
+			for (Node at = n; at is Node3D n3; at = at.GetParent())
+			{
+				t = n3.Transform * t;
+			}
+
+			return t;
+		}
+
+		return Above(ancestor).AffineInverse() * Above(node);
 	}
 
 	private static T Find<T>(Node node) where T : Node
