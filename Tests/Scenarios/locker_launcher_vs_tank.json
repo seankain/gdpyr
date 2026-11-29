@@ -1,28 +1,28 @@
 {
-  "name": "a rifleman who takes a launcher kit at the weapon locker walks away with a launcher, and a launcher hurts a tank",
+  "name": "a rifleman who asks the weapon locker for the launcher kit walks away with the HESH pump that replaced it, and HESH hurts a tank",
   "seeds": [2, 11],
-  "duration_ticks": 960,
+  "duration_ticks": 1204,
   "warmup_ticks": 60,
   "roster": { "ground": 1, "strategists": 0 },
 
   "seats": [
-    { "id": "grenadier", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/locker_then_fire.json" }
+    { "id": "grenadier", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/locker_then_hesh.json" }
   ],
 
   "spawns": [
-    { "peer": "grenadier", "at": [8, 1, 10.0], "look": [0, 0.03] },
-    { "unit": "tank", "team": "strategist", "at": [8, 1, -35.5], "order": "none" }
+    { "peer": "grenadier", "at": [-79.4508, 1.3, 90.3757], "look": [2.2689, 0] },
+    { "unit": "tank", "team": "strategist", "at": [-111.62, 0.5, 117.37], "yaw": 1.5708, "order": "none", "autonomy": "off" }
   ],
 
   "assert": [
     { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
     { "metric": "counters.loadouts_applied", "op": "==", "value": 1 },
     { "metric": "events.kit.count", "op": "==", "value": 1 },
-    { "metric": "events.kit.primary.max", "op": "==", "value": 4 },
+    { "metric": "events.kit.primary.max", "op": "==", "value": 25 },
     { "metric": "events.kit.magazines.max", "op": "==", "value": 3 },
     { "metric": "events.damage.count", "op": ">=", "value": 3 },
-    { "metric": "events.damage.weapon.min", "op": "==", "value": 4 },
-    { "metric": "events.damage.weapon.max", "op": "==", "value": 4 },
+    { "metric": "events.damage.weapon.min", "op": "==", "value": 25 },
+    { "metric": "events.damage.weapon.max", "op": "==", "value": 25 },
     { "metric": "events.damage.victim.max", "op": "between", "value": [-65535, -1] },
     { "metric": "observation.grenadier.self.alive.min", "op": "==", "value": 1 }
   ]

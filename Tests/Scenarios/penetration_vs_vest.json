@@ -1,0 +1,37 @@
+{
+  "name": "a .308 and a 5.56 into full medium vests: the vest takes 18 of the .308's 60 and 10 of the 5.56's 20",
+  "seeds": [6, 7],
+  "duration_ticks": 480,
+  "warmup_ticks": 60,
+  "roster": { "ground": 4, "strategists": 0 },
+
+  "seats": [
+    { "id": "battle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/vest_lane_308.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "rifle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/vest_lane_556.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "vest308", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "medium", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "vest556", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "medium", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+  ],
+
+  "spawns": [
+    { "peer": "battle", "at": [-60, 1, 35], "look": [0, 0] },
+    { "peer": "rifle", "at": [-40, 1, 35], "look": [0, 0] },
+    { "peer": "vest308", "at": [-60, 1, 25], "look": [3.14159, 0] },
+    { "peer": "vest556", "at": [-40, 1, 25], "look": [3.14159, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.damage[victim=@vest308].count", "op": "==", "value": 1 },
+    { "metric": "events.damage[victim=@vest556].count", "op": "==", "value": 1 },
+    { "metric": "events.damage[victim=@vest308].region.first", "op": "==", "value": 2 },
+    { "metric": "events.damage[victim=@vest556].region.first", "op": "==", "value": 2 },
+    { "metric": "events.damage[victim=@vest308].absorbed.first", "op": "==", "value": 18 },
+    { "metric": "events.damage[victim=@vest308].amount.first", "op": "==", "value": 42 },
+    { "metric": "events.damage[victim=@vest308].penetration.first", "op": "==", "value": 3 },
+    { "metric": "events.damage[victim=@vest556].absorbed.first", "op": "==", "value": 10 },
+    { "metric": "events.damage[victim=@vest556].amount.first", "op": "==", "value": 10 },
+    { "metric": "events.damage[victim=@vest556].penetration.first", "op": "==", "value": 1 },
+    { "metric": "observation.vest308.self.armour.last", "op": "==", "value": 42 },
+    { "metric": "observation.vest556.self.armour.last", "op": "==", "value": 50 }
+  ]
+}

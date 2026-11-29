@@ -1,0 +1,26 @@
+{
+  "name": "the battle rifle held in semi fires one round; after fire_mode, held as long in auto, a round every 30 ticks",
+  "seeds": [6, 7],
+  "duration_ticks": 400,
+  "warmup_ticks": 60,
+  "roster": { "ground": 2, "strategists": 0 },
+
+  "seats": [
+    { "id": "semi", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/semi_held.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "battle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/semi_then_fire_mode_auto.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+  ],
+
+  "spawns": [
+    { "peer": "semi", "at": [-60, 1, 35], "look": [0, 0] },
+    { "peer": "battle", "at": [-50, 1, 35], "look": [0, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "observation.semi.weapon.magazine.first", "op": "==", "value": 1 },
+    { "metric": "observation.semi.weapon.magazine.last", "op": "==", "value": 0.95, "tolerance": 0.001 },
+    { "metric": "observation.battle.weapon.magazine.first", "op": "==", "value": 1 },
+    { "metric": "observation.battle.weapon.magazine.last", "op": "==", "value": 0.75, "tolerance": 0.001 },
+    { "metric": "observation.battle.weapon.reserve.last", "op": "==", "value": 100 }
+  ]
+}
