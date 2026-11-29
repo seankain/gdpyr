@@ -330,7 +330,8 @@ public partial class PrimaryBench : HBoxContainer
 
 	private void DrawRows(Canvas canvas)
 	{
-		float width = canvas.Size.X;
+		// Clear of the column's scroll bar.
+		float width = canvas.Size.X - 12f;
 		const float rowHeight = 24f;
 		Font sans = LoadoutStyle.Sans;
 		Font mono = LoadoutStyle.Mono;

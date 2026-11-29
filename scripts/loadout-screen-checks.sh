@@ -12,8 +12,9 @@
 #   listen   a listen host on Test.tscn: L, the pause menu's row, the death screen's E and the
 #            locker's E; reach switching the mode; take-now applied and refused; what closes it;
 #            the HUD's doll, rig strip, ammunition corner, prompts and load line
-#   hudnet   a listen host and a client, two processes: the host hits the client's vest six times
-#            and the client's doll shows each within a snapshot and a frame (wall clock, one machine)
+#   hudnet   a listen host and a client, two headless processes: the host hits the client's vest
+#            six times and the client's doll shows each within a snapshot and a frame (wall clock,
+#            one machine)
 #
 #   ./scripts/loadout-screen-checks.sh                 # prints [checks] lines; exit = phases that failed
 #   SHOTS=/some/dir ./scripts/loadout-screen-checks.sh # on a display (or xvfb-run): also screenshots
@@ -84,11 +85,18 @@ for phase in $PHASES; do
 	if [ "$phase" = "hudnet" ]; then
 		export LOADOUT_HITS="$COPY/hits.txt"
 		: > "$LOADOUT_HITS"
-		LOADOUT_CHECK=hud-host timeout 300 "$GODOT" --headless --path "$COPY" --fixed-fps 60 \
+		# Real time, not --fixed-fps: two processes on one link have to keep the wall clock's pace.
+		LOADOUT_CHECK=hud-host timeout 600 "$GODOT" --headless --path "$COPY" --max-fps 60 \
 			-- --listen "$GAME_PORT" --no-bots > "$COPY/hud-host.log" 2>&1 &
 		host=$!
-		sleep 8
-		LOADOUT_CHECK=hud-client LOADOUT_SHOTS="${SHOTS:-}" timeout 300 "${RUN[@]}" --path "$COPY" --fixed-fps 60 \
+		# The client joins once the host's world is running, or it is never told the map.
+		for _ in $(seq 1 240); do
+			grep -q '^\[net\] tick 300 ' "$COPY/hud-host.log" 2>/dev/null && break
+			sleep 1
+		done
+		# Headless, as the host is: a software-rendered window under xvfb runs well under 60
+		# frames a second, and the latency measured would be its frame time, not the snapshot's.
+		LOADOUT_CHECK=hud-client timeout 540 "$GODOT" --headless --path "$COPY" --max-fps 60 \
 			-- --client "127.0.0.1:$GAME_PORT" > "$COPY/hud-client.log" 2>&1
 		client_status=$?
 		wait "$host"

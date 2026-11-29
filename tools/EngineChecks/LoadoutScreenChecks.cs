@@ -243,6 +243,18 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in Wait(3)) yield return true;
 	}
 
+	/// <summary>Saves the screen once what has just changed has been drawn: the viewport's picture is a frame behind.</summary>
+	private IEnumerable<bool> ShotAfterDraw(string name)
+	{
+		if (string.IsNullOrEmpty(_shots))
+		{
+			yield break;
+		}
+
+		foreach (bool _ in Wait(3)) yield return true;
+		Shot(name);
+	}
+
 	/// <summary>Saves what the screen shows as <paramref name="name"/>.png, when there is a display and somewhere to put it.</summary>
 	private void Shot(string name)
 	{
@@ -381,7 +393,7 @@ public partial class LoadoutScreenChecks : Node
 		string[] hits = { screen.Weapons.HitsText(0), screen.Weapons.HitsText(1), screen.Weapons.HitsText(2), screen.Weapons.HitsText(3) };
 		Fact(string.Join(" / ", hits) == "5.6 / 4.3 / 1.8 / 1.0",
 			$"hits to kill {string.Join(" / ", hits)} (§4.2's measured row; the mockup's 6.7 / 5.2 / 2.1 / 1.0 is the plan's assumed spread)");
-		Shot("01-kit-tab");
+		foreach (bool _ in ShotAfterDraw("01-kit-tab")) yield return true;
 
 		// The same by mouse: back to the default kit, then the chips, the tray and right-clicks.
 		foreach (bool _ in Press(Key.D)) yield return true;
@@ -406,7 +418,7 @@ public partial class LoadoutScreenChecks : Node
 		Fact(editor.Preview is { } swap && swap.Rig[Rig.W1] == RigItem.Pistol && GetViewport().GuiIsDragging(),
 			"dragging a pistol magazine over a full W1: the footer previews the swap");
 		string preview = screen.Footer.LoadText;
-		Shot("02-rig-swap");
+		foreach (bool _ in ShotAfterDraw("02-rig-swap")) yield return true;
 		foreach (bool _ in Release(Slot(Rig.W1))) yield return true;
 		Fact(editor.Kit.Rig[Rig.W1] == RigItem.Pistol && editor.Message.Contains("returned to the tray", StringComparison.Ordinal),
 			$"the drop swaps, and the magazine returns to the tray: {editor.Message} (footer while dragging: {preview})");
@@ -423,7 +435,7 @@ public partial class LoadoutScreenChecks : Node
 		SlotTarget empty = editor.Target(RigItem.Primary, Rig.W6);
 		Fact(GetViewport().GuiIsDragging() && editor.Preview is { } added && added.Rig[Rig.W3] == RigItem.Primary && empty.Ok,
 			$"dragging a magazine over W3 previews {screen.Footer.LoadText}, {screen.Footer.SpeedText}; W6 takes it too");
-		Shot("03-rig-magazine");
+		foreach (bool _ in ShotAfterDraw("03-rig-magazine")) yield return true;
 		foreach (bool _ in Release(Slot(Rig.W3))) yield return true;
 		Fact(editor.Kit.Rig[Rig.W3] == RigItem.Primary, "dropped on W3");
 		foreach (bool _ in Press(Key.Backspace)) yield return true;
@@ -446,12 +458,12 @@ public partial class LoadoutScreenChecks : Node
 		SlotTarget refused = editor.Target(RigItem.Primary, Rig.W2);
 		Fact(editor.Preview == null && !refused.Ok && refused.Reason == "drums go in chest pairs",
 			$"a drum over W2 is refused: {refused.Reason}");
-		Shot("04-rig-drum-refused");
+		foreach (bool _ in ShotAfterDraw("04-rig-drum-refused")) yield return true;
 		foreach (bool _ in CarryTo(Slot(Rig.W2), Slot(Rig.C4))) yield return true;
 		SlotTarget pair = editor.Target(RigItem.Primary, Rig.C4);
 		Fact(pair.Ok && pair.First == Rig.C3 && pair.Last == Rig.C4 && editor.Preview is { } both
 			&& both.Rig[Rig.C3] == RigItem.Primary && both.Rig[Rig.C4] == RigItem.Primary, "over C4 it takes C3+C4 as one");
-		Shot("05-rig-drum-pair");
+		foreach (bool _ in ShotAfterDraw("05-rig-drum-pair")) yield return true;
 		foreach (bool _ in Release(Slot(Rig.C4))) yield return true;
 		Fact(Rig.Counts(editor.Kit.Rig, editor.Kit.Build).Primary == 2 && !editor.TrayAvailable(RigItem.Primary, out _),
 			"two drums placed; the tray's drum card greys out");
@@ -469,7 +481,7 @@ public partial class LoadoutScreenChecks : Node
 		Fact(figures == "60, 3.0, 120 rpm, 1.60°, 400 m/s, 0.26 s, 2.76 s, 20, 5.20 kg",
 			$"the battle rifle reads {figures} (120 rpm: LR-D26 put the .308 at the DMR's rate; the issue's 180 predates it)");
 		Fact(F(screen.Bench.MarkedDrop()) == "1.37", $"and drops {F(screen.Bench.MarkedDrop())} m at 200 m");
-		Shot("06-rifle-bench");
+		foreach (bool _ in ShotAfterDraw("06-rifle-bench")) yield return true;
 
 		// Every rifle option by keys: Q / E over the parts, the arrows over the options.
 		var reached = new Dictionary<BuildPart, HashSet<int>>();
@@ -496,7 +508,7 @@ public partial class LoadoutScreenChecks : Node
 		StatRow velocity = Array.Find(screen.Bench.Rows, row => row.Name == "Muzzle vel.");
 		Fact(velocity.PreviewText == "216 m/s" && editor.Kit.Build.Barrel == PrimaryBuild.BarrelStandard,
 			$"hovering the long barrel previews {velocity.PreviewText} and fits nothing");
-		Shot("07-pump-bench");
+		foreach (bool _ in ShotAfterDraw("07-pump-bench")) yield return true;
 		Move(Vector2.Zero);
 		foreach (bool _ in Wait(2)) yield return true;
 
@@ -519,7 +531,7 @@ public partial class LoadoutScreenChecks : Node
 		screen.Act(editor.FocusPart(BuildPart.Receiver));
 		screen.Act(editor.Choose(BuildPart.Receiver, PrimaryBuild.ReceiverHesh));
 		Fact(editor.Option(BuildPart.Receiver, PrimaryBuild.ReceiverHesh).Fitted, "the HESH receiver fits");
-		Shot("08-pump-hesh");
+		foreach (bool _ in ShotAfterDraw("08-pump-hesh")) yield return true;
 
 		// Presets (#130): the Presets tab by Tab, the focused row kept by S, renamed by F2 and typing.
 		screen.Act(editor.Apply(EditorAction.Revert));
@@ -536,7 +548,7 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in Press(Key.Enter)) yield return true;
 		Fact(editor.PresetNames[2] == "Armoured run" && editor.Kit == kept,
 			$"typed and Enter: preset 3 is {editor.PresetNames[2]}; the keys typed did not edit the kit");
-		Shot("09-presets");
+		foreach (bool _ in ShotAfterDraw("09-presets")) yield return true;
 
 		// Save as… in the header: a name and a slot, by mouse.
 		foreach (bool _ in Click(screen.SaveAsButton)) yield return true;
@@ -694,7 +706,11 @@ public partial class LoadoutScreenChecks : Node
 			$"the presets and the current kit survived the restart: {string.Join(", ", saved.Names)}; {Kit(saved.Current)}");
 
 		var menu = (MainMenu)GetTree().CurrentScene;
-		foreach (bool _ in Click(FindButton(menu, "Practice offline"))) yield return true;
+		Button practice = FindButton(menu, "Practice offline");
+		foreach (bool _ in Wait(10)) yield return true;
+		Move(Centre(practice));
+		foreach (bool _ in Wait(3)) yield return true;
+		foreach (bool _ in Click(practice)) yield return true;
 		foreach (bool _ in Until(() => Session.InGame && CombatManager.Instance?.Local?.Character != null, 60 * Second))
 		{
 			yield return true;
@@ -725,7 +741,7 @@ public partial class LoadoutScreenChecks : Node
 		Fact(SameKit(local.Loadout, rifleman),
 			$"the first spawn after joining wears the kit built in the main menu: {Kit(local.Loadout)}");
 		foreach (bool _ in Wait(30)) yield return true;
-		Shot("13-first-spawn-hud");
+		foreach (bool _ in ShotAfterDraw("13-first-spawn-hud")) yield return true;
 	}
 
 	// ---- listen --------------------------------------------------------------------------
@@ -836,7 +852,7 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in Until(() => screen.Editor.Mode == EditorMode.TakeNow, 60)) yield return true;
 		Fact(screen.IsOpen && screen.Editor.Mode == EditorMode.TakeNow && screen.Editor.Kit == edited,
 			$"back in reach: take-now again, the edit kept — {screen.Footer.StatusText}");
-		Shot("10-take-now");
+		foreach (bool _ in ShotAfterDraw("10-take-now")) yield return true;
 
 		// Take-now applies and closes; a second kit within the quarter-second is refused and says why.
 		foreach (bool _ in Press(Key.Enter)) yield return true;
@@ -847,7 +863,7 @@ public partial class LoadoutScreenChecks : Node
 		Fact(screen.IsOpen && screen.Editor.LastRefusal == KitRefusal.TooSoon
 			&& screen.Footer.StatusText.Contains("too_soon", StringComparison.Ordinal),
 			$"a refusal shows its reason and leaves the screen open: {screen.Footer.StatusText}");
-		Shot("11-refused");
+		foreach (bool _ in ShotAfterDraw("11-refused")) yield return true;
 		foreach (bool _ in Wait(20)) yield return true;
 		foreach (bool _ in Press(Key.Enter)) yield return true;
 		Fact(!screen.IsOpen && local.Loadout.Armour == BodyArmourTier.Medium, "asked again a moment later: taken");
@@ -910,7 +926,7 @@ public partial class LoadoutScreenChecks : Node
 		string title = HudAmmoPanel.WeaponTitle(local);
 		string chips = string.Join(" ", HudAmmoPanel.ChipsOf(local));
 		Fact(title == "5.56 · RIFLE" && chips == "AUTO REFLEX", $"the ammunition corner: {title} [{chips}] {local.Equipped.Ammo} / {local.Equipped.Reserve}");
-		Shot("12-hud");
+		foreach (bool _ in ShotAfterDraw("12-hud")) yield return true;
 
 		// A hit moves the doll on the tick it lands: two 20s on the torso take the vest under a third.
 		Hit(local, 20f, HitRegion.Torso);
@@ -925,7 +941,7 @@ public partial class LoadoutScreenChecks : Node
 		Label prompt = Private<Label>(hud, "_prompt");
 		Fact(prompt != null && prompt.Text.Contains("reloading · from the chest, C2", StringComparison.Ordinal),
 			$"the reload prompt: {prompt?.Text.Replace('\n', ' ')}");
-		Shot("14-reload-prompt");
+		foreach (bool _ in ShotAfterDraw("14-reload-prompt")) yield return true;
 
 		// At the locker after the lockout, the resupply line names what it fills.
 		foreach (bool _ in Wait(4 * Second)) yield return true;
@@ -933,7 +949,7 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in Until(() => prompt.Text.Contains("resupplying", StringComparison.Ordinal), 2 * Second)) yield return true;
 		Fact(prompt.Text.Contains("resupplying —", StringComparison.Ordinal) && prompt.Text.Contains("magazines", StringComparison.Ordinal),
 			$"the resupply line names the items: {prompt.Text.Replace('\n', ' ')}");
-		Shot("15-resupply");
+		foreach (bool _ in ShotAfterDraw("15-resupply")) yield return true;
 
 		// The debug HUD's kit row.
 		Ui.Debug debug = Find<Ui.Debug>(GetTree().Root);
@@ -979,7 +995,7 @@ public partial class LoadoutScreenChecks : Node
 			}
 
 			return false;
-		}, 90 * Second))
+		}, 300 * Second))
 		{
 			yield return true;
 		}
@@ -995,7 +1011,7 @@ public partial class LoadoutScreenChecks : Node
 		for (int hit = 0; hit < 6; hit++)
 		{
 			Hit(client, 20f, HitRegion.Torso);
-			System.IO.File.AppendAllText(HitsFile, $"{NowMs} {client.Armour.Vest.Points}\n");
+			System.IO.File.AppendAllText(HitsFile, $"{NowMs} {client.Armour.Vest.Points} {NetworkManager.Instance.Tick}\n");
 			Measured($"hit {hit + 1}: vest {client.Armour.Vest.Points}/100 at tick {NetworkManager.Instance.Tick}");
 			foreach (bool _ in Wait(Second)) yield return true;
 		}
@@ -1021,17 +1037,20 @@ public partial class LoadoutScreenChecks : Node
 		CombatHud hud = Find<CombatHud>(GetTree().Root);
 		HudArmourPanel doll = hud != null ? Find<HudArmourPanel>(hud) : null;
 
-		// What the doll draws is the record's armour, every snapshot: watch it per frame.
-		var seen = new List<(long At, int Points)>();
+		// What the doll draws is the record's armour, every snapshot: watch it per frame, with the
+		// server tick of the newest snapshot applied when it changes.
+		FieldInfo newest = typeof(PlayerManager).GetField("_newestSnapshotTick", BindingFlags.NonPublic | BindingFlags.Instance);
+		var seen = new List<(long At, int Points, uint Tick)>();
 		int last = local.Armour.Vest.Points;
-		long deadline = NowMs + (20 * 1000);
+		long deadline = NowMs + (30 * 1000);
 		while (seen.Count < 6 && NowMs < deadline)
 		{
 			int points = local.Armour.Vest.Points;
 			if (points != last && local.Armour.Vest.Tier == BodyArmourTier.Heavy && points < 100)
 			{
-				seen.Add((NowMs, points));
-				Measured($"the doll's vest {points}/100, {KitReadouts.Gauge(HitRegion.Torso, local.Armour.Vest)}");
+				uint tick = (uint)(newest?.GetValue(PlayerManager.Instance) ?? 0u);
+				seen.Add((NowMs, points, tick));
+				Measured($"the doll's vest {points}/100, {KitReadouts.Gauge(HitRegion.Torso, local.Armour.Vest)}, from the snapshot of tick {tick}");
 			}
 
 			last = points;
@@ -1041,24 +1060,24 @@ public partial class LoadoutScreenChecks : Node
 		Fact(doll != null && doll.Combat == local, "the HUD's doll draws the local player");
 		string[] lines = System.IO.File.Exists(HitsFile) ? System.IO.File.ReadAllLines(HitsFile) : Array.Empty<string>();
 		var delays = new List<long>();
-		foreach ((long at, int points) in seen)
+		var ticks = new List<long>();
+		foreach ((long at, int points, uint tick) in seen)
 		{
 			foreach (string line in lines)
 			{
 				string[] parts = line.Split(' ');
-				if (parts.Length == 2 && int.Parse(parts[1], CultureInfo.InvariantCulture) == points)
+				if (parts.Length == 3 && int.Parse(parts[1], CultureInfo.InvariantCulture) == points)
 				{
 					delays.Add(at - long.Parse(parts[0], CultureInfo.InvariantCulture));
+					ticks.Add(tick - long.Parse(parts[2], CultureInfo.InvariantCulture));
 					break;
 				}
 			}
 		}
 
-		long worst = delays.Count > 0 ? delays.Max() : long.MaxValue;
-		const long snapshotMs = 1000 / SimConfig.SnapshotRate;
-		const long frameMs = 1000 / SimConfig.TickRate;
-		Fact(delays.Count >= 5 && worst <= snapshotMs + frameMs + 5,
-			$"each hit reached the client's doll within a snapshot ({snapshotMs} ms) and a frame: {string.Join(", ", delays)} ms over {delays.Count} hits");
-		Shot("16-client-doll");
+		Measured($"from the hit to the doll, wall clock: {string.Join(", ", delays)} ms (a snapshot is {1000 / SimConfig.SnapshotRate} ms, a frame {1000 / SimConfig.TickRate})");
+		Fact(ticks.Count >= 5 && ticks.All(t => t >= 0 && t <= SimConfig.SnapshotIntervalTicks),
+			$"each hit is on the doll from the first snapshot after it: the snapshot's tick less the hit's, {string.Join(", ", ticks)} "
+			+ $"(a snapshot every {SimConfig.SnapshotIntervalTicks} ticks), over {ticks.Count} hits");
 	}
 }

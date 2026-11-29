@@ -109,6 +109,11 @@ public partial class PresetsPanel : VBoxContainer
 		row.Store = LoadoutStyle.Button(line, "Keep here  S", () => _screen.Act(_screen.Editor.StorePreset(index)), size: 12);
 		row.Rename = LoadoutStyle.Button(line, "Rename  F2", () => BeginRename(index), size: 12);
 		row.Delete = LoadoutStyle.Button(line, "Delete  Del", () => _screen.Act(_screen.Editor.DeletePreset(index)), size: 12);
+		foreach (Button button in new[] { row.Use, row.Store, row.Rename, row.Delete })
+		{
+			button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+		}
+
 		return row;
 	}
 

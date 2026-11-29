@@ -1,7 +1,7 @@
 # Ground-force loadout v2: the loadout screen, primary builds, armour by region, the chest rig — design plan
 
 Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3 built (§11.3,
-§11.4), LR4 and LR5 built (§11.5, §11.6); LR6 onward not built.** Planned from the code at
+§11.4), LR4 and LR5 built (§11.5, §11.6), LR6 and LR7 built (§11.7, §11.8); LR8 onward not built.** Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -887,6 +887,117 @@ per armour piece** (D43–D48 at their defaults, (a) each).
     its claim needs a seat at the locker inside the bunker that survives a rifleman outside the door.
   - `htn_squad_retreats`, which LR3 found failing on both, passes here.
 
+### 11.7 LR6 — result (#126–#130)
+
+**Done: one loadout screen, in three modes and three tabs, from every entry; the saved kit and
+presets in `user://loadouts.cfg`** (D49–D61 at their defaults, (a) each).
+
+- **The screen (#126).** `Scripts/Ui/LoadoutScreen.cs` draws `LoadoutEditor` and does what it says;
+  `LoadoutPanel` and `LoadoutDraft` are gone. The header: the mode, the tabs (Kit, Primary, Presets),
+  on the Primary tab the platform switch and the build picker (§4.1's named builds), the preset the
+  kit came from (`PRESET Rifleman · edited`), Save as… and Close. The footer: the load as a bar
+  stacked by weapons, ammunition and armour with the default kit (11.2 kg) and the speed floor
+  (26.2 kg) marked, the speed with walk and sprint and whether a slide is possible, the ammunition,
+  the footer's message, and the mode's action. Entries: the main menu's **Loadout** (saved kit), the
+  pause menu's Loadout row, the `loadout` action on `L` (D49) and the death screen's `E` (next spawn),
+  the locker's `E` (take now) — and any entry within a locker's reach is take-now. While open it holds
+  `InputFocus.Menu` and the pointer and pauses nothing (D50); Escape and `L` close it. It lays out in
+  three columns at 1600 × 900 and over, two at 1280 × 720 with the Kit tab scrolling (D52), and
+  scales down to fit a smaller window. Every key is the editor's (`ActionOf`, D55), which gained
+  `H`/`V`/`N`/`A`/`G`/`T` for the armour, `R`/`X` for the default and empty rig, and the Presets tab's
+  arrows, Space, `S`, `F2` and Del.
+- **The Kit tab (#127).** `ArmourDoll` (a chip and a leader line per piece; segments for the helmet
+  and the vest, toggles for the modules; class colours; the coverage line, D54), `WeaponCard` (the
+  build drawn from its parts, the pistol and its spares, hits to kill against the four rifle rounds
+  beside no armour's, D53 (a)), `RigView`, and `LoadoutFooter`.
+- **The rig (#128).** `RigView`: the ten slots on the carrier, the tray (a card greys out at four
+  grenades, at two drums, with no primary), Godot's drag and drop — every slot lit green or refused
+  red with its reason, a drum targeting a chest pair as one, a drop on a full slot swapping its item
+  back to the tray, the footer previewing the drop (`LoadoutEditor.HoverPlace`, `HoverMove`) — right
+  click and Del, the arrows and `1`/`2`/`3`, and the quick fills (D56). A click on a tray card puts one
+  in the focused slot.
+- **The bench (#129).** `PrimaryBench` and `BuildDrawing`, a port of `mockups/art.js` drawn in code
+  (D57 (b): 2D until #132 / #133): the parts with chips and leader lines, the picker of option cards
+  (the figures each option changes; a refused one badged with its reason, `short tube only`),
+  hovering previewing it in the stats and the footer, and the stats column against the kit as opened
+  (D58) with the drop curve from `Ballistics.Step` against the 5.56 default and torso hits to kill by
+  vest — or, for the pump, the tube's shells, the pattern panel at 10, 20 and 30 m and the other
+  receiver's card. The figures are `KitReadouts` (engine-free, `KitReadoutsTests`).
+- **Presets (#130).** `LoadoutStore` (engine-free): the file is a `ConfigFile` whose kits are the agent
+  API's v2 kit JSON (§9), so a kit names its parts rather than their bytes. A missing file is the
+  defaults; a corrupt one or another version is the defaults with a log line; a kit that does not read
+  is the default kit with a line; one that reads but no longer fits is trimmed and the line says what
+  changed (D61). New files start with four presets: the Kit tab mockup's rifleman, and §4.4's
+  marksman, breacher and anti-armour kits (D59). `LoadoutLibrary` reads and writes it (or
+  `GDPYR_LOADOUTS`'s file). Save (saved kit), Save for next spawn and a kit taken at a locker all keep
+  the kit as the current one; joining a side sends it first (`RequestTeam` → `RequestLoadout`, D60) for
+  a session the menu started — a command line that named a mode is the harness's road and spawns the
+  default kit, as it always has.
+- **Where this departs from the issues as written:**
+  - *Hits to kill* read **5.6 / 4.3 / 1.8 / 1.0** for the mockup's kit, not 6.7 / 5.2 / 2.1 / 1.0: the
+    mockup was drawn over the plan's assumed spread with the head × 2.5; the screen reads the rule the
+    server applies, over LR0's measured spread with × 2.15 (§4.2's row: 5.61, 4.33, 1.83, 1.00). The
+    coverage line likewise reads 40 % (head, neck, torso, groin measured), not 58 %.
+  - *The battle rifle* reads **120 rpm**, not 180: LR-D26 put the .308 at the DMR's rate in both modes.
+    Its other figures are the issue's.
+  - *The cummerbund's +0.3 s* is not drawn anywhere: D13 took the penalty out, so the rig's hint gives
+    the reload time from any slot.
+  - *No bipod chip* (D4).
+- **Verified.** `dotnet test`: 4,505 pass — `KitReadoutsTests` (the mockup kit's 17.7 kg, 87 %,
+  4.4 / 7.0 m/s and its stacked parts 5.6 / 3.3 / 8.8 kg; the battle rifle's figures and its 1.37 m at
+  200 m from `rifle_308.tres`; the 12 ga's 9 / 5 / 3 and every barrel's row of §4.6; §4.2's torso
+  table; the HUD's thresholds and rig strip), `LoadoutStoreTests` (round trips, corrupt and older
+  files, trimmed kits, names) and `LoadoutEditorScreenTests` (every new key, presets, drag previews,
+  the tray). `scripts/loadout-screen-checks.sh` drives the screen in a 1280 × 720 window by keys and
+  mouse (a headless window is 64 × 64 and never sees the pointer enter, so it runs on a display or
+  xvfb):
+
+  | Claim | Phase | Measured |
+  |---|---|---|
+  | A corrupt `loadouts.cfg` does not block start-up | menu | the menu up; one log line; the default kit |
+  | The main menu's Loadout opens the saved kit; two columns at 1280 × 720 | menu | `SAVED KIT`, `SAVE`; layout 1280 wide |
+  | The mockup's kit by keys and again by mouse reads 17.7 kg, 87 %, 4.4 / 7.0 m/s | menu | both; hits to kill 5.6 / 4.3 / 1.8 / 1.0 |
+  | The rig's three states: a magazine, a drum, a swap | menu | W3 previews 17.7 → 18.2 kg, 87 → 86 %; a drum over W2 refused `drums go in chest pairs`, over C4 takes C3+C4; a pistol magazine on W1's magazine swaps it to the tray |
+  | A build change says what it removed | menu | `1 magazine removed: drums go in chest pairs` |
+  | The battle rifle's figures | menu | 60, 3.0, 120 rpm, 1.60°, 400 m/s, 0.26 s, 2.76 s, 20, 5.20 kg; 1.37 m at 200 m |
+  | Every rifle and pump option by keys and by mouse | menu | 6 rifle and 4 pump parts, every option fitted each way |
+  | The 12 ga pattern; a hovered option previews | menu | 9 / 5 / 3; the long barrel `→ 216 m/s`, nothing fitted |
+  | A refused combination says why | menu | the compact barrel's full tube: `short tube only`, not fitted on a click |
+  | Presets kept, renamed, saved as; the file | menu | `S`, `F2` and typing, Save as… by mouse; `ConfigFile` reads the file |
+  | Presets survive a restart; the first spawn after joining wears the menu's kit | restart | a new process: no notes, the names kept; Practice offline, the ground force, the rifleman kit |
+  | `L`, the pause menu's row, the death screen's `E`, the locker's `E` | listen | next spawn, next spawn (unpaused), next spawn, take now |
+  | Escape closes the screen, not the game; input held, nothing paused | listen | as claimed |
+  | Out of reach and back with the screen open | listen | next spawn, then take now, the edit kept both ways |
+  | Take-now applies and closes; a refusal stays with its reason | listen | taken; then `refused (too_soon): one kit a quarter-second; take it again`, open |
+  | Death closes take-now, not next-spawn; a side change closes it | listen | as claimed |
+  | §9's LR6 scenarios on this branch | `weight_speed_v2.json`, `locker_kit_v2.json` | both pass on their two seeds: sprint ratios 1.12–1.123 : 1 : 0.70; the whole kit applied, five grenades refused `rig_full` |
+
+### 11.8 LR7 — result (#131)
+
+**Done: the HUD draws the kit** (D62, D63 at their defaults, (a) each).
+
+- **The armour doll** (`HudArmourPanel`, bottom left) replaces `HP 100   vest 60   grenades 3`: the
+  figure's regions in the piece's class colour at two thirds or more, amber under, red under a third,
+  outlined at 0 and dark with no piece (`KitReadouts.Gauge`); HP with its bar; each piece's points.
+- **The ammunition corner** (`HudAmmoPanel`, bottom right): the weapon in the hands (`5.56 · RIFLE`),
+  its fire mode and optic, magazine / spare; the rig strip, the ten slots as they sit, spent ones
+  hollow in consumption order (`Rig.Spent` over `ceil(reserve / per item)`, D17); the pistol's rounds and
+  the grenades.
+- **Prompts.** A reload names the slot its spare comes from (`reloading · from the chest, C2`; no time
+  added, D13); the resupply line names the items it fills (LR5's `LockerSupply.Filling`); the load line
+  `load 17.7 kg · 87 %` sits over the doll with the score.
+- **The debug HUD's kit row**: players by platform and by vest, the mean load; on the authority the
+  kits taken and the items resupplied.
+- **Verified** (`scripts/loadout-screen-checks.sh`):
+
+  | Claim | Phase | Measured |
+  |---|---|---|
+  | The mockup's state reads as drawn: HP 72, vest 38/60, groin 9/20, one chest magazine spent, one grenade thrown | listen | helmet and neck full, vest and groin amber, arms and legs dark, HP 72; C1 and W4 hollow; `5.56 · RIFLE [AUTO REFLEX] 30 / 90`; `load 17.7 kg · 87 %` |
+  | Two torso hits take the vest under a third | listen | 18/60, red |
+  | The reload and resupply prompts | listen | `reloading · from the chest, C2`; `resupplying — magazines 3/4 · vest 21/60 · groin plate 9/20` |
+  | The debug HUD's kit row | listen | `1 rifle 0 pump 0 no primary · vests … · mean load 17.7 kg`; kits taken, items resupplied |
+  | The doll updates within one snapshot of a hit | hudnet (host and client, headless) | six hits on the client's heavy vest: each on its doll from the snapshot 2 ticks after the hit (a snapshot every 2), 49–51 ms wall clock |
+
 ## 12. Risks
 
 | Risk | Mitigation |
@@ -898,7 +1009,7 @@ per armour piece** (D43–D48 at their defaults, (a) each).
 | The .50 one-shots any unarmoured hit and passes all but a heavy plate. | It costs 11 kg, 60 rpm, 3.5° a shot and 5-round magazines; LR10 measures, and damage 110 → 95 is the knob. |
 | Heavy kits all sit on the 0.70 floor from 26.2 kg. | Accepted for this plan; a lower floor or stamina is §13. |
 | Art: six receivers × three barrels × four optics as models. | Parts are separate meshes on sockets (LR8); the greybox until then is enough to play. |
-| The screen is much larger than the panel it replaces. | The engine-free `LoadoutEditor` holds every rule; the widgets only draw it, so tests cover behaviour without a window. |
+| The screen is much larger than the panel it replaces. | The engine-free `LoadoutEditor` holds every rule; the widgets only draw it, so tests cover behaviour without a window; `scripts/loadout-screen-checks.sh` drives the widgets by keys and mouse in a window (§11.7). |
 
 ## 13. Not in this plan
 

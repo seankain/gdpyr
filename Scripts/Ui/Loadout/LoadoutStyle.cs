@@ -208,7 +208,7 @@ public static class LoadoutStyle
 	/// <summary>A key cap: <c>ENTER</c>, <c>Q</c>, <c>⌫</c>.</summary>
 	public static PanelContainer Key(Control parent, string key, int size = 10)
 	{
-		var cap = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+		var cap = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
 		cap.AddThemeStyleboxOverride("panel", Box(Panel3, Line2, 1, 3, 2f));
 		Label(cap, key, Text, size, mono: true, align: HorizontalAlignment.Center);
 		parent?.AddChild(cap);
