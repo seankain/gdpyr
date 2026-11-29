@@ -200,6 +200,13 @@ public enum WeaponAction : byte
 
 	/// <summary>A pump's shell went into the tube, and its reload goes on with the next (§4.7).</summary>
 	ReloadShell,
+
+	/// <summary>
+	/// The selector moved between semi and auto (LR-D26), on a press of
+	/// <see cref="InputButtons.FireMode"/>. A weapon event like a reload: the owning client
+	/// predicts it, so the record's mode waits for the frame to be acknowledged.
+	/// </summary>
+	SwitchMode,
 }
 
 /// <summary>
@@ -241,6 +248,13 @@ public static class WeaponSim
 			// slot's stats are the default ones, which read as a weapon with no magazine
 			// to run dry.
 			return WeaponAction.None;
+		}
+
+		// The selector, on its key's press (LR-D26): a tick that moves it does nothing else,
+		// and a weapon without one ignores the key, as a unit's and a mounted gun's do.
+		if (input.JustPressed(InputButtons.FireMode) && SwitchFireMode(ref state, stats))
+		{
+			return WeaponAction.SwitchMode;
 		}
 
 		if (state.IsReloading && stats.Mode == FireMode.Pump)

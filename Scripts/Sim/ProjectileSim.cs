@@ -321,6 +321,49 @@ public sealed class ProjectileSim
 	}
 
 	/// <summary>
+	/// Puts a buckshot shot's nine pellets in the air (docs/LOADOUT_V2.md §6.1, LR-D18): the
+	/// fixed pattern of half-angle <paramref name="halfAngleRadians"/> about
+	/// <paramref name="direction"/> (<see cref="Buckshot.Expand(Vector3, float, Span{Vector3})"/>),
+	/// pellet <c>i</c> as <paramref name="firstId"/> + <c>i</c> — so one spawn record names all
+	/// nine, every peer expands it into the same nine, and each pellet's hit names its own.
+	/// Returns how many went up: fewer than nine only for a pool that filled.
+	/// </summary>
+	public int TrySpawnPattern(uint firstId, uint spawnTick, int ownerPeerId, byte definitionId, Vector3 origin,
+		Vector3 direction, float halfAngleRadians, int catchUpTicks, float muzzleVelocityScale = 1f)
+	{
+		Span<Vector3> pellets = stackalloc Vector3[Buckshot.Pellets];
+		Buckshot.Expand(direction, halfAngleRadians, pellets);
+
+		int spawned = 0;
+		for (int i = 0; i < Buckshot.Pellets; i++)
+		{
+			if (TrySpawn(firstId + (uint)i, spawnTick, ownerPeerId, definitionId, origin, pellets[i], catchUpTicks,
+				out _, muzzleVelocityScale))
+			{
+				spawned++;
+			}
+		}
+
+		return spawned;
+	}
+
+	/// <summary>
+	/// <see cref="TrySpawnPattern"/> with server-allocated ids: nine in a row, whether or not
+	/// each pellet found room, so the ids a spawn record implies are never another shot's.
+	/// The first pellet's id, or 0 when none went up.
+	/// </summary>
+	public uint SpawnPattern(uint spawnTick, int ownerPeerId, byte definitionId, Vector3 origin, Vector3 direction,
+		float halfAngleRadians, int catchUpTicks, float muzzleVelocityScale = 1f)
+	{
+		uint first = _nextId;
+		_nextId += Buckshot.Pellets;
+		return TrySpawnPattern(first, spawnTick, ownerPeerId, definitionId, origin, direction, halfAngleRadians,
+			catchUpTicks, muzzleVelocityScale) > 0
+			? first
+			: 0u;
+	}
+
+	/// <summary>
 	/// Advances every projectile one tick — plus whatever catch-up it is owed — and
 	/// records the chord each one covered. Returns the number of chords written.
 	///

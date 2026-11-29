@@ -81,7 +81,7 @@ public partial class CombatManager : Node
 	private readonly List<byte[]> _pendingHits = new();
 
 	/// <summary>Client-side: tracers fired locally and not yet matched to the server's account of them.</summary>
-	private readonly List<(uint Id, uint Tick)> _predicted = new();
+	private readonly List<(uint Id, uint Tick, Vector3 Direction)> _predicted = new();
 
 	/// <summary>
 	/// Client-side: which weapon each explosive round seen fired came from, so that its
@@ -129,6 +129,21 @@ public partial class CombatManager : Node
 	/// §12, GV4); nothing in the game listens.
 	/// </summary>
 	public event Action<uint, uint, Vector3, Vector3> PredictionAdopted;
+
+	/// <summary>
+	/// Client: the same adoption, by direction — the server's id, the tick this client predicted
+	/// the shot on, the direction it put it in and the one the server's round left in. What an
+	/// engine check measures the kick's agreement by (docs/LOADOUT_V2.md §6.2, #122): the two
+	/// differ only where the server's weapon state and this client's have; nothing in the game listens.
+	/// </summary>
+	public event Action<uint, uint, Vector3, Vector3> PredictionDirections;
+
+	/// <summary>
+	/// Server: every hit it publishes and the round's weapon — where a round stopped. What an
+	/// engine check reads a burst's impacts off (docs/LOADOUT_V2.md §4.5, #122); nothing in the
+	/// game listens.
+	/// </summary>
+	public event Action<ProjectileHit, byte> HitPublished;
 
 	/// <summary>
 	/// Server: a round fired from a crew vehicle's seat — the round's id, its shooter, the
@@ -428,8 +443,10 @@ public partial class CombatManager : Node
 			Throw(combat, tick);
 		}
 
+		// The build's kick moves on with every shot it fires (docs/LOADOUT_V2.md §4.5); the
+		// pistol's and the hammer's do not kick.
 		WeaponStats stats = combat.EquippedStats;
-		if (WeaponSim.Step(ref combat.Equipped, stats, input, tick) != WeaponAction.Fire)
+		if (WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, input, tick) != WeaponAction.Fire)
 		{
 			return;
 		}
@@ -534,11 +551,10 @@ public partial class CombatManager : Node
 	{
 		byte definitionId = combat.EquippedDefinitionId;
 
-		// The cone is applied from the weapon state the step just advanced, so the
-		// owning client's predicted tracer computes the identical direction from the
-		// identical shot index (docs/IMPLEMENTATION_PLAN.md §7).
-		Vector3 direction = WeaponSim.FireDirection(combat.Equipped, combat.EquippedStats, combat.PeerId,
-			combat.Character.AimDirection);
+		// The kick and the cone are applied from the weapon state the step just advanced, so
+		// the owning client's predicted tracer computes the identical direction from the
+		// identical shot index (docs/IMPLEMENTATION_PLAN.md §7, docs/LOADOUT_V2.md §6.2).
+		Vector3 direction = combat.ShotDirection(combat.Character.AimDirection);
 
 		// A build's round leaves at its barrel's speed, which the spawn says (docs/LOADOUT_V2.md §6.1).
 		combat.EquippedShot(out byte barrel, out bool pattern);
@@ -609,7 +625,7 @@ public partial class CombatManager : Node
 		Ads.Step(ref combat.Aim, combat.EquippedAim, seated);
 
 		WeaponStats stats = combat.EquippedStats;
-		WeaponAction action = WeaponSim.Step(ref combat.Equipped, stats, seated, tick);
+		WeaponAction action = WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, seated, tick);
 		if (!authoritative && action != WeaponAction.None)
 		{
 			combat.LastPredictedWeaponTick = tick;
@@ -708,7 +724,7 @@ public partial class CombatManager : Node
 		if (_projectiles.TrySpawn(id, tick, OwnerId.ForPeer(combat.PeerId), gun.WeaponDefinitionId, muzzle,
 			direction, 0, out _))
 		{
-			_predicted.Add((id, tick));
+			_predicted.Add((id, tick, direction));
 		}
 
 		return 0;
@@ -725,8 +741,13 @@ public partial class CombatManager : Node
 	public uint SpawnProjectile(uint tick, int ownerId, byte definitionId, Vector3 origin, Vector3 direction,
 		int catchUpTicks, byte barrel = 0, bool pattern = false)
 	{
-		uint id = _projectiles.Spawn(tick, ownerId, definitionId, origin, direction, catchUpTicks,
-			WeaponCatalog.MuzzleScaleOf(definitionId, barrel));
+		// A buckshot shot is nine pellets under one spawn record (docs/LOADOUT_V2.md §6.1,
+		// LR-D18): ids in a row from the record's, expanded here as every client expands it.
+		float muzzle = WeaponCatalog.MuzzleScaleOf(definitionId, barrel);
+		uint id = pattern
+			? _projectiles.SpawnPattern(tick, ownerId, definitionId, origin, direction,
+				WeaponCatalog.PatternRadiansOf(definitionId, barrel), catchUpTicks, muzzle)
+			: _projectiles.Spawn(tick, ownerId, definitionId, origin, direction, catchUpTicks, muzzle);
 
 		if (id == 0)
 		{
@@ -946,7 +967,10 @@ public partial class CombatManager : Node
 				RecordHit(victim, point, attacker, segment.DefinitionId, tick);
 			}
 
-			flags |= Damage(victim, stats.Damage, stats.IsExplosive, attacker, ownerId, weapon, tick);
+			// Where on the body it landed, from the capsule it struck and the body's facing and
+			// pose this tick (docs/LOADOUT_V2.md §5.1) — an explosive's contact too (D37).
+			flags |= Damage(victim, stats.Damage, stats.IsExplosive, attacker, ownerId, weapon, tick,
+				RegionOf(victim, point, tick), stats.Penetration);
 		}
 		else if (unitVictim != null)
 		{
@@ -1468,7 +1492,7 @@ public partial class CombatManager : Node
 		{
 			int victimId = structure.ShooterId;
 			AgentEventBus.Emit(AgentEventKind.Damage, tick, attackerOwnerId, victimId, weapon, dealt,
-				structure.Health);
+				structure.Health, d: AgentEventSchema.NoRegion);
 			if (killed)
 			{
 				float range = attacker?.Character == null
@@ -1540,7 +1564,7 @@ public partial class CombatManager : Node
 		{
 			int victimId = OwnerId.ForUnit(unit.UnitId);
 			AgentEventBus.Emit(AgentEventKind.Damage, tick, attackerOwnerId, victimId, weapon, dealt,
-				unit.Health);
+				unit.Health, d: AgentEventSchema.NoRegion);
 			if (killed)
 			{
 				AgentEventBus.Emit(AgentEventKind.Kill, tick, attackerOwnerId, victimId, weapon,
@@ -1615,9 +1639,15 @@ public partial class CombatManager : Node
 	/// <summary>
 	/// Applies damage and, if that killed the victim, spends a ticket for it.
 	///
-	/// The victim's vest takes its share first (docs/LOADOUT.md §4.3): of a bullet or a
-	/// swing, or half that of anything <paramref name="explosive"/> — a round that
-	/// explodes, on contact or by its blast — and what is left reaches health.
+	/// The hit lands on <paramref name="region"/> (docs/LOADOUT_V2.md §5.1, LR-D8): a round's
+	/// contact where it struck, a swing and a blast the torso. It is multiplied for the
+	/// region — the head × 2.15, the neck × 1.5 — and the piece over that region takes its
+	/// share first (§4.2): of a bullet or a swing kept by the round's
+	/// <paramref name="penetration"/> against the piece's class (LR-D9), or half that of
+	/// anything <paramref name="explosive"/> — a round that explodes, on contact or by its
+	/// blast — whatever it penetrates. What is left reaches health. A torso hit of
+	/// penetration 1 is today's vest rule exactly, which is what every call site that names
+	/// no region gets.
 	///
 	/// <paramref name="attackerOwnerId"/> is carried alongside
 	/// <paramref name="attacker"/> because a unit has no <see cref="PlayerCombat"/>:
@@ -1626,7 +1656,8 @@ public partial class CombatManager : Node
 	/// useless the moment the strategist starts winning.
 	/// </summary>
 	private HitFlags Damage(PlayerCombat victim, float amount, bool explosive, PlayerCombat attacker,
-		int attackerOwnerId, byte weapon, uint tick)
+		int attackerOwnerId, byte weapon, uint tick, HitRegion region = HitRegion.Torso,
+		float penetration = ProjectileStats.DefaultPenetration)
 	{
 		if (victim == null || !victim.IsAlive || amount <= 0f)
 		{
@@ -1634,8 +1665,9 @@ public partial class CombatManager : Node
 		}
 
 		int healthBefore = victim.Health;
-		int vestBefore = victim.Vest.Points;
-		float lost = BodyArmour.Absorb(ref victim.Vest, amount, explosive);
+		int armourBefore = victim.Armour.Points;
+		float hit = amount * HitRegions.Multiplier(region);
+		float lost = BodyArmour.Absorb(ref victim.Armour, region, amount, penetration, explosive);
 
 		// Zero is "never" to the resupply's lockout, so a hit on tick 0 is recorded as tick 1.
 		victim.LastDamagedTick = Math.Max(tick, 1u);
@@ -1646,7 +1678,7 @@ public partial class CombatManager : Node
 		if (victim == Local)
 		{
 			victim.Character?.PresentHurt(HurtFeedback.Severity(healthBefore - victim.Health,
-				vestBefore - victim.Vest.Points, killed));
+				armourBefore - victim.Armour.Points, killed));
 		}
 
 		// Confirmed even when the vest took all of it: the shooter did something.
@@ -1655,12 +1687,13 @@ public partial class CombatManager : Node
 		// The event stream is what a trainer derives its own reward from, and what
 		// M8's per-round CSV is written out of (docs/AGENT_API.md §8). It costs a
 		// null check on a round nobody has attached to. The amount is health lost,
-		// which is what a reward reads; the vest's share is beside it.
+		// which is what a reward reads; the armour's share is beside it, out of the hit as
+		// the region multiplied it, and where it landed and what it penetrates after that.
 		if (AgentEventBus.Active != null)
 		{
 			float range = Separation(attacker, victim);
 			AgentEventBus.Emit(AgentEventKind.Damage, tick, attackerOwnerId, victim.PeerId, weapon,
-				lost, victim.Health, amount - lost);
+				lost, victim.Health, hit - lost, (int)region, penetration);
 			if (killed)
 			{
 				AgentEventBus.Emit(AgentEventKind.Kill, tick, attackerOwnerId, victim.PeerId, weapon, range,
@@ -1717,6 +1750,21 @@ public partial class CombatManager : Node
 	private System.IO.StreamWriter _hitLog;
 
 	private bool _hitLogOpened;
+
+	/// <summary>
+	/// The region a round that struck <paramref name="victim"/> at <paramref name="point"/> on
+	/// <paramref name="tick"/> landed on (docs/LOADOUT_V2.md §5.1, LR-D8): the hit in the body's
+	/// own frame — the capsule recorded that tick, the body's origin, facing and pose — read
+	/// against the mannequin's bones (<see cref="HitRegions.Of(in HitCapsule, Vector3, float, Vector3, HitPose)"/>).
+	/// The torso for a body that cannot be read, which is today's rule.
+	/// </summary>
+	private static HitRegion RegionOf(PlayerCombat victim, Vector3 point, uint tick)
+	{
+		fps_controller body = victim.Character;
+		return body != null && victim.History.TrySample(tick, out HitCapsule capsule)
+			? HitRegions.Of(capsule, body.SimPosition, body.Yaw, point, body.HitPose)
+			: HitRegion.Torso;
+	}
 
 	private void RecordHit(PlayerCombat victim, Vector3 point, PlayerCombat attacker, byte weapon, uint tick)
 	{
@@ -1895,10 +1943,11 @@ public partial class CombatManager : Node
 
 			_resupplied.Add(combat.PeerId);
 			RoundsResupplied += given.Rounds;
+			PistolRoundsResupplied += given.PistolRounds;
 			GrenadesResupplied += given.Grenades;
 			ArmourResupplied += given.ArmourPoints;
 			AgentEventBus.Emit(AgentEventKind.Resupply, tick, combat.PeerId, given.Rounds, given.Grenades,
-				given.ArmourPoints, LockerSupply.TicksSinceHurt(tick, combat.LastDamagedTick));
+				given.ArmourPoints, LockerSupply.TicksSinceHurt(tick, combat.LastDamagedTick), given.PistolRounds);
 		}
 	}
 
@@ -2001,6 +2050,7 @@ public partial class CombatManager : Node
 		RoundsResupplied = 0;
 		GrenadesResupplied = 0;
 		ArmourResupplied = 0;
+		PistolRoundsResupplied = 0;
 		Match.Reset();
 		_projectiles.Clear();
 		_explosions?.Clear();
@@ -2431,7 +2481,7 @@ public partial class CombatManager : Node
 		}
 
 		WeaponStats stats = combat.EquippedStats;
-		WeaponAction action = WeaponSim.Step(ref combat.Equipped, stats, input, tick);
+		WeaponAction action = WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, input, tick);
 		if (action == WeaponAction.None)
 		{
 			return;
@@ -2466,16 +2516,33 @@ public partial class CombatManager : Node
 		combat.ShotsFired++;
 		ShotsFired++;
 
-		Vector3 direction = WeaponSim.FireDirection(combat.Equipped, stats, combat.PeerId,
-			combat.Character.AimDirection);
+		Vector3 direction = combat.ShotDirection(combat.Character.AimDirection);
 		PresentOwnShot(combat.EquippedDefinitionId, origin, direction);
 
-		combat.EquippedShot(out byte barrel, out _);
-		uint id = PredictedIdBit | _nextPredictedId++;
-		if (_projectiles.TrySpawn(id, tick, OwnerId.ForPeer(combat.PeerId), combat.EquippedDefinitionId, origin,
-			direction, 0, out _, WeaponCatalog.MuzzleScaleOf(combat.EquippedDefinitionId, barrel)))
+		combat.EquippedShot(out byte barrel, out bool pattern);
+		byte definitionId = combat.EquippedDefinitionId;
+		float muzzle = WeaponCatalog.MuzzleScaleOf(definitionId, barrel);
+		if (pattern)
 		{
-			_predicted.Add((id, tick));
+			// The nine pellets the server's spawn record will name, expanded here first and
+			// adopted in order (TryAdoptPrediction).
+			uint first = PredictedIdBit | _nextPredictedId;
+			_nextPredictedId += Buckshot.Pellets;
+			_projectiles.TrySpawnPattern(first, tick, OwnerId.ForPeer(combat.PeerId), definitionId, origin, direction,
+				WeaponCatalog.PatternRadiansOf(definitionId, barrel), 0, muzzle);
+			for (uint i = 0; i < Buckshot.Pellets; i++)
+			{
+				_predicted.Add((first + i, tick, direction));
+			}
+
+			return;
+		}
+
+		uint id = PredictedIdBit | _nextPredictedId++;
+		if (_projectiles.TrySpawn(id, tick, OwnerId.ForPeer(combat.PeerId), definitionId, origin, direction, 0, out _,
+			muzzle))
+		{
+			_predicted.Add((id, tick, direction));
 		}
 	}
 
@@ -2489,10 +2556,11 @@ public partial class CombatManager : Node
 
 		fps_controller character = combat.Character;
 		uint id = PredictedIdBit | _nextPredictedId++;
+		Vector3 direction = GrenadeSim.ThrowDirection(character.Yaw, character.Pitch);
 		if (_projectiles.TrySpawn(id, tick, OwnerId.ForPeer(combat.PeerId), WeaponCatalog.HandGrenade,
-			character.EyePosition, GrenadeSim.ThrowDirection(character.Yaw, character.Pitch), 0, out _))
+			character.EyePosition, direction, 0, out _))
 		{
-			_predicted.Add((id, tick));
+			_predicted.Add((id, tick, direction));
 		}
 	}
 
@@ -2537,14 +2605,14 @@ public partial class CombatManager : Node
 
 		bool wasAlive = combat.IsAlive;
 		int health = combat.Health;
-		BodyArmourState vest = combat.Vest;
+		ArmourSet armour = combat.Armour;
 		combat.ApplyAuthoritative(snapshot, snapshot.LastInputTick, combat == Local);
+		int armourLost = ArmourSet.PointsLost(armour, combat.Armour);
 
-		// A hit, as the owner can tell one: health or the same vest's points fell in a
-		// life that goes on. Only for the HUD's "resupply waits" — the server's lockout is
+		// A hit, as the owner can tell one: health or the points of a piece still worn fell in
+		// a life that goes on. Only for the HUD's "resupply waits" — the server's lockout is
 		// its own — and so late by a one-way trip, which ends the prompt a little late.
-		if (combat == Local && wasAlive && combat.IsAlive
-			&& (combat.Health < health || (combat.Vest.Tier == vest.Tier && combat.Vest.Points < vest.Points)))
+		if (combat == Local && wasAlive && combat.IsAlive && (combat.Health < health || armourLost > 0))
 		{
 			combat.LastDamagedTick = Math.Max(NetworkManager.Instance?.Tick ?? 1u, 1u);
 		}
@@ -2557,10 +2625,9 @@ public partial class CombatManager : Node
 		if (combat == Local && wasAlive && !LocalAwaitingRole && (combat.IsAlive || combat.IsDowned))
 		{
 			int healthLost = health - combat.Health;
-			int vestLost = combat.Vest.Tier == vest.Tier ? vest.Points - combat.Vest.Points : 0;
-			if (healthLost > 0 || vestLost > 0)
+			if (healthLost > 0 || armourLost > 0)
 			{
-				combat.Character?.PresentHurt(HurtFeedback.Severity(healthLost, vestLost, combat.IsDowned));
+				combat.Character?.PresentHurt(HurtFeedback.Severity(healthLost, armourLost, combat.IsDowned));
 			}
 		}
 
@@ -2657,15 +2724,24 @@ public partial class CombatManager : Node
 		// Everyone else's shot is fast-forwarded to the tick this client is rendering,
 		// which is where the shooter is drawn too (docs/NETCODE.md §4.3).
 		int catchUp = (int)Mathf.Max(0f, renderTick - spawn.SpawnTick);
+		float muzzle = WeaponCatalog.MuzzleScaleOf(spawn.DefinitionId, spawn.Barrel);
+		if (spawn.Pattern)
+		{
+			// The nine pellets the server expanded from the same record (LR-D18).
+			_projectiles.TrySpawnPattern(spawn.Id, spawn.SpawnTick, spawn.OwnerPeerId, spawn.DefinitionId, spawn.Origin,
+				spawn.Direction, WeaponCatalog.PatternRadiansOf(spawn.DefinitionId, spawn.Barrel), catchUp, muzzle);
+			return;
+		}
+
 		_projectiles.TrySpawn(spawn.Id, spawn.SpawnTick, spawn.OwnerPeerId, spawn.DefinitionId, spawn.Origin,
-			spawn.Direction, catchUp, out _, WeaponCatalog.MuzzleScaleOf(spawn.DefinitionId, spawn.Barrel));
+			spawn.Direction, catchUp, out _, muzzle);
 	}
 
 	private bool TryAdoptPrediction(in ProjectileSpawn spawn)
 	{
 		for (int i = 0; i < _predicted.Count; i++)
 		{
-			(uint id, uint predictedTick) = _predicted[i];
+			(uint id, uint predictedTick, Vector3 predictedDirection) = _predicted[i];
 			if (Math.Abs((long)predictedTick - spawn.SpawnTick) > PredictionMatchWindowTicks)
 			{
 				continue;
@@ -2683,9 +2759,27 @@ public partial class CombatManager : Node
 			if (flying)
 			{
 				PredictionAdopted?.Invoke(spawn.Id, predictedTick, predicted.Origin, spawn.Origin);
+				PredictionDirections?.Invoke(spawn.Id, predictedTick, predictedDirection, spawn.Direction);
 			}
 
-			return _projectiles.Rekey(id, spawn.Id);
+			bool adopted = _projectiles.Rekey(id, spawn.Id);
+
+			// A pattern's other eight pellets were predicted on the same tick, right after its
+			// first, and the spawn's ids run on from its own in the same order (LR-D18).
+			for (uint pellet = 1; spawn.Pattern && pellet < Buckshot.Pellets && i < _predicted.Count; pellet++)
+			{
+				(uint next, uint nextTick, _) = _predicted[i];
+				if (nextTick != predictedTick
+					|| (_projectiles.TryGet(next, out Projectile other) && other.DefinitionId != spawn.DefinitionId))
+				{
+					break;
+				}
+
+				_predicted.RemoveAt(i);
+				adopted |= _projectiles.Rekey(next, spawn.Id + pellet);
+			}
+
+			return adopted;
 		}
 
 		return false;
@@ -2733,6 +2827,7 @@ public partial class CombatManager : Node
 	private void PublishHit(in ProjectileHit hit, byte definitionId)
 	{
 		Broadcast(MethodName.ServerProjectileHit, ProjectileCodec.EncodeHit(hit), hit.Point);
+		HitPublished?.Invoke(hit, definitionId);
 
 		// What the broadcast keeps from a strategist's peer in the fog, this one is not shown either.
 		if (Local is { Team: Team.Strategist } && !Visibility.Covers(hit.Point))
@@ -2870,6 +2965,9 @@ public partial class CombatManager : Node
 
 	/// <summary>Armour points the lockers' resupply gave this round. Server-side.</summary>
 	public int ArmourResupplied { get; private set; }
+
+	/// <summary>Pistol rounds the lockers' resupply gave this round (docs/LOADOUT_V2.md §5.3). Server-side.</summary>
+	public int PistolRoundsResupplied { get; private set; }
 
 	/// <summary>
 	/// The one way a kit is taken at a weapon locker (docs/LOADOUT.md L-D9, §5.3): a

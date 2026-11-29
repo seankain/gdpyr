@@ -271,6 +271,46 @@ public sealed class PlayerCombat
 	public AimStats EquippedAim => IsPrimaryUp ? Primary.Aim : WeaponCatalog.AimFor(EquippedDefinitionId);
 
 	/// <summary>
+	/// How the equipped weapon kicks and the cones it fires through (docs/LOADOUT_V2.md §4.5,
+	/// §6.1): the build's in the large slot; nothing for the pistol and the hammer, which fire
+	/// as they always have.
+	/// </summary>
+	public RecoilStats EquippedRecoil => IsPrimaryUp ? Primary.Recoil : RecoilStats.None;
+
+	/// <summary>
+	/// The direction a shot the equipped weapon has just fired leaves in (§6.1): the aim, plus
+	/// the kick accumulated before it (LR-D16), then the cone for how far the sights are up
+	/// (LR-D17), seeded from the shot's index. Called with the state the step that fired just
+	/// left, on the server and the owning client alike, over the same frames — so the two put
+	/// the round on the same line (§6.2).
+	/// </summary>
+	public Vector3 ShotDirection(Vector3 aim)
+	{
+		AimStats sights = EquippedAim;
+		return WeaponSim.FireDirection(Equipped, EquippedStats, EquippedRecoil, PeerId, aim,
+			Ads.Progress(Aim, sights));
+	}
+
+	/// <summary>
+	/// The kick the equipped weapon holds the view off its aim by on <paramref name="tick"/>
+	/// [rad]: up, and sideways in <see cref="Sim.Aim.Direction"/>'s sense (LR-D16). What the
+	/// local camera is drawn with — the line the next round leaves along, before its cone — and
+	/// 0 for a weapon that does not kick.
+	/// </summary>
+	public void EquippedKick(uint tick, out float pitch, out float yaw)
+	{
+		RecoilStats recoil = EquippedRecoil;
+		if (!recoil.Kicks || !IsAlive)
+		{
+			pitch = 0f;
+			yaw = 0f;
+			return;
+		}
+
+		Recoil.Offset(Equipped, recoil, tick, out pitch, out yaw);
+	}
+
+	/// <summary>
 	/// The equipped round's speed at the muzzle [m/s]: a build's is its barrel's
 	/// (docs/LOADOUT_V2.md §6.1), anything else's its round's.
 	/// </summary>
@@ -372,20 +412,22 @@ public sealed class PlayerCombat
 	}
 
 	/// <summary>
-	/// What the locker's resupply would top up, as this player carries it now: the
-	/// primary's spare rounds (none with no primary), the grenades and the vest's points.
+	/// What the locker's resupply would top up, as this player carries it now
+	/// (docs/LOADOUT_V2.md §5.3): the primary's spare rounds (none with no primary), the
+	/// pistol's, the grenades and every armour piece's points.
 	/// </summary>
 	public KitState Carried => new(
 		Weapons[SimConfig.LargeSlot].IsEmpty ? 0 : Weapons[SimConfig.LargeSlot].Reserve,
+		Weapons[SimConfig.SidearmSlot].Reserve,
 		Grenades.Count,
-		Armour.Vest.Points);
+		Armour);
 
 	/// <summary>
-	/// One tick at a weapon locker (docs/LOADOUT.md L-D7): steps the resupply over what
-	/// this player carries, up to their kit, and writes back what it gave. Server-side —
-	/// the resupply pass's to call, for a living player in a locker's reach — and the
-	/// record carries the result to every client: the reserve under the owner's
-	/// acknowledgement guard, as a reload's, the grenades under the throw's, the vest whole.
+	/// One tick at a weapon locker (docs/LOADOUT.md L-D7, docs/LOADOUT_V2.md §5.3): steps the
+	/// resupply over what this player carries, up to their kit, and writes back what it gave.
+	/// Server-side — the resupply pass's to call, for a living player in a locker's reach —
+	/// and the record carries the result to every client: the reserves under the owner's
+	/// acknowledgement guard, as a reload's, the grenades under the throw's, the armour whole.
 	/// </summary>
 	public SupplyGiven TakeResupply(uint tick)
 	{
@@ -397,6 +439,11 @@ public sealed class PlayerCombat
 			Weapons[SimConfig.LargeSlot].Reserve = (short)kit.Reserve;
 		}
 
+		if (given.PistolRounds > 0)
+		{
+			Weapons[SimConfig.SidearmSlot].Reserve = (short)kit.PistolReserve;
+		}
+
 		if (given.Grenades > 0)
 		{
 			Grenades.Count = (byte)kit.Grenades;
@@ -404,7 +451,7 @@ public sealed class PlayerCombat
 
 		if (given.ArmourPoints > 0)
 		{
-			Armour.Vest = new BodyArmourState(HitRegion.Torso, Armour.Vest.Tier, kit.ArmourPoints);
+			Armour = kit.Armour;
 		}
 
 		return given;

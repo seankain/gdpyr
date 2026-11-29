@@ -133,6 +133,42 @@ public struct ArmourSet
 		}
 	}
 
+	/// <summary>Every piece's points together: what a hit wears down and the locker puts back.</summary>
+	public readonly int Points
+	{
+		get
+		{
+			int points = 0;
+			for (var region = HitRegion.Head; region <= HitRegion.Legs; region++)
+			{
+				points += Math.Max(this[region].Points, 0);
+			}
+
+			return points;
+		}
+	}
+
+	/// <summary>
+	/// The points <paramref name="after"/> has lost against <paramref name="before"/>, counting
+	/// only pieces still of the same tier: a piece swapped at a locker is a new piece, not a
+	/// hit. What a client reads a hit off from two records (docs/HURT_FEEDBACK.md §4).
+	/// </summary>
+	public static int PointsLost(in ArmourSet before, in ArmourSet after)
+	{
+		int lost = 0;
+		for (var region = HitRegion.Head; region <= HitRegion.Legs; region++)
+		{
+			BodyArmourState was = before[region];
+			BodyArmourState now = after[region];
+			if (was.Tier == now.Tier && now.Points < was.Points)
+			{
+				lost += was.Points - now.Points;
+			}
+		}
+
+		return lost;
+	}
+
 	private static BodyArmourState Module(HitRegion region, ArmourModules modules, ArmourModules module) =>
 		BodyArmourState.Full(region, (modules & module) != 0 ? BodyArmourTier.Light : BodyArmourTier.None);
 }

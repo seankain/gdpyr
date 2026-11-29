@@ -266,6 +266,88 @@ public class ProjectileSimTests
 		}
 	}
 
+	// ---- buckshot: one record, nine pellets (docs/LOADOUT_V2.md §6.1, LR-D18, #124) ----
+
+	private static readonly float StandardPattern = 2.2f * MathF.PI / 180f;
+
+	[Fact]
+	public void APatternShot_IsNinePelletsWithIdsInARow_AlongTheFixedPattern()
+	{
+		ProjectileSim sim = NewSim(capacity: 16);
+		Vector3 aim = new Vector3(0.1f, 0.05f, -1f).Normalized();
+		uint first = sim.SpawnPattern(7, 1, Bullet, Vector3.Zero, aim, StandardPattern, 0);
+		Assert.NotEqual(0u, first);
+		Assert.Equal(Buckshot.Pellets, sim.LiveCount);
+
+		Vector3[] expected = Buckshot.Expand(aim, StandardPattern);
+		for (uint i = 0; i < Buckshot.Pellets; i++)
+		{
+			Assert.True(sim.TryGet(first + i, out Projectile pellet));
+			Assert.Equal(7u, pellet.SpawnTick);
+			Assert.True(pellet.Velocity.Normalized().IsEqualApprox(expected[i]), $"pellet {i}");
+			Assert.Equal(400f, pellet.Velocity.Length(), 3);
+		}
+
+		// The next shot's ids follow the nine: none of them is another shot's.
+		Assert.Equal(first + Buckshot.Pellets, sim.Spawn(8, 1, Bullet, Vector3.Zero, Vector3.Forward, 0));
+	}
+
+	[Fact]
+	public void EveryPeerExpandsTheSameRecordIntoTheSameNinePellets()
+	{
+		ProjectileSim server = NewSim(capacity: 16);
+		ProjectileSim client = NewSim(capacity: 16);
+		Vector3 origin = new(3f, 1.6f, -2f);
+		Vector3 aim = new Vector3(-0.3f, 0.02f, -1f).Normalized();
+
+		uint first = server.SpawnPattern(40, 2, Bullet, origin, aim, StandardPattern, 3, muzzleVelocityScale: 1.08f);
+		Assert.Equal(Buckshot.Pellets,
+			client.TrySpawnPattern(first, 40, 2, Bullet, origin, aim, StandardPattern, 3, muzzleVelocityScale: 1.08f));
+
+		for (int tick = 0; tick < 30; tick++)
+		{
+			server.Step(SimConfig.TickDelta);
+			client.Step(SimConfig.TickDelta);
+		}
+
+		for (uint i = 0; i < Buckshot.Pellets; i++)
+		{
+			Assert.True(server.TryGet(first + i, out Projectile a));
+			Assert.True(client.TryGet(first + i, out Projectile b));
+			Assert.Equal(a.Position, b.Position);
+			Assert.Equal(a.Velocity, b.Velocity);
+		}
+	}
+
+	[Fact]
+	public void APatternThatFindsNoRoom_IsRefused_AndStillUsesUpItsNineIds()
+	{
+		ProjectileSim sim = NewSim(capacity: 4);
+		uint first = sim.SpawnPattern(0, 1, Bullet, Vector3.Zero, Vector3.Forward, StandardPattern, 0);
+		Assert.NotEqual(0u, first);
+		Assert.Equal(4, sim.LiveCount);
+		Assert.Equal(5, sim.Overflows);
+
+		Assert.Equal(0u, sim.SpawnPattern(0, 1, Bullet, Vector3.Zero, Vector3.Forward, StandardPattern, 0));
+		Assert.Equal(first + (2 * Buckshot.Pellets), sim.ReserveId());
+	}
+
+	[Fact]
+	public void APatternsHalfAngle_IsItsPumpBarrels_FromTheSpawnsBuildByte()
+	{
+		PrimaryParts parts = PrimaryParts.Plan;
+		float Degrees(byte barrel) => parts.PatternRadians(Platform.Pump, barrel) * 180f / MathF.PI;
+		Assert.Equal(3.0f, Degrees(PrimaryBuild.BarrelCompact + 1), 4);
+		Assert.Equal(2.2f, Degrees(PrimaryBuild.BarrelStandard + 1), 4);
+		Assert.Equal(1.6f, Degrees(PrimaryBuild.BarrelLong + 1), 4);
+
+		// Not a build's shot, a rifle's, or a barrel the table has not got: no pattern.
+		Assert.Equal(0f, parts.PatternRadians(Platform.Pump, 0));
+		Assert.Equal(0f, parts.PatternRadians(Platform.Rifle, PrimaryBuild.BarrelStandard + 1));
+		Assert.Equal(0f, parts.PatternRadians(Platform.None, 2));
+		Assert.Equal(0f, parts.PatternRadians(Platform.Pump, 9));
+	}
+
 	[Fact]
 	public void ClientAndServerReproduceTheSameTrajectory()
 	{

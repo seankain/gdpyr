@@ -19,6 +19,7 @@
 [ext_resource type="PackedScene" uid="uid://cpausemenuscene1" path="res://Scenes/PauseMenu.tscn" id="15_pausem"]
 [ext_resource type="Script" path="res://Scripts/Fps/AimZoom.cs" id="16_aimzm"]
 [ext_resource type="Script" path="res://Scripts/Ui/ScopeOverlay.cs" id="17_scope"]
+[ext_resource type="Script" path="res://Scripts/Ui/SightRing.cs" id="22_ring"]
 [ext_resource type="PackedScene" uid="uid://duc3vctuedos0" path="res://Scenes/humanoid.tscn" id="18_body"]
 [ext_resource type="PackedScene" path="res://Effects/Hurt/CameraShake.tscn" id="19_shake"]
 [ext_resource type="PackedScene" path="res://Effects/Hurt/TunnelVision.tscn" id="20_tunnel"]
@@ -445,6 +446,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("17_scope")
+
+[node name="SightRing" type="Control" parent="UserInterface"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("22_ring")
 
 [node name="TunnelVision" parent="UserInterface" unique_id=2093847116 instance=ExtResource("20_tunnel")]
 layout_mode = 1

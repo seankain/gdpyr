@@ -133,8 +133,11 @@ public partial class WeaponInit : Node3D
 
 		LocalAim.TryRead(out AimStats stats, out float progress);
 
-		Position = WeaponType.Position.Lerp(WeaponType.AimPosition, progress);
-		Rotation = WeaponType.Rotation.Lerp(WeaponType.AimRotation, progress);
+		// A weapon with nothing to raise to the eye — a pump with a pistol grip alone (D42) —
+		// is braced where it is carried: aiming narrows its cone, and the viewmodel stays put.
+		float raised = stats.RaisesSights ? progress : 0f;
+		Position = WeaponType.Position.Lerp(WeaponType.AimPosition, raised);
+		Rotation = WeaponType.Rotation.Lerp(WeaponType.AimRotation, raised);
 
 		bool inShot = !stats.IsScoped || progress < ScopeHidesViewmodelAt;
 		if (WeaponMesh != null)

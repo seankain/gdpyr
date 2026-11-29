@@ -516,4 +516,29 @@ public class BodyArmourTests
 		Assert.Equal(BodyArmourTier.None, set.Vest.Tier);
 		Assert.Equal(0, set.Helmet.Points);
 	}
+	// ---- what a client reads a hit off (docs/HURT_FEEDBACK.md §4, #121) ----------------
+
+	[Fact]
+	public void TheSetsPoints_AreEveryPiecesTogether()
+	{
+		ArmourSet set = ArmourSet.Full(BodyArmourTier.Heavy, BodyArmourTier.Medium, ArmourModules.All);
+		Assert.Equal(60 + 60 + 20 + 30 + 20 + 40, set.Points);
+		Assert.Equal(0, default(ArmourSet).Points);
+	}
+
+	[Fact]
+	public void PointsLost_CountsOnlyPiecesStillWorn()
+	{
+		ArmourSet before = ArmourSet.Full(BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Legs);
+		ArmourSet after = before;
+		after.Helmet.Points -= 7;
+		after.Legs.Points -= 3;
+		Assert.Equal(10, ArmourSet.PointsLost(before, after));
+
+		// A vest swapped at a locker is a new vest, not a hit; points coming back are not one either.
+		after.Vest = BodyArmourState.Full(HitRegion.Torso, BodyArmourTier.Light);
+		after.Helmet.Points = before.Helmet.Points;
+		Assert.Equal(3, ArmourSet.PointsLost(before, after));
+	}
 }
+

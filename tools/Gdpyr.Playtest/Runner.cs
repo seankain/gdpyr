@@ -892,6 +892,7 @@ public sealed class Runner
 				"weapon3" => AgentButtons.Weapon3,
 				"grenade" => AgentButtons.Grenade,
 				"drone" => AgentButtons.Drone,
+				"fire_mode" => AgentButtons.FireMode,
 				_ => AgentButtons.None,
 			};
 		}
