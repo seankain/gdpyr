@@ -37,13 +37,13 @@ public class AgentObservationTests
 	[Fact]
 	public void TheVectorIsTheBlocksTheDesignNames()
 	{
-		// 4 round + 20 self + 11 weapon + 88 contacts + 16 rays + 6 objective + 5 kit.
+		// 4 round + 20 self + 11 weapon + 88 contacts + 16 rays + 6 objective + 11 kit.
 		// The design sketched a six-state movement one-hot; the shipped FSM has
 		// seven, so the self block is 20 and obs-3's vector was 145 rather than 144.
-		// LOADOUT.md L8 appended the kit's five (obs-4).
+		// LOADOUT.md L8 appended the kit's five (obs-4); LOADOUT_V2.md LR9 made them eleven (obs-5).
 		Assert.Equal(7, AgentObservation.MovementStates);
-		Assert.Equal(150, AgentObservation.Floats);
-		Assert.Equal(150 * 4, AgentObservation.Bytes);
+		Assert.Equal(156, AgentObservation.Floats);
+		Assert.Equal(156 * 4, AgentObservation.Bytes);
 		Assert.Equal(88, AgentObservation.MaxContacts * AgentObservation.ContactFloats);
 	}
 
@@ -105,8 +105,11 @@ public class AgentObservationTests
 		Assert.Equal(35, AgentObservation.OffsetOf("contacts"));
 		Assert.Equal(123, AgentObservation.OffsetOf("rays"));
 		Assert.Equal(139, AgentObservation.OffsetOf("objective.bearing_sin_cos"));
-		Assert.Equal(145, AgentObservation.OffsetOf("kit.grenades"));
-		Assert.Equal(149, AgentObservation.OffsetOf("kit.load_scale"));
+		Assert.Equal(145, AgentObservation.OffsetOf("kit.reserve"));
+		Assert.Equal(147, AgentObservation.OffsetOf("kit.grenades"));
+		Assert.Equal(148, AgentObservation.OffsetOf("kit.armour.helmet"));
+		Assert.Equal(154, AgentObservation.OffsetOf("kit.load_scale"));
+		Assert.Equal(155, AgentObservation.OffsetOf("kit.kick"));
 		Assert.Equal(-1, AgentObservation.OffsetOf("nothing.at.all"));
 	}
 
@@ -941,18 +944,19 @@ public class AgentObservationTests
 	[Fact]
 	public void TheKitRidesBesideTheVectorRawAndInItNormalized()
 	{
-		// L1's, L3's and L4's fields are extras; L8 appended five of them, normalized,
-		// to the vector, which is what moved the schema to obs-4. The extras stay.
-		Assert.Equal(150, AgentObservation.Floats);
-		Assert.Equal("gdpyr-agent-obs-4", AgentProtocol.SchemaVersion);
-		Assert.Equal(8, AgentObservation.ExtraFloats);
+		// L1's, L3's and L4's fields are extras; L8 appended five of them, normalized, to the
+		// vector (obs-4); LR9 made the vector's eleven and appended the pistol's, the kick and
+		// every piece to the extras (obs-5). The extras before them stay where they were.
+		Assert.Equal(156, AgentObservation.Floats);
+		Assert.Equal("gdpyr-agent-obs-5", AgentProtocol.SchemaVersion);
+		Assert.Equal(30, AgentObservation.ExtraFloats);
 
 		var names = new System.Collections.Generic.List<string>();
 		foreach (AgentField field in AgentObservation.ExtraFields)
 		{
 			names.Add(field.Name);
 			Assert.Equal(1, field.Count);
-			Assert.InRange(field.Offset, 0, AgentObservation.ExtraFloats - 1);
+			Assert.Equal(names.Count - 1, field.Offset);
 			Assert.Equal(-1, AgentObservation.OffsetOf(field.Name));
 		}
 
@@ -961,6 +965,13 @@ public class AgentObservationTests
 		{
 			"self.grenades", "weapon.reserve", "weapon.reserve_max", "self.armour", "self.armour_max",
 			"self.armour_tier", "self.load_kg", "self.load_scale",
+			"self.pistol_reserve", "self.pistol_reserve_max", "weapon.kick", "weapon.kick_per_shot",
+			"self.armour.helmet.tier", "self.armour.helmet.points", "self.armour.helmet.max",
+			"self.armour.vest.tier", "self.armour.vest.points", "self.armour.vest.max",
+			"self.armour.neck.tier", "self.armour.neck.points", "self.armour.neck.max",
+			"self.armour.arms.tier", "self.armour.arms.points", "self.armour.arms.max",
+			"self.armour.groin.tier", "self.armour.groin.points", "self.armour.groin.max",
+			"self.armour.legs.tier", "self.armour.legs.points", "self.armour.legs.max",
 		}, names);
 	}
 
@@ -974,7 +985,7 @@ public class AgentObservationTests
 		var weapon = new AgentWeaponView { Reserve = 120, ReserveMax = 150 };
 		var into = new float[AgentObservation.ExtraFloats];
 		Assert.Equal(AgentObservation.ExtraFloats, AgentObservation.EncodeExtras(self, weapon, into));
-		Assert.Equal(new[] { 2f, 120f, 150f, 47f, 60f, 2f, 15.3f, 0.88f }, into);
+		Assert.Equal(new[] { 2f, 120f, 150f, 47f, 60f, 2f, 15.3f, 0.88f }, into[..8]);
 
 		// No vest is nothing at all, not a vest with no points left.
 		AgentObservation.EncodeExtras(new AgentSelfView { Grenades = 2 }, weapon, into);
@@ -987,17 +998,56 @@ public class AgentObservationTests
 		// The load's scale is held to L-D4's cap and floor, where the speed line is; its
 		// weight to the schema's bound.
 		AgentObservation.EncodeExtras(new AgentSelfView { LoadKg = 900f, LoadScale = 5f }, weapon, into);
-		Assert.Equal(new[] { AgentObservation.MaxLoadKg, 1.12f }, into[6..]);
+		Assert.Equal(new[] { AgentObservation.MaxLoadKg, 1.12f }, into[6..8]);
 		AgentObservation.EncodeExtras(new AgentSelfView { LoadKg = -1f, LoadScale = 0f }, weapon, into);
-		Assert.Equal(new[] { 0f, 0.70f }, into[6..]);
+		Assert.Equal(new[] { 0f, 0.70f }, into[6..8]);
 
-		// The pistol reloads forever, and says so.
+		// A weapon that reloads forever says so.
 		weapon = new AgentWeaponView { Reserve = -1, ReserveMax = -1 };
 		AgentObservation.EncodeExtras(self, weapon, into);
 		Assert.Equal(-1f, into[1]);
 		Assert.Equal(-1f, into[2]);
 
+		// Four grenades are a rig's most (LR-D11), not the old pouches' three.
+		AgentObservation.EncodeExtras(new AgentSelfView { Grenades = 4 }, weapon, into);
+		Assert.Equal(4f, into[0]);
+
 		Assert.Equal(0, AgentObservation.EncodeExtras(self, weapon, new float[AgentObservation.ExtraFloats - 1]));
+	}
+
+	[Fact]
+	public void TheObs5Extras_AreThePistolsRounds_TheKickInDegrees_AndEveryPiece()
+	{
+		// The rifleman's kit: standard helmet worn to 18, light vest full; the pistol 12 of 24
+		// spare; the default build two rounds into a burst.
+		ArmourSet pieces = ArmourSet.Full(BodyArmourTier.Light, BodyArmourTier.Light, ArmourModules.Neck);
+		pieces.Helmet.Points = 18;
+		var self = new AgentSelfView { PistolReserve = 12, PistolReserveMax = 24, Pieces = pieces };
+		var weapon = new AgentWeaponView { KickRadians = 0.6f * MathF.PI / 180f, KickPerShotRadians = 0.3f * MathF.PI / 180f };
+		var into = new float[AgentObservation.ExtraFloats];
+		AgentObservation.EncodeExtras(self, weapon, into);
+
+		Assert.Equal(12f, into[8]);
+		Assert.Equal(24f, into[9]);
+		Assert.Equal(0.6f, into[10], 4);
+		Assert.Equal(0.3f, into[11], 4);
+
+		// tier, points, full — helmet, vest, neck, arms, groin, legs.
+		Assert.Equal(new[]
+		{
+			1f, 18f, 30f,
+			1f, 35f, 35f,
+			1f, 20f, 20f,
+			0f, 0f, 0f,
+			0f, 0f, 0f,
+			0f, 0f, 0f,
+		}, into[12..]);
+
+		// A pistol that reloads forever says so; a kick is never down.
+		AgentObservation.EncodeExtras(new AgentSelfView { PistolReserve = -1 },
+			new AgentWeaponView { KickRadians = -1f }, into);
+		Assert.Equal(-1f, into[8]);
+		Assert.Equal(0f, into[10]);
 	}
 
 	[Fact]
@@ -1051,13 +1101,13 @@ public class AgentObservationTests
 		Assert.Equal(1.12f, load.GetProperty("max").GetSingle());
 	}
 
-	// ---- the vector's kit block (docs/LOADOUT.md §9, L8) ------------------------
+	// ---- the vector's kit block (docs/LOADOUT_V2.md §9, obs-5) --------------------
 
 	[Fact]
 	public void TheKitBlockIsAppended_SoObs3sOffsetsStand()
 	{
 		var names = new System.Collections.Generic.List<string>();
-		int at = AgentObservation.OffsetOf("kit.grenades");
+		int at = AgentObservation.OffsetOf("kit.reserve");
 		foreach (AgentField field in AgentObservation.Fields)
 		{
 			if (field.Offset >= at)
@@ -1067,26 +1117,42 @@ public class AgentObservationTests
 			}
 		}
 
-		Assert.Equal(new[] { "kit.grenades", "kit.reserve", "kit.armour", "kit.armour_tier", "kit.load_scale" },
-			names);
-		Assert.Equal(AgentObservation.Floats - 5, at);
+		// §9's eleven, in its order: reserve, pistol reserve, grenades / 4, six armour
+		// fractions, load scale, kick / 5°.
+		Assert.Equal(new[]
+		{
+			"kit.reserve", "kit.pistol_reserve", "kit.grenades", "kit.armour.helmet", "kit.armour.vest",
+			"kit.armour.neck", "kit.armour.arms", "kit.armour.groin", "kit.armour.legs", "kit.load_scale", "kit.kick",
+		}, names);
+		Assert.Equal(AgentObservation.Floats - 11, at);
+		Assert.Equal(145, at);
 	}
 
 	[Fact]
 	public void TheKitBlockIsTheKitNormalized()
 	{
-		// Rifle, 4 of 5 magazines left, 2 grenades, a medium vest at 47 of 60.
+		// The rifleman's kit: 4 of 5 magazines left, 12 of 24 pistol rounds, 2 grenades, the
+		// light vest at 21 of 35, the helmet full, an arm guard pair at 15 of 30, two kicks up.
+		ArmourSet pieces = ArmourSet.Full(BodyArmourTier.Light, BodyArmourTier.Light, ArmourModules.Arms);
+		pieces.Vest.Points = 21;
+		pieces.Arms.Points = 15;
 		float[] values = Encode(self: new AgentSelfView
 		{
-			Grenades = 2, Armour = 47, ArmourMax = 60, ArmourTier = 2, LoadScale = 0.88f,
-			PrimaryReserve = 120, PrimaryReserveMax = 150,
-		});
+			Grenades = 2, LoadScale = 0.88f, PrimaryReserve = 120, PrimaryReserveMax = 150,
+			PistolReserve = 12, PistolReserveMax = 24, Pieces = pieces,
+		}, weapon: new AgentWeaponView { KickRadians = 0.6f * MathF.PI / 180f });
 
-		Assert.Equal(2f / 3f, At(values, "kit.grenades"), 5);
 		Assert.Equal(0.8f, At(values, "kit.reserve"), 5);
-		Assert.Equal(47f / 60f, At(values, "kit.armour"), 5);
-		Assert.Equal(2f / 3f, At(values, "kit.armour_tier"), 5);
+		Assert.Equal(0.5f, At(values, "kit.pistol_reserve"), 5);
+		Assert.Equal(0.5f, At(values, "kit.grenades"), 5);
+		Assert.Equal(1f, At(values, "kit.armour.helmet"), 5);
+		Assert.Equal(0.6f, At(values, "kit.armour.vest"), 5);
+		Assert.Equal(0f, At(values, "kit.armour.neck"));
+		Assert.Equal(0.5f, At(values, "kit.armour.arms"), 5);
+		Assert.Equal(0f, At(values, "kit.armour.groin"));
+		Assert.Equal(0f, At(values, "kit.armour.legs"));
 		Assert.Equal(0.88f / 1.12f, At(values, "kit.load_scale"), 5);
+		Assert.Equal(0.12f, At(values, "kit.kick"), 5);
 
 		// The vector's move-speed scale is still the product, clamped to 1: the kit's
 		// own scale is where a lighter kit than the default shows.
@@ -1095,6 +1161,25 @@ public class AgentObservationTests
 		Assert.Equal(1f, At(values, "kit.load_scale"));
 		values = Encode(self: new AgentSelfView { MoveSpeedScale = 1f, LoadScale = 1f });
 		Assert.Equal(1f / 1.12f, At(values, "kit.load_scale"), 5);
+
+		// Past 5° the kick is held at 1; four grenades are full.
+		values = Encode(self: new AgentSelfView { Grenades = 4 }, weapon: new AgentWeaponView { KickRadians = 1f });
+		Assert.Equal(1f, At(values, "kit.kick"));
+		Assert.Equal(1f, At(values, "kit.grenades"));
+	}
+
+	[Fact]
+	public void ThePistolsReserve_IsItsOwnWhateverIsInTheHands_AndNothingWithNoMagazines()
+	{
+		float[] values = Encode(self: new AgentSelfView { PistolReserve = 24, PistolReserveMax = 24 },
+			weapon: new AgentWeaponView { Slot = SimConfig.LargeSlot });
+		Assert.Equal(1f, At(values, "kit.pistol_reserve"));
+
+		// No pistol magazines on the rig, or a pistol that reloads forever: nothing to count.
+		values = Encode(self: new AgentSelfView { PistolReserve = 0, PistolReserveMax = 0 });
+		Assert.Equal(0f, At(values, "kit.pistol_reserve"));
+		values = Encode(self: new AgentSelfView { PistolReserve = -1, PistolReserveMax = 24 });
+		Assert.Equal(0f, At(values, "kit.pistol_reserve"));
 	}
 
 	[Fact]
@@ -1123,16 +1208,20 @@ public class AgentObservationTests
 	}
 
 	[Fact]
-	public void NoVestIsZeroInBoth_NotAVestWithNoPointsLeft()
+	public void NoPieceIsZero_AsIsAPieceWithNoPointsLeft_AndTheExtrasTellThemApart()
 	{
-		float[] values = Encode(self: new AgentSelfView { Armour = 0, ArmourMax = 0, ArmourTier = 0 });
-		Assert.Equal(0f, At(values, "kit.armour"));
-		Assert.Equal(0f, At(values, "kit.armour_tier"));
+		float[] values = Encode(self: new AgentSelfView { Pieces = default });
+		Assert.Equal(0f, At(values, "kit.armour.vest"));
 
-		// A spent heavy vest: no points, still the tier — and still its weight.
-		values = Encode(self: new AgentSelfView { Armour = 0, ArmourMax = 100, ArmourTier = 3 });
-		Assert.Equal(0f, At(values, "kit.armour"));
-		Assert.Equal(1f, At(values, "kit.armour_tier"));
+		// A spent heavy vest: no points, still the tier — in the extras — and still its weight.
+		ArmourSet spent = ArmourSet.Full(BodyArmourTier.None, BodyArmourTier.Heavy, ArmourModules.None);
+		spent.Vest.Points = 0;
+		values = Encode(self: new AgentSelfView { Pieces = spent });
+		Assert.Equal(0f, At(values, "kit.armour.vest"));
+
+		var extras = new float[AgentObservation.ExtraFloats];
+		AgentObservation.EncodeExtras(new AgentSelfView { Pieces = spent }, default, extras);
+		Assert.Equal(new[] { 3f, 0f, 100f }, extras[15..18]);
 	}
 
 	[Fact]
@@ -1159,10 +1248,11 @@ public class AgentObservationTests
 	{
 		var values = new float[AgentObservation.Floats];
 		AgentObservation.Encode(default,
-			new AgentSelfView { Grenades = 3, LoadScale = 1f, PrimaryReserve = 150, PrimaryReserveMax = 150 },
+			new AgentSelfView { Grenades = 4, LoadScale = 1f, PrimaryReserve = 150, PrimaryReserveMax = 150 },
 			new AgentWeaponView { Reserve = 150, ReserveMax = 150 }, Array.Empty<AgentContactView>(),
 			Array.Empty<float>(), default, values);
-		float[] extras = { 3f, 150f, 150f, 0f, 0f, 0f, 9.3f, 1f };
+		var extras = new float[AgentObservation.ExtraFloats];
+		AgentObservation.EncodeExtras(new AgentSelfView { Grenades = 4 }, new AgentWeaponView { Reserve = 150 }, extras);
 
 		var buffer = new ArrayBufferWriter<byte>(16384);
 		using (var writer = new Utf8JsonWriter(buffer))
@@ -1176,7 +1266,55 @@ public class AgentObservationTests
 		JsonElement observation = document.RootElement.GetProperty("observation");
 		Assert.Equal(1f, observation.GetProperty("kit.grenades").GetSingle());
 		Assert.Equal(1f, observation.GetProperty("kit.reserve").GetSingle());
-		Assert.Equal(3f, observation.GetProperty("self.grenades").GetSingle());
+		Assert.Equal(4f, observation.GetProperty("self.grenades").GetSingle());
 		Assert.Equal(150f, observation.GetProperty("weapon.reserve").GetSingle());
+
+		// Without a kit, no kit is named: a strategist's, or a test's, observation.
+		Assert.False(observation.TryGetProperty("self.build", out _));
+	}
+
+	[Fact]
+	public void AJsonObservationNamesTheBuildAndTheRig()
+	{
+		// docs/LOADOUT_V2.md §9: self.build as a v2 kit spells it, self.rig as ten item names.
+		LoadoutSelection kit = BotKitNames.RoleKit(BotRole.Marksman);
+		var values = new float[AgentObservation.Floats];
+		var extras = new float[AgentObservation.ExtraFloats];
+
+		var buffer = new ArrayBufferWriter<byte>(16384);
+		using (var writer = new Utf8JsonWriter(buffer))
+		{
+			writer.WriteStartObject();
+			AgentJson.WriteObservation(writer, AgentObservation.Fields, values, AgentObservation.ExtraFields, extras,
+				kit, PrimaryParts.Plan);
+			writer.WriteEndObject();
+		}
+
+		using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
+		JsonElement observation = document.RootElement.GetProperty("observation");
+		JsonElement build = observation.GetProperty("self.build");
+		Assert.Equal("rifle", build.GetProperty("platform").GetString());
+		Assert.Equal("308", build.GetProperty("receiver").GetString());
+		Assert.Equal("marksman", build.GetProperty("barrel").GetString());
+		Assert.Equal("standard", build.GetProperty("stock").GetString());
+		Assert.Equal("sniper", build.GetProperty("optic").GetString());
+		Assert.Equal("standard", build.GetProperty("magazine").GetString());
+		Assert.Equal("semi", build.GetProperty("mode").GetString());
+
+		var rig = new System.Collections.Generic.List<string>();
+		foreach (JsonElement item in observation.GetProperty("self.rig").EnumerateArray())
+		{
+			rig.Add(item.GetString());
+		}
+
+		Assert.Equal(new[]
+		{
+			"primary", "primary", "primary", "primary", "primary", "grenade", "pistol", "pistol", "empty", "empty",
+		}, rig);
+
+		// The build reads back as the kit form reads it, so a policy can ask for what it wears.
+		using JsonDocument again = JsonDocument.Parse($"{{\"build\": {build.GetRawText()}}}");
+		Assert.True(AgentJson.TryReadKitV2(again.RootElement, PrimaryParts.Plan, out LoadoutSelection read, out _));
+		Assert.Equal(kit.Build, read.Build);
 	}
 }

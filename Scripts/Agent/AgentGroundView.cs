@@ -29,9 +29,12 @@ public sealed class AgentGroundView
 	private readonly AgentContactView[] _views = new AgentContactView[AgentObservation.MaxContacts];
 	private readonly float[] _rays = new float[AgentObservation.Rays];
 
+	/// <summary>The kit worn at the last <see cref="Encode"/>: what a JSON observation names as <c>self.build</c> and <c>self.rig</c>.</summary>
+	public LoadoutSelection LastKit { get; private set; }
+
 	// TODO(control points 2, docs/CONTROL_POINTS.md §6): carry the drone shelf and the seat's
 	// own drone (flying, position, battery) in the observation. A layout change: a schema bump
-	// past gdpyr-agent-obs-4, in the server, the .NET client and the Python client together.
+	// past gdpyr-agent-obs-5, in the server, the .NET client and the Python client together.
 	/// <summary>
 	/// Fills <paramref name="into"/> with one observation for
 	/// <paramref name="peerId"/>. Returns false when the seat has no character to
@@ -68,6 +71,7 @@ public sealed class AgentGroundView
 
 		AgentObjectiveView objective = Objective(combat, character, player.Team);
 
+		LastKit = self.Kit;
 		AgentObservation.EncodeExtras(self, weapon, extras);
 		return AgentObservation.Encode(round, self, weapon, _views.AsSpan(0, carried), _rays, objective, into)
 			== AgentObservation.Floats;
@@ -113,6 +117,14 @@ public sealed class AgentGroundView
 		// What the locker's resupply would fill, and up to what (docs/LOADOUT.md §9).
 		PrimaryReserve = player.Carried.Reserve,
 		PrimaryReserveMax = Loadout.PrimaryReserve(player.Loadout, WeaponCatalog.Parts),
+
+		// And since gdpyr-agent-obs-5 (docs/LOADOUT_V2.md §9): the pistol's, every piece, the kit.
+		PistolReserve = player.Weapons[SimConfig.SidearmSlot].HasUnlimitedReserve
+			? -1
+			: player.Weapons[SimConfig.SidearmSlot].Reserve,
+		PistolReserveMax = Loadout.PistolReserve(player.Loadout),
+		Pieces = player.Armour,
+		Kit = player.Loadout,
 	};
 
 	private static AgentWeaponView Weapon(PlayerCombat player, fps_controller character, uint tick)
@@ -129,6 +141,9 @@ public sealed class AgentGroundView
 
 		EmplacementManager guns = EmplacementManager.Instance;
 		CarryKind carrying = guns?.CarryOf(player.PeerId) ?? CarryKind.None;
+
+		// The climb the camera draws, which the next round leaves with (LR-D16).
+		player.EquippedKick(tick, out float kickPitch, out _);
 
 		return new AgentWeaponView
 		{
@@ -151,6 +166,9 @@ public sealed class AgentGroundView
 				: player.Slot == SimConfig.LargeSlot
 					? Loadout.PrimaryReserve(player.Loadout, WeaponCatalog.Parts)
 					: Loadout.PistolReserve(player.Loadout),
+
+			KickRadians = MathF.Max(kickPitch, 0f),
+			KickPerShotRadians = player.EquippedRecoil.KickRadians,
 		};
 	}
 

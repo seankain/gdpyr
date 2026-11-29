@@ -958,7 +958,7 @@ public sealed partial class AgentServer
 			else
 			{
 				AgentJson.WriteObservation(writer, AgentObservation.Fields, values, AgentObservation.ExtraFields,
-					_groundExtras);
+					_groundExtras, _groundView.LastKit, WeaponCatalog.Parts);
 			}
 
 			if (planes)

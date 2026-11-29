@@ -134,7 +134,7 @@ opponent nobody asked for.
 A run prints a line every `--report-every` steps and a summary at the end:
 
 ```
-attached to 127.0.0.1:7900 seat 1073741824 | ground | step_mul 4 | 150 floats (1 frame(s)) | legacy bots
+attached to 127.0.0.1:7900 seat 1073741824 | ground | step_mul 4 | 156 floats (1 frame(s)) | legacy bots
 step 5000/200000 | episodes 12 | last episode 41.30 | reward in flight 3.90 | wins 5/9
 ground: 12 episodes, 9 decided, 5 won, 4 lost, win rate 55.6%, against legacy bots
 ```
@@ -205,14 +205,15 @@ Use `--realtime` when you want to watch a trained policy play alongside people.
 
 Three files, and none of them is the game's opinion.
 
-### Observation — 150 floats
+### Observation — 156 floats
 
 Built by the server, decoded by the client against the schema `welcome`
 publishes. The layout is in `AGENT_API.md` §6.1; the short version is: round
 state, self, weapon, the eight nearest contacts **its own eyes have acquired**, a
-16-ray forward fan, the objective, and since `gdpyr-agent-obs-4` the kit — grenades,
-spare rounds, the vest's points and tier, and the load's speed scale, each as a
-fraction ([`LOADOUT.md`](LOADOUT.md) §9).
+16-ray forward fan, the objective, and the kit: since `gdpyr-agent-obs-5` the
+primary's and the pistol's spare rounds, grenades, each of the six armour pieces'
+points, the load's speed scale and the weapon's kick, each as a fraction
+([`LOADOUT_V2.md`](LOADOUT_V2.md) §9; obs-4 had five of them, [`LOADOUT.md`](LOADOUT.md) §9).
 
 Two things worth knowing:
 
@@ -221,19 +222,20 @@ Two things worth knowing:
   through one pair of eyes. `--agent-omniscient` lifts it, stamps `omniscient` on
   every observation frame, and makes any result obtained under it a result about
   a different game.
-- **The design says 144 floats; the shipped vector is 150.** The movement-state
+- **The design says 144 floats; the shipped vector is 156.** The movement-state
   one-hot is seven wide, not six, because the FSM has seven states, which made
-  145; LOADOUT.md L8 appended the kit's five (`gdpyr-agent-obs-4`). Decode by the
+  145; LOADOUT.md L8 appended the kit's five (`gdpyr-agent-obs-4`, 150), and
+  LOADOUT_V2.md LR9 made them eleven (`gdpyr-agent-obs-5`). Decode by the
   schema, not by the document — that is what the schema is for, and the client
   refuses to decode a `schema_version` it does not recognise. A ground checkpoint
-  trained on obs-3's 145 inputs does not fit 150, and `--load` of one fails; the
+  trained on obs-4's 150 inputs does not fit 156, and `--load` of one fails; the
   first 145 floats mean what they meant, so it is retrained, or carried across by
   widening its first layer, which the trainer does not do.
-- **Ammunition is finite** since LOADOUT.md L1: a seat attached without a `kit`
-  carries the default kit — five spare magazines, three grenades, no vest — with
-  the primary its bot carried, and
-  a primary that runs dry stays dry until a respawn or the weapon locker's
-  resupply. The action space has no kit head; `attach`'s `kit` and the `loadout`
+- **Ammunition is finite** since LOADOUT.md L1, and the pistol's since
+  LOADOUT_V2.md LR3: a seat attached without a `kit` carries the default kit —
+  five spare magazines, three grenades, two pistol magazines, a standard helmet,
+  no vest — with the build its bot's role carried, and a primary or a pistol that
+  runs dry stays dry until a respawn or the weapon locker's resupply. The action space has no kit head; `attach`'s `kit` and the `loadout`
   op choose one, and the shipped environment uses neither.
 
 `--history N` concatenates the last N observations into the state, which is the

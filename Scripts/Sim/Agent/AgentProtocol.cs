@@ -55,8 +55,14 @@ public static class AgentProtocol
 	/// of five floats at its end — grenades, reserve, armour, the vest's tier and the
 	/// load's scale — so it is 150 floats, not 145. Every offset before the block is
 	/// where <c>-3</c> put it; the strategist layout is unchanged.
+	///
+	/// Bumped to <c>-5</c> by docs/LOADOUT_V2.md LR9: the kit block's five floats are eleven —
+	/// the primary's and the pistol's spare rounds, grenades over four, each of the six armour
+	/// pieces' points over its full, the load's scale and the kick over 5° — so the ground
+	/// vector is 156 floats. Every offset before the block is where <c>-3</c> put it; the
+	/// strategist layout is unchanged.
 	/// </summary>
-	public const string SchemaVersion = "gdpyr-agent-obs-4";
+	public const string SchemaVersion = "gdpyr-agent-obs-5";
 
 	/// <summary>The u32 length prefix itself.</summary>
 	public const int LengthBytes = 4;

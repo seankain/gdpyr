@@ -73,6 +73,29 @@ public struct AgentSelfView
 
 	/// <summary>What the kit's pouches hold for the primary when full: 0 with no primary or no pouches.</summary>
 	public int PrimaryReserveMax;
+
+	/// <summary>
+	/// The pistol's spare rounds (docs/LOADOUT_V2.md LR-D14), whatever is in the hands; -1 for
+	/// a pistol that reloads forever. Over <see cref="PistolReserveMax"/> the vector's
+	/// <c>kit.pistol_reserve</c>.
+	/// </summary>
+	public int PistolReserve;
+
+	/// <summary>What the rig's pistol magazines hold when full: 12 each, 0 with none.</summary>
+	public int PistolReserveMax;
+
+	/// <summary>
+	/// Every piece worn, its tier and the points it has left (docs/LOADOUT_V2.md §4.2): the
+	/// vector's six <c>kit.armour.*</c> fractions and the extras' <c>self.armour.*</c>.
+	/// <see cref="Armour"/>, <see cref="ArmourMax"/> and <see cref="ArmourTier"/> are its vest's.
+	/// </summary>
+	public ArmourSet Pieces;
+
+	/// <summary>
+	/// The kit worn (docs/LOADOUT_V2.md §9): its build, armour tiers and rig, which a JSON
+	/// observation names as <c>self.build</c> and <c>self.rig</c>. Not in the vector.
+	/// </summary>
+	public LoadoutSelection Kit;
 }
 
 /// <summary>What the seat is holding.</summary>
@@ -101,6 +124,17 @@ public struct AgentWeaponView
 
 	/// <summary>What the kit's pouches hold for it when full, or -1 for unlimited. An extra.</summary>
 	public int ReserveMax;
+
+	/// <summary>
+	/// The kick the next round of the weapon in the hands would leave with, up [rad]: the
+	/// climb the camera draws (docs/LOADOUT_V2.md LR-D16), 0 for a weapon that does not kick.
+	/// Over <see cref="AgentObservation.KickScaleRadians"/> the vector's <c>kit.kick</c>; in
+	/// degrees the extras' <c>weapon.kick</c>.
+	/// </summary>
+	public float KickRadians;
+
+	/// <summary>What one round of the weapon in the hands kicks [rad]: the build's (§4.5), 0 for none. An extra, in degrees.</summary>
+	public float KickPerShotRadians;
 }
 
 /// <summary>
@@ -222,6 +256,25 @@ public static class AgentObservation
 	/// </summary>
 	public const float MaxLoadKg = 40f;
 
+	/// <summary>
+	/// What <c>kit.kick</c> is divided by [rad]: 5° (docs/LOADOUT_V2.md §9). Seventeen rounds of
+	/// the default build held without pulling down; the vector holds anything past it at 1.
+	/// </summary>
+	public static readonly float KickScaleRadians = 5f * MathF.PI / 180f;
+
+	/// <summary>Where <c>weapon.kick</c> and <c>weapon.kick_per_shot</c> are clamped [°].</summary>
+	public const float MaxKickDegrees = 90f;
+
+	/// <summary>
+	/// The armour pieces, in the order the vector's <c>kit.armour.*</c> and the extras'
+	/// <c>self.armour.*</c> carry them, by the region each covers (§4.2).
+	/// </summary>
+	public static readonly HitRegion[] ArmourOrder =
+		{ HitRegion.Head, HitRegion.Torso, HitRegion.Neck, HitRegion.Arms, HitRegion.Groin, HitRegion.Legs };
+
+	/// <summary>Each piece's name in a field, by <see cref="ArmourOrder"/>.</summary>
+	public static readonly string[] ArmourNames = { "helmet", "vest", "neck", "arms", "groin", "legs" };
+
 	private static readonly AgentField[] Table = Build();
 
 	/// <summary>Floats in one ground observation.</summary>
@@ -233,17 +286,39 @@ public static class AgentObservation
 	/// <summary>The layout, in order. This is what <c>welcome</c> publishes.</summary>
 	public static ReadOnlySpan<AgentField> Fields => Table;
 
-	private static readonly AgentField[] ExtraTable =
+	private static readonly AgentField[] ExtraTable = BuildExtras();
+
+	private static AgentField[] BuildExtras()
 	{
-		new("self.grenades", 0, 1, 0f, SimConfig.MaxGrenades),
-		new("weapon.reserve", 1, 1, -1f, KitFlags.MaxReserve),
-		new("weapon.reserve_max", 2, 1, -1f, KitFlags.MaxReserve),
-		new("self.armour", 3, 1, 0f, KitFlags.MaxArmourPoints),
-		new("self.armour_max", 4, 1, 0f, KitFlags.MaxArmourPoints),
-		new("self.armour_tier", 5, 1, 0f, (float)BodyArmourTier.Heavy),
-		new("self.load_kg", 6, 1, 0f, MaxLoadKg),
-		new("self.load_scale", 7, 1, Loadout.MinSpeedScale, Loadout.MaxSpeedScale),
-	};
+		var fields = new System.Collections.Generic.List<AgentField>
+		{
+			new("self.grenades", 0, 1, 0f, Rig.MaxGrenades),
+			new("weapon.reserve", 1, 1, -1f, KitFlags.MaxReserve),
+			new("weapon.reserve_max", 2, 1, -1f, KitFlags.MaxReserve),
+			new("self.armour", 3, 1, 0f, KitFlags.MaxArmourPoints),
+			new("self.armour_max", 4, 1, 0f, KitFlags.MaxArmourPoints),
+			new("self.armour_tier", 5, 1, 0f, (float)BodyArmourTier.Heavy),
+			new("self.load_kg", 6, 1, 0f, MaxLoadKg),
+			new("self.load_scale", 7, 1, Loadout.MinSpeedScale, Loadout.MaxSpeedScale),
+
+			// gdpyr-agent-obs-5 (docs/LOADOUT_V2.md §9): appended, so every extra before them
+			// keeps its offset. The pistol's rounds, every piece of armour, the kick.
+			new("self.pistol_reserve", 8, 1, -1f, KitFlags.MaxPistolReserve),
+			new("self.pistol_reserve_max", 9, 1, 0f, KitFlags.MaxPistolReserve),
+			new("weapon.kick", 10, 1, 0f, MaxKickDegrees),
+			new("weapon.kick_per_shot", 11, 1, 0f, MaxKickDegrees),
+		};
+
+		for (int i = 0; i < ArmourNames.Length; i++)
+		{
+			int at = fields.Count;
+			fields.Add(new AgentField($"self.armour.{ArmourNames[i]}.tier", at, 1, 0f, (float)BodyArmourTier.Heavy));
+			fields.Add(new AgentField($"self.armour.{ArmourNames[i]}.points", at + 1, 1, 0f, KitFlags.MaxArmourPoints));
+			fields.Add(new AgentField($"self.armour.{ArmourNames[i]}.max", at + 2, 1, 0f, KitFlags.MaxArmourPoints));
+		}
+
+		return fields.ToArray();
+	}
 
 	/// <summary>
 	/// Fields beyond the vector, in raw units rather than normalized (docs/LOADOUT.md
@@ -270,7 +345,7 @@ public static class AgentObservation
 			return 0;
 		}
 
-		into[0] = Math.Clamp(self.Grenades, 0, SimConfig.MaxGrenades);
+		into[0] = Math.Clamp(self.Grenades, 0, Rig.MaxGrenades);
 		into[1] = Math.Clamp(weapon.Reserve, -1, KitFlags.MaxReserve);
 		into[2] = Math.Clamp(weapon.ReserveMax, -1, KitFlags.MaxReserve);
 		into[3] = Math.Clamp(self.Armour, 0, KitFlags.MaxArmourPoints);
@@ -278,7 +353,31 @@ public static class AgentObservation
 		into[5] = Math.Clamp(self.ArmourTier, 0, (int)BodyArmourTier.Heavy);
 		into[6] = Math.Clamp(self.LoadKg, 0f, MaxLoadKg);
 		into[7] = Math.Clamp(self.LoadScale, Loadout.MinSpeedScale, Loadout.MaxSpeedScale);
+		into[8] = Math.Clamp(self.PistolReserve, -1, KitFlags.MaxPistolReserve);
+		into[9] = Math.Clamp(self.PistolReserveMax, 0, KitFlags.MaxPistolReserve);
+		into[10] = Math.Clamp(weapon.KickRadians * 180f / MathF.PI, 0f, MaxKickDegrees);
+		into[11] = Math.Clamp(weapon.KickPerShotRadians * 180f / MathF.PI, 0f, MaxKickDegrees);
+
+		int at = 12;
+		for (int i = 0; i < ArmourOrder.Length; i++)
+		{
+			BodyArmourState piece = self.Pieces[ArmourOrder[i]];
+			into[at++] = Math.Clamp((int)piece.Tier, 0, (int)BodyArmourTier.Heavy);
+			into[at++] = Math.Clamp(piece.Points, 0, KitFlags.MaxArmourPoints);
+			into[at++] = Math.Clamp(BodyArmour.MaxPoints(ArmourOrder[i], piece.Tier), 0, KitFlags.MaxArmourPoints);
+		}
+
 		return ExtraFloats;
+	}
+
+	/// <summary>
+	/// A piece's points as a share of its tier's full points (§4.2): 0 for no piece, so a
+	/// spent piece and none read alike — the extras' <c>self.armour.*.tier</c> tells them apart.
+	/// </summary>
+	public static float ArmourFraction(in BodyArmourState piece, HitRegion region)
+	{
+		int max = BodyArmour.MaxPoints(region, piece.Tier);
+		return max > 0 ? Math.Clamp(piece.Points / (float)max, 0f, 1f) : 0f;
 	}
 
 	/// <summary>Where a named run starts, or -1. For tests and for readable assertions.</summary>
@@ -348,13 +447,19 @@ public static class AgentObservation
 			Next("objective.strategist_nodes", 1, 0f, 1f),
 			Next("objective.contested_nodes", 1, 0f, 1f),
 
-			// Kit (docs/LOADOUT.md §9, L8): appended, so every float before it keeps the
-			// offset obs-3 gave it.
-			Next("kit.grenades", 1, 0f, 1f),
+			// Kit (docs/LOADOUT_V2.md §9, gdpyr-agent-obs-5): eleven floats in place of obs-4's
+			// five, at the end, so every float before it keeps the offset obs-3 gave it.
 			Next("kit.reserve", 1, 0f, 1f),
-			Next("kit.armour", 1, 0f, 1f),
-			Next("kit.armour_tier", 1, 0f, 1f),
+			Next("kit.pistol_reserve", 1, 0f, 1f),
+			Next("kit.grenades", 1, 0f, 1f),
+			Next("kit.armour.helmet", 1, 0f, 1f),
+			Next("kit.armour.vest", 1, 0f, 1f),
+			Next("kit.armour.neck", 1, 0f, 1f),
+			Next("kit.armour.arms", 1, 0f, 1f),
+			Next("kit.armour.groin", 1, 0f, 1f),
+			Next("kit.armour.legs", 1, 0f, 1f),
 			Next("kit.load_scale", 1, Loadout.MinSpeedScale / Loadout.MaxSpeedScale, 1f),
+			Next("kit.kick", 1, 0f, 1f),
 		};
 	}
 
@@ -478,16 +583,23 @@ public static class AgentObservation
 		into[at++] = Math.Clamp(objective.ContestedNodes / (float)SimConfig.MaxResourceNodes, 0f, 1f);
 
 		// ---- kit ------------------------------------------------------------
-		// The primary's reserve, not the hand's: with the pistol up, which reloads forever,
-		// the slot already says so, and this says whether the primary is worth going back to.
-		into[at++] = Math.Clamp(self.Grenades / (float)SimConfig.MaxGrenades, 0f, 1f);
+		// The primary's reserve and the pistol's, not the hand's: each says whether that
+		// weapon is worth going back to whatever is up.
 		into[at++] = self.PrimaryReserveMax > 0
 			? Math.Clamp(self.PrimaryReserve / (float)self.PrimaryReserveMax, 0f, 1f)
 			: 0f;
-		into[at++] = self.ArmourMax > 0 ? Math.Clamp(self.Armour / (float)self.ArmourMax, 0f, 1f) : 0f;
-		into[at++] = Math.Clamp(self.ArmourTier / (float)BodyArmourTier.Heavy, 0f, 1f);
+		into[at++] = self.PistolReserveMax > 0
+			? Math.Clamp(self.PistolReserve / (float)self.PistolReserveMax, 0f, 1f)
+			: 0f;
+		into[at++] = Math.Clamp(self.Grenades / (float)Rig.MaxGrenades, 0f, 1f);
+		for (int i = 0; i < ArmourOrder.Length; i++)
+		{
+			into[at++] = ArmourFraction(self.Pieces[ArmourOrder[i]], ArmourOrder[i]);
+		}
+
 		into[at++] = Math.Clamp(self.LoadScale, Loadout.MinSpeedScale, Loadout.MaxSpeedScale)
 			/ Loadout.MaxSpeedScale;
+		into[at++] = Math.Clamp(weapon.KickRadians / KickScaleRadians, 0f, 1f);
 
 		return at;
 	}
