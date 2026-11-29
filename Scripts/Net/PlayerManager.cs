@@ -836,19 +836,19 @@ public partial class PlayerManager : Node
 			player.DemoDead = !snapshot.IsAlive;
 			player.Character.SetDeadPresentation(player.DemoDead);
 
-			// A demo has no combat state, but the kit byte says the vest (docs/LOADOUT.md §7.5).
-			player.Character.SetVestPresentation(KitFlags.Vest(snapshot.Kit));
+			// A demo has no combat state, but the record says the vest (docs/LOADOUT.md §7.5).
+			player.Character.SetVestPresentation(snapshot.Armour.Vest.Tier);
 
 			if (playback.Simulated)
 			{
 				player.Character.RestoreState(snapshot.ToCharacterState());
 
 				// The journal re-simulates the walk until the next keyframe, at the speed
-				// this one's kit allows, or a heavy player would be dragged back at every
-				// keyframe (docs/LOADOUT.md §6.3). What anyone carried in their arms is
+				// this one's kit allows — its v2 weight, from the v3 record's build, armour and
+				// rig (docs/LOADOUT_V2.md §10.3) — or a heavy player would be dragged back at
+				// every keyframe (docs/LOADOUT.md §6.3). What anyone carried in their arms is
 				// not recorded, and is left out as before.
-				player.Character.MoveSpeedScale =
-					WeaponCatalog.SpeedScaleOf(WeaponCatalog.RecordedKit(snapshot.WeaponFlags, snapshot.Kit));
+				player.Character.MoveSpeedScale = WeaponCatalog.SpeedScaleOf(WeaponCatalog.RecordedKit(snapshot));
 			}
 			else
 			{
@@ -1113,7 +1113,7 @@ public partial class PlayerManager : Node
 			Player player = _ordered[i];
 			fps_controller character = player.Character;
 			PlayerCombat combat = CombatManager.Instance?.Find(player.PeerId);
-			_snapshotScratch[count++] = new PlayerSnapshot
+			var record = new PlayerSnapshot
 			{
 				PeerId = player.PeerId,
 				Position = character.SimPosition,
@@ -1123,13 +1123,12 @@ public partial class PlayerManager : Node
 				LastInputTick = player.Queue?.AckTick ?? net.Tick,
 				StateId = character.StateId,
 				InputBufferDepth = (byte)Mathf.Clamp(player.Queue?.Depth ?? 0, 0, byte.MaxValue),
-				Health = combat?.SnapshotHealth ?? (byte)SimConfig.MaxHealth,
-				Ammo = combat?.SnapshotAmmo ?? (byte)0,
-				WeaponFlags = combat?.SnapshotFlags ?? (byte)0,
-				Reserve = combat?.SnapshotReserve ?? (ushort)0,
-				ArmourPoints = combat?.SnapshotArmour ?? (byte)0,
-				Kit = combat?.SnapshotKit ?? (byte)0,
+				Health = (byte)SimConfig.MaxHealth,
 			};
+
+			// The weapon byte and the kit (docs/LOADOUT_V2.md §10.1): the combat state's to say.
+			combat?.WriteRecord(ref record);
+			_snapshotScratch[count++] = record;
 		}
 
 		return count;

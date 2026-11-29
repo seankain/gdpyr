@@ -135,6 +135,15 @@ public sealed class DraftCatalog
 	public string ReferenceRound { get; }
 	public float ReferenceDamage { get; }
 
+	/// <summary>
+	/// What a kit in this panel's form weighs [kg], when the game weighs kits otherwise than
+	/// <see cref="Loadout.WeightKg(in LoadoutSelection, ReadOnlySpan{CarryStats})"/>: since record
+	/// v3 the game wears a v2 kit, and the catalog hands in its weight of the kit this one maps
+	/// to (<c>WeaponCatalog.FromV1</c>), so the panel's load line is the speed the player will
+	/// get. Null weighs by <see cref="Carry"/>, as the panel did.
+	/// </summary>
+	public Func<LoadoutSelection, float> Weigh { get; init; }
+
 	public string NameOf(byte id) =>
 		id == Loadout.NoPrimary ? "none" : id < Names.Length && Names[id] != null ? Names[id] : $"#{id}";
 
@@ -373,7 +382,7 @@ public sealed class LoadoutDraft
 
 	// ---- read-outs (§7.2), from §4's functions ---------------------------------
 
-	public float WeightKg => Loadout.WeightKg(Kit, _catalog.Carry);
+	public float WeightKg => _catalog.Weigh?.Invoke(Kit) ?? Loadout.WeightKg(Kit, _catalog.Carry);
 
 	public float SpeedScale => Loadout.SpeedScale(WeightKg, _catalog.ReferenceKg);
 

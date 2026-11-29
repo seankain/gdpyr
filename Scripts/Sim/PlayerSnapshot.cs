@@ -3,7 +3,8 @@ using Godot;
 namespace Gdpyr.Sim;
 
 /// <summary>
-/// One player's authoritative state at a server tick (docs/NETCODE.md §7).
+/// One player's authoritative state at a server tick (docs/NETCODE.md §7), record v3
+/// (docs/LOADOUT_V2.md §10.1).
 ///
 /// <see cref="LastInputTick"/> is the acknowledgement the whole prediction scheme
 /// turns on: it tells the owning client which of its inputs this state already
@@ -12,11 +13,11 @@ namespace Gdpyr.Sim;
 public struct PlayerSnapshot
 {
 	/// <summary>
-	/// Bytes on the wire: 4 + 6 + 6 + 2 + 2 + 4 + 1 + 1 + 1 + 1 + 1, and since the
-	/// loadout's record v2 (docs/LOADOUT.md §6.1) 2 + 1 more: the spare rounds and vest
-	/// points, and the kit.
+	/// Bytes on the wire: 4 + 6 + 6 + 2 + 2 + 4 + 1 + 1 + 1 + 1 + 1 for the body and the
+	/// weapon byte, and since record v3 (LR-D20) 13 for the kit (<see cref="KitFlags"/>): the
+	/// build 2, the spare rounds and grenades 3, the armour tiers 1 and points 4, the rig 3.
 	/// </summary>
-	public const int SizeBytes = 32;
+	public const int SizeBytes = 42;
 
 	public int PeerId;
 	public Vector3 Position;
@@ -46,17 +47,33 @@ public struct PlayerSnapshot
 	/// <summary>Rounds in the equipped weapon's magazine, for the owner's HUD.</summary>
 	public byte Ammo;
 
-	/// <summary>Equipped slot and reload state, packed (see <see cref="WeaponFlags"/>).</summary>
+	/// <summary>
+	/// Equipped slot, reload state, team and the primary's fire mode, packed (see
+	/// <see cref="Sim.WeaponFlags"/>). Its platform bits are <see cref="Build"/>'s: the codec
+	/// writes those from the build, and a decoded record's build is read from them.
+	/// </summary>
 	public byte WeaponFlags;
+
+	/// <summary>The primary as a build (LR-D2); none for no primary. Its start mode is the life's, its current mode <see cref="WeaponFlags"/>'.</summary>
+	public PrimaryBuild Build;
 
 	/// <summary>The primary's spare rounds, for the owner's HUD and prediction; up to <see cref="KitFlags.MaxReserve"/>.</summary>
 	public ushort Reserve;
 
-	/// <summary>The vest's points left (docs/LOADOUT.md §4.3); up to <see cref="KitFlags.MaxArmourPoints"/>. Zero with no vest.</summary>
-	public byte ArmourPoints;
+	/// <summary>The pistol's spare rounds (LR-D14); up to <see cref="KitFlags.MaxPistolReserve"/>.</summary>
+	public byte PistolReserve;
 
-	/// <summary>The kit, packed (see <see cref="KitFlags"/>).</summary>
-	public byte Kit;
+	/// <summary>Hand grenades left; up to <see cref="KitFlags.MaxGrenades"/>.</summary>
+	public byte Grenades;
+
+	/// <summary>
+	/// Each armour piece worn and its points (LR-D7): the vest's and the helmet's whole, each
+	/// module's to a seventh of full (<see cref="KitFlags.ModuleLevel"/>).
+	/// </summary>
+	public ArmourSet Armour;
+
+	/// <summary>The chest rig's ten slots (LR-D11), as taken; what of it is spent the counts above say.</summary>
+	public Rig Rig;
 
 	public readonly bool IsAlive => Health > 0;
 

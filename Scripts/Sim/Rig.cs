@@ -126,6 +126,48 @@ public struct Rig : IEquatable<Rig>
 	}
 
 	/// <summary>
+	/// A rig holding <paramref name="primary"/> primary spares, <paramref name="grenades"/>
+	/// grenades and <paramref name="pistol"/> pistol magazines, laid out as the default rig is:
+	/// the spares from C1 in <see cref="ConsumptionOrder"/>, then the grenades, then the pistol
+	/// magazines. A drum build's spares are drums, one to a chest pair, so at most two; the
+	/// grenades are at most <see cref="MaxGrenades"/>; whatever does not fit the ten slots is
+	/// left off. What a kit in the old form — so many magazines and grenades — is worn as
+	/// (<see cref="Loadout.FromV1"/>).
+	/// </summary>
+	public static Rig Of(int primary, int grenades, int pistol, bool drums = false)
+	{
+		var rig = Empty;
+		int slot = 0;
+		if (drums)
+		{
+			for (int pair = 0; pair < Math.Min(Math.Max(primary, 0), MaxDrums); pair++)
+			{
+				rig[2 * pair] = RigItem.Primary;
+				rig[(2 * pair) + 1] = RigItem.Primary;
+				slot += 2;
+			}
+		}
+		else
+		{
+			slot = Place(ref rig, slot, RigItem.Primary, primary);
+		}
+
+		slot = Place(ref rig, slot, RigItem.Grenade, Math.Min(grenades, MaxGrenades));
+		Place(ref rig, slot, RigItem.Pistol, pistol);
+		return rig;
+	}
+
+	private static int Place(ref Rig rig, int slot, RigItem item, int count)
+	{
+		for (int i = 0; i < count && slot < Slots; i++)
+		{
+			rig[slot++] = item;
+		}
+
+		return slot;
+	}
+
+	/// <summary>
 	/// The order spares are used in (§4.3): chest left to right, then cummerbund left to
 	/// right. Slot order, so the server and the owning client agree on which slot is spent
 	/// without sending it; it changes only what the HUD shows spent (LR-D13).

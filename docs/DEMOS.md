@@ -340,4 +340,8 @@ Stated rather than discovered:
   data map; so a version-5 demo is refused, saying "demo format version 5; this build reads 6".
   Version 7 is the sixth: the unit record grew from 14 bytes to 15 for a turret's yaw against its
   hull ([`UNIT_MODELS.md`](UNIT_MODELS.md) §4). A version-6 demo's records would misread, so it is
-  refused, saying "demo format version 6; this build reads 7".
+  refused, saying "demo format version 6; this build reads 7". Version 8 is the seventh: the player
+  record is v3, 42 bytes — the build, both spare-round pools, the grenades, every armour piece and the
+  rig ([`LOADOUT_V2.md`](LOADOUT_V2.md) §10.1) — and journal playback walks each body at the speed its
+  record's kit allows. A version-7 demo's 32-byte records would misread, so it is refused, saying
+  "demo format version 7; this build reads 8".

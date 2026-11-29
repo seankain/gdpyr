@@ -1,5 +1,5 @@
 {
-  "name": "a stripped, a default and the heaviest kit sprint 1.12, 1.00 and 0.70 as far as each other",
+  "name": "the old kit form, worn as the v2 kits it maps to: none, the rifle and the launcher's heaviest sprint 1.12, 1.00 and 0.70 as far as each other",
   "seeds": [6, 7],
   "duration_ticks": 244,
   "warmup_ticks": 60,
@@ -22,9 +22,9 @@
 
   "assert": [
     { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
-    { "metric": "observation.stripped.self.load_kg.last", "op": "==", "value": 2.0, "tolerance": 0.01 },
-    { "metric": "observation.default.self.load_kg.last", "op": "==", "value": 9.3, "tolerance": 0.01 },
-    { "metric": "observation.heaviest.self.load_kg.last", "op": "==", "value": 26.1, "tolerance": 0.01 },
+    { "metric": "observation.stripped.self.load_kg.last", "op": "==", "value": 3.9, "tolerance": 0.01 },
+    { "metric": "observation.default.self.load_kg.last", "op": "==", "value": 11.2, "tolerance": 0.01 },
+    { "metric": "observation.heaviest.self.load_kg.last", "op": "==", "value": 29.3, "tolerance": 0.01 },
     { "metric": "observation.stripped.self.load_scale.last", "op": "==", "value": 1.12, "tolerance": 0.001 },
     { "metric": "observation.default.self.load_scale.last", "op": "==", "value": 1, "tolerance": 0.001 },
     { "metric": "observation.heaviest.self.load_scale.last", "op": "==", "value": 0.70, "tolerance": 0.001 },

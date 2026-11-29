@@ -287,30 +287,41 @@ public class WeaponSimTests
 	}
 
 	[Fact]
-	public void WeaponFlagsCarryTheLargeWeapon()
+	public void WeaponFlagsCarryThePlatformAndTheFireMode()
 	{
-		// The weapon locker's half of the byte (docs/NETCODE.md §10.6): which large
-		// weapon the player carries, alongside everything else it already said.
-		for (int choice = 0; choice < SimConfig.LargeWeaponChoices; choice++)
+		// Record v3's half of the byte (docs/LOADOUT_V2.md §10.1): the build's platform and
+		// the primary's fire mode, alongside everything else it already said.
+		foreach (Platform platform in new[] { Platform.None, Platform.Rifle, Platform.Pump })
 		{
-			byte packed = WeaponFlags.Pack(1, reloading: true, Team.GroundForce, choice);
-			Assert.Equal(choice, WeaponFlags.LargeChoice(packed));
-			Assert.Equal(1, WeaponFlags.Slot(packed));
-			Assert.True(WeaponFlags.IsReloading(packed));
-			Assert.Equal(Team.GroundForce, WeaponFlags.TeamOf(packed));
+			foreach (FireMode mode in new[] { FireMode.Semi, FireMode.Auto })
+			{
+				byte packed = WeaponFlags.Pack(1, reloading: true, Team.Strategist, platform, mode);
+				Assert.Equal(platform, WeaponFlags.PlatformOf(packed));
+				Assert.Equal(mode, WeaponFlags.ModeOf(packed));
+				Assert.Equal(1, WeaponFlags.Slot(packed));
+				Assert.True(WeaponFlags.IsReloading(packed));
+				Assert.Equal(Team.Strategist, WeaponFlags.TeamOf(packed));
+				Assert.Equal(0, packed & 0x80);
+			}
 		}
+
+		// A pump says semi: it has no selector, and fires in its own mode.
+		Assert.Equal(FireMode.Semi, WeaponFlags.ModeOf(WeaponFlags.Pack(2, false, Team.GroundForce, Platform.Pump, FireMode.Pump)));
 	}
 
 	[Fact]
-	public void WeaponFlagsThatDoNotSayWhichLargeWeaponSayNothing()
+	public void WeaponFlagsWithNoPlatformSayNoPrimary()
 	{
-		// Every byte written before the locker existed — every demo recorded before
-		// it — has zeros there, and must not be read as "the first choice".
-		Assert.Equal(-1, WeaponFlags.LargeChoice(WeaponFlags.Pack(2, reloading: false, Team.GroundForce)));
-		Assert.Equal(-1, WeaponFlags.LargeChoice(0));
-		Assert.Equal(-1, WeaponFlags.LargeChoice(WeaponFlags.Pack(2, false, Team.GroundForce, -1)));
-		Assert.Equal(-1, WeaponFlags.LargeChoice(
-			WeaponFlags.Pack(2, false, Team.GroundForce, SimConfig.LargeWeaponChoices)));
+		Assert.Equal(Platform.None, WeaponFlags.PlatformOf(WeaponFlags.Pack(2, reloading: false, Team.GroundForce)));
+		Assert.Equal(Platform.None, WeaponFlags.PlatformOf(0));
+
+		// The two bits' fourth value is no platform this build has; a kit read from it is sanitized.
+		Assert.Equal((Platform)3, WeaponFlags.PlatformOf(0x30));
+		Assert.Equal(PrimaryBuild.Default, PrimaryBuild.Sanitize(new PrimaryBuild { Platform = (Platform)3 }, PrimaryParts.Plan));
+
+		byte flags = WeaponFlags.Pack(2, true, Team.GroundForce, Platform.Rifle, FireMode.Auto);
+		Assert.Equal(Platform.Pump, WeaponFlags.PlatformOf(WeaponFlags.WithPlatform(flags, Platform.Pump)));
+		Assert.Equal(flags & 0xCF, WeaponFlags.WithPlatform(flags, Platform.Pump) & 0xCF);
 	}
 
 	[Fact]
@@ -319,7 +330,7 @@ public class WeaponSimTests
 		// Bits 0-3 are where they always were, so an old byte decodes to the same slot,
 		// reload and side it always did.
 		byte old = WeaponFlags.Pack(2, reloading: true, Team.Strategist);
-		byte now = WeaponFlags.Pack(2, reloading: true, Team.Strategist, largeChoice: 2);
+		byte now = WeaponFlags.Pack(2, reloading: true, Team.Strategist, Platform.Pump, FireMode.Auto);
 		Assert.Equal(old, (byte)(now & 0x0F));
 	}
 

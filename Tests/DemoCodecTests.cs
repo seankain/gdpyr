@@ -86,18 +86,20 @@ public class DemoCodecTests
 	[InlineData(4)]
 	[InlineData(5)]
 	[InlineData(6)]
-	public void TheVersionIsSeven_SinceAUnitRecordCarriesATurret_AndAnOlderDemoIsRefusedWithItsReason(int older)
+	[InlineData(7)]
+	public void TheVersionIsEight_SinceThePlayerRecordIsV3_AndAnOlderDemoIsRefusedWithItsReason(int older)
 	{
-		// docs/UNIT_MODELS.md §4: the unit record grew to 15 bytes for a turret's yaw, and a
-		// version-6 demo's 14-byte records would misread. Refused, saying why, as version 6 refused
-		// version 5 (docs/LEVEL_EDITOR.md §9.6), version 5 refused version 4 (docs/GROUND_VEHICLES.md
-		// §7.4) and version 4 refused version 3's 29-byte player records (docs/LOADOUT.md §6.3).
-		Assert.Equal(7, DemoFormat.Version);
+		// docs/LOADOUT_V2.md §10.3: the player record grew to 42 bytes with the build, the armour
+		// set and the rig, and a version-7 demo's 32-byte records would misread. Refused, saying
+		// why (D34 (a)), as version 7 refused version 6's 14-byte unit records (docs/UNIT_MODELS.md
+		// §4), version 6 refused version 5 (docs/LEVEL_EDITOR.md §9.6), version 5 refused version 4
+		// (docs/GROUND_VEHICLES.md §7.4) and version 4 refused version 3 (docs/LOADOUT.md §6.3).
+		Assert.Equal(8, DemoFormat.Version);
 
 		DemoHeader old = Header();
 		old.Version = (byte)older;
 		Assert.False(old.IsPlayable(out string reason));
-		Assert.Equal($"demo format version {older}; this build reads 7", reason);
+		Assert.Equal($"demo format version {older}; this build reads 8", reason);
 	}
 
 	[Fact]

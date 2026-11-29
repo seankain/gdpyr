@@ -63,12 +63,22 @@ public readonly struct ProjectileStats
 	/// </summary>
 	public readonly bool MakesSmoke;
 
+	/// <summary>
+	/// What the round does against a piece of body armour's protection class
+	/// (docs/LOADOUT_V2.md LR-D9): 1 for every round that existed before builds — the units'
+	/// 5.56 and 7.62 included, which therefore meet armour exactly as they did (§4.6) — and
+	/// the receiver's for a build's round: .300 1.5, .308 3.0, .50 5.0, buckshot and HESH 0.
+	/// Never negative. Read by the damage rule from LR4; a blast ignores it.
+	/// </summary>
+	public readonly float Penetration;
+
 	public ProjectileStats(in ProjectileParams physics, float muzzleVelocity, float damage,
 		float explosionRadiusMeters = 0f, float explosionDamage = 0f,
 		float lifetimeSeconds = SimConfig.MaxProjectileLifetimeSeconds, float sweepRadiusMeters = 0f,
 		bool fused = false, float vehicleDamageScale = 1f, float structureDamageScale = 1f,
-		float vehicleImpactDamage = 0f, bool makesSmoke = false)
+		float vehicleImpactDamage = 0f, bool makesSmoke = false, float penetration = DefaultPenetration)
 	{
+		Penetration = float.IsFinite(penetration) ? MathF.Max(penetration, 0f) : DefaultPenetration;
 		MakesSmoke = makesSmoke;
 		Physics = physics;
 		MuzzleVelocity = MathF.Max(muzzleVelocity, 0f);
@@ -82,6 +92,9 @@ public readonly struct ProjectileStats
 		StructureDamageScale = MathF.Max(structureDamageScale, 0f);
 		VehicleImpactDamage = float.IsFinite(vehicleImpactDamage) ? MathF.Max(vehicleImpactDamage, 0f) : 0f;
 	}
+
+	/// <summary>A round's penetration when it names none: the 5.56's, at which every vest meets it as before builds (LR-D9).</summary>
+	public const float DefaultPenetration = 1f;
 
 	/// <summary>A direct hit's damage on a crew vehicle (GV-D10): <see cref="VehicleImpactDamage"/> when the round has one, else <see cref="Damage"/>.</summary>
 	public float DirectDamageAgainstCrewVehicle => VehicleImpactDamage > 0f ? VehicleImpactDamage : Damage;
@@ -260,9 +273,13 @@ public sealed class ProjectileSim
 	/// on a server it is the shooter's one-way latency, so the shot arrives where
 	/// they aimed (docs/NETCODE.md §4.3); on a client it is the gap between the
 	/// spawn tick and the tick being rendered.
+	///
+	/// <paramref name="muzzleVelocityScale"/> is a build's barrel's factor on its round's
+	/// muzzle velocity (docs/LOADOUT_V2.md §6.1), which every peer reads off the spawn record;
+	/// 1 — the default — for every other shot. Not finite or not above zero is 1.
 	/// </summary>
 	public bool TrySpawn(uint id, uint spawnTick, int ownerPeerId, byte definitionId, Vector3 origin,
-		Vector3 direction, int catchUpTicks, out int index)
+		Vector3 direction, int catchUpTicks, out int index, float muzzleVelocityScale = 1f)
 	{
 		index = -1;
 		if (direction == Vector3.Zero)
@@ -284,7 +301,8 @@ public sealed class ProjectileSim
 			OwnerPeerId = ownerPeerId,
 			DefinitionId = definitionId,
 			Position = origin,
-			Velocity = direction.Normalized() * stats.MuzzleVelocity,
+			Velocity = direction.Normalized() * stats.MuzzleVelocity
+				* (float.IsFinite(muzzleVelocityScale) && muzzleVelocityScale > 0f ? muzzleVelocityScale : 1f),
 			Origin = origin,
 			Age = 0f,
 			PendingCatchUpTicks = Math.Clamp(catchUpTicks, 0, SimConfig.MaxProjectileCatchUpTicks),
@@ -295,10 +313,11 @@ public sealed class ProjectileSim
 
 	/// <summary>Spawns with a server-allocated id.</summary>
 	public uint Spawn(uint spawnTick, int ownerPeerId, byte definitionId, Vector3 origin, Vector3 direction,
-		int catchUpTicks)
+		int catchUpTicks, float muzzleVelocityScale = 1f)
 	{
 		uint id = ReserveId();
-		return TrySpawn(id, spawnTick, ownerPeerId, definitionId, origin, direction, catchUpTicks, out _) ? id : 0u;
+		return TrySpawn(id, spawnTick, ownerPeerId, definitionId, origin, direction, catchUpTicks, out _,
+			muzzleVelocityScale) ? id : 0u;
 	}
 
 	/// <summary>

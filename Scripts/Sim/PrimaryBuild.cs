@@ -108,6 +108,20 @@ public struct PrimaryBuild : IEquatable<PrimaryBuild>
 	/// <summary>The default pump (§4.1): 12 ga · standard barrel · full stock · full tube.</summary>
 	public static PrimaryBuild DefaultPump => Pump(Receiver12Gauge, BarrelStandard, StockFull, TubeFull);
 
+	/// <summary>
+	/// The marksman build, which replaces the DMR (§4.1, §8): .308 · marksman barrel · standard
+	/// stock · sniper · 10, in semi. What the DMR maps to where the old kit form names it
+	/// (§9, the bots' marksman role until LR9).
+	/// </summary>
+	public static PrimaryBuild Marksman =>
+		Rifle(Receiver308, BarrelMarksman, StockStandard, OpticSniper, MagazineStandard, FireMode.Semi);
+
+	/// <summary>
+	/// The HESH build, which takes the launcher's job (LR-D6, §8): 2-bore HESH · standard barrel
+	/// · full stock · full tube. What the launcher maps to where the old kit form names it.
+	/// </summary>
+	public static PrimaryBuild Hesh => Pump(ReceiverHesh, BarrelStandard, StockFull, TubeFull);
+
 	public static PrimaryBuild Rifle(byte receiver, byte barrel, byte stock, byte optic, byte magazine,
 		FireMode mode = FireMode.Auto) => new()
 	{

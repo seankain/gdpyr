@@ -123,8 +123,36 @@ public class KitRequestTests
 		Assert.Equal(KitRefusal.None, refusal);
 		Assert.True(KitRequest.TryRead(7, out refusal));
 		Assert.Equal(KitRefusal.Seated, refusal);
-		Assert.False(KitRequest.TryRead(8, out _));
+		Assert.True(KitRequest.TryRead(8, out refusal));
+		Assert.Equal(KitRefusal.BadBuild, refusal);
+		Assert.True(KitRequest.TryRead(9, out refusal));
+		Assert.Equal(KitRefusal.RigFull, refusal);
+		Assert.False(KitRequest.TryRead(10, out _));
 		Assert.False(KitRequest.TryRead(255, out _));
+	}
+
+	[Fact]
+	public void ABadBuildAndAFullRig_AreAppended_AndRefusedBeforeAnythingAboutTheAsker()
+	{
+		// docs/LOADOUT_V2.md §5.2, §10.2: appended to the wire byte, so every refusal before
+		// them keeps its number; a kit that could never be honoured is refused as such, dead
+		// or alive, at the locker or not.
+		Assert.Equal(8, (int)KitRefusal.BadBuild);
+		Assert.Equal(9, (int)KitRefusal.RigFull);
+		Assert.Equal("bad_build", KitRequest.CodeOf(KitRefusal.BadBuild));
+		Assert.Equal("rig_full", KitRequest.CodeOf(KitRefusal.RigFull));
+
+		foreach (KitRefusal fault in new[] { KitRefusal.BadBuild, KitRefusal.RigFull, KitRefusal.Invalid })
+		{
+			Assert.Equal(fault, KitRequest.Check(new KitSituation(false, true, CarryKind.Gun,
+				float.PositiveInfinity, false, 1000, 999, seated: true, kitFault: fault)));
+			Assert.Equal(fault, KitRequest.Check(new KitSituation(true, false, CarryKind.None, 0f, false, 1000, 0,
+				kitFault: fault)));
+		}
+
+		// A fault that is not the kit's is not one the kit is refused for.
+		Assert.Equal(KitRefusal.None, KitRequest.Check(new KitSituation(true, false, CarryKind.None, 0f, true, 1000, 0,
+			kitFault: KitRefusal.Dead)));
 	}
 
 	[Fact]

@@ -156,7 +156,8 @@ public class MuzzleTests
 			weapons++;
 		}
 
-		Assert.Equal(21, weapons);
+		// Twenty-one, and LR2's five receivers (docs/LOADOUT_V2.md LR-D3).
+		Assert.Equal(26, weapons);
 	}
 
 	// ---- how far from the camera (§2) ----------------------------------------------------

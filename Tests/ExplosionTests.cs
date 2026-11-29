@@ -491,7 +491,8 @@ public class ExplosionTests
 			}
 		}
 
-		Assert.Equal(7, explosive);
+		// Seven, and LR2's HESH round (docs/LOADOUT_V2.md §4.6), drawn as the launcher's.
+		Assert.Equal(8, explosive);
 	}
 
 	private static float Value(Dictionary<string, string> file, string key) =>

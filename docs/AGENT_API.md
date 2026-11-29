@@ -85,7 +85,9 @@ slot, a ticket when it dies, a row in the scoreboard — it keeps. `PlayerManage
 and one attached policy is, on the wire, a round with seven players.
 
 The loadout is the bot's, by roster slot: rifle, DMR, launcher, DMR, rifle, launcher
-(`BotDirector.Equip`). A scenario's first seat carries a rifle and its third a launcher — which
+(`BotDirector.Equip`) — since [`LOADOUT_V2.md`](LOADOUT_V2.md) LR3 worn as the builds their jobs went
+to: the default build, the marksman build (`.308 · marksman · standard stock · sniper`) and the
+2-bore HESH pump. A scenario's first seat carries the rifle and its third the HESH pump — which
 `Tests/Scenarios/armour_small_arms.json` relies on — and a seat that wants something else can walk to
 a weapon locker and ask for a kit with the `loadout` op (§7.1, [`LOADOUT.md`](LOADOUT.md) §5.3), through
 the validator a person's request goes through. A kit taken there is also the next spawn's, so a
@@ -361,7 +363,8 @@ the magazine is counted at all. The kit block's `kit.reserve` is the reserve fra
 there is a reserve.
 
 **Beyond the vector, since LOADOUT.md L1:** `self.grenades`, `weapon.reserve` (spare rounds for the
-weapon in the hands, −1 for one that reloads forever) and `weapon.reserve_max` (what the kit's
+weapon in the hands, −1 for one that reloads forever — since LOADOUT_V2 LR3 the pistol's are its rig's
+pistol magazines, twelve each, LR-D14) and `weapon.reserve_max` (what the kit's
 pouches hold for it full, −1 for unlimited), in raw units, published as the ground schema's
 `extras` block. Every JSON observation carries them by name; a packed one only when the session's
 `hello` asked (`"extras": true`), after the vector and any planes, with flag bit 3 (8) set. So
@@ -540,7 +543,7 @@ obtained by cheating is not a result about this game.
 | `step` | → ← | stepped mode: advance N ticks, return each attached seat's observation |
 | `reset` | → ← | end the round now and start a fresh one. The `seed` labels the episode and is echoed on `round_start`; it does not determine it (§3.1). Every attached ground seat respawns in the kit it was attached with (§2). Scenarios are M7 |
 | `spawn` | → ← | place one of this session's seats, or a unit, where a scenario asked for it (§9.1). M7. A crew vehicle too, free and outside the kiosk's cap — `{"op":"spawn","vehicle":"4x4","at":[x,y,z],"yaw":0,"health":600}`, answered with its slot — and a seat placement may sit in one, `"vehicle_seat":{"vehicle":0,"role":"gunner"}`, seated by the server directly ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
-| `loadout` | → ← | a kit for one of this session's ground seats: `{"op":"loadout","seat":3,"kit":{"primary":"launcher","magazines":3,"grenades":2,"armour":"medium"},"when":"locker"}`. `locker` (the default) takes it at the weapon locker the seat stands at, through the one validator a person's request and a bot's go through; `spawn` keeps it for the next spawn. The answer is `"applied": true`, or `false` with `refusal` — `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`, `too_soon` ([`LOADOUT.md`](LOADOUT.md) §5.3, §6.2) — which is an answer, not an error; a kit of the wrong shape is `bad_request`, one that breaks a loadout rule `invalid`, as for `spawn` |
+| `loadout` | → ← | a kit for one of this session's ground seats: `{"op":"loadout","seat":3,"kit":{"primary":"launcher","magazines":3,"grenades":2,"armour":"medium"},"when":"locker"}`. `locker` (the default) takes it at the weapon locker the seat stands at, through the one validator a person's request and a bot's go through; `spawn` keeps it for the next spawn. The answer is `"applied": true`, or `false` with `refusal` — `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`, `too_soon` ([`LOADOUT.md`](LOADOUT.md) §5.3, §6.2) — which is an answer, not an error; a kit of the wrong shape is `bad_request`, one that breaks a loadout rule `invalid`, as for `spawn`. **The kit's v2 form** ([`LOADOUT_V2.md`](LOADOUT_V2.md) §9, since LR3) is accepted beside the old one: `"kit":{"build":{"platform":"rifle","receiver":"308","barrel":"marksman","stock":"standard","optic":"sniper","magazine":"standard","mode":"semi"},"armour":{"helmet":"standard","vest":"medium","modules":["neck"]},"rig":["primary","primary","primary","primary","pistol","pistol","grenade",null,null,null]}` — a pump takes `tube` for `optic` and `magazine`; what is left out is the default kit's. A v2 kit that breaks a rule is refused with the validator's own code, `bad_build`, `rig_full` or `invalid` (LR-D21), at the locker as an answer and elsewhere as the error. The old form is worn as the builds its primaries' jobs went to: the rifle the default build, `dmr` the marksman build, `launcher` the HESH pump, with the default kit's standard helmet and two pistol magazines. Every answer that echoes a kit gives `kit` in the old form and, additively, `kit_v2` in the new |
 | `vehicle` | → ← | a crew vehicle asked for at the vehicle kiosk by one of this session's ground seats: `{"op":"vehicle","seat":3,"kind":"4x4"}`, through the validator a person's panel goes through (`KioskRules.Check`), paced the same way, and a `vehicle_requested` event either way. The answer's `taken` says whether it went on its pad — then `vehicle` is its slot — and `answer` is `taken` or the refusal's code (`not_at_kiosk`, `out`, `not_ready`, …): an answer, not an error ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
 | `list_vehicles` | → ← | every crew vehicle — `slot`, `type`, `x`, `y`, `z`, `yaw`, `health`, `speed`, `destroyed`, `airborne`, `from_kiosk`, and its `seats`' `role` and `peer` — as the vehicle record carries them, and each kind's line at the kiosk (`ready`, `out`, `counting` with `seconds_left`, `disabled`). Named for a strategist seat this session holds, only what its side sees, unless the server is omniscient; with no seat, every one, the control plane's view as `state_hash`'s is (GV7) |
 | `events` | → ← | every event since a tick (§8) |
@@ -875,7 +878,9 @@ of assertions. It is checked into the repo beside the tests.
 
 **A ground seat can carry a kit** (LOADOUT.md §9): `"kit": {"primary": "rifle", "magazines": 0,
 "grenades": 0, "armour": "none"}`, any field left out being the default kit's (rifle, five
-magazines, three grenades, no vest). It is checked when the file is read — a primary or vest there
+magazines, three grenades, no vest) — or, since [`LOADOUT_V2.md`](LOADOUT_V2.md) LR3, the kit's v2 form
+(`build`, `armour`, `rig`, §7.1's `loadout`), sent as written and checked by the server
+(`Tests/Scenarios/weight_speed_v2.json`). It is checked when the file is read — a primary or vest there
 is none of, more than three grenades, more than nine pouches, or magazines with no primary — and
 sent with the seat's `spawn` op (with no `spawn` entry, a `spawn` that names no `at` and only
 equips), which equips it and makes it the seat's respawn kit, and the kit `reset` gives it back; the
@@ -887,7 +892,8 @@ the rest of `spawn`.
 once, on the step's first tick and before that tick's action, and answered before the tick is
 stepped — not in the warmup, before the seat has been placed. A refusal is a result, not a harness
 failure: `counters.loadouts_applied` and `counters.loadouts_refused` count the answers, and
-`counters.loadouts_refused.<code>` each refusal by its code (`not_at_locker`, `too_soon`, …). The
+`counters.loadouts_refused.<code>` each refusal by its code (`not_at_locker`, `too_soon`, `bad_build`,
+`rig_full`, …). The
 trace has every answer.
 
 **A window that waits on ground bots walking is sized for the slowest one.** Since LOADOUT.md L4 a

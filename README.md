@@ -50,7 +50,8 @@ dedicated-server authoritative.
   `E`, which is also the death screen's editor of the next spawn's kit; bots that rearm at the
   locker when they run dry, in kits for their roles; and the kit in the agent observation's
   vector, `gdpyr-agent-obs-4`
-- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — planned, not built: one loadout screen reachable from
+- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — LR0–LR3 built (the rules, the receivers and parts as
+  catalog resources, the player record v3 with the whole kit, demo format 8), the rest planned: one loadout screen reachable from
   the main menu, the pause menu, the death screen and the locker; the rifle and the DMR as one rifle
   built from stock, optic, receiver (5.56, .300, .308, .50), magazine, barrel and bipod; a pump
   action (12 ga or 2-bore HESH) in place of the launcher; helmet, vest and neck, arm, groin and leg

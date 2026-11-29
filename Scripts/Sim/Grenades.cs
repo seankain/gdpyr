@@ -27,10 +27,13 @@ public struct GrenadeState
 
 	public readonly bool HasAny => Count > 0;
 
-	/// <summary>A fresh life's grenades, clamped to what the snapshot can count (<see cref="SimConfig.MaxGrenades"/>).</summary>
+	/// <summary>
+	/// A fresh life's grenades, clamped to what a rig holds (<see cref="Rig.MaxGrenades"/>,
+	/// docs/LOADOUT_V2.md LR-D11), which the record's three bits count (<see cref="KitFlags.MaxGrenades"/>).
+	/// </summary>
 	public static GrenadeState Full(int count) => new()
 	{
-		Count = (byte)Math.Clamp(count, 0, SimConfig.MaxGrenades),
+		Count = (byte)Math.Clamp(count, 0, Rig.MaxGrenades),
 	};
 }
 

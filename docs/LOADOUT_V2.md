@@ -1,6 +1,7 @@
 # Ground-force loadout v2: the loadout screen, primary builds, armour by region, the chest rig — design plan
 
-Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2); LR2 onward not built.** Planned from the code at
+Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3 built (§11.3,
+§11.4); LR4 onward not built.** Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -670,6 +671,109 @@ Where LR1 departs from the issues as written, after the sign-off:
   (`PrimaryParts.Plan`); a pump has no aimed cone of its own, so its pattern is its spread
   aimed; a pistol grip's magnification is 1 (D42 decides whether it can aim, #123); a shot's
   pattern step is its index in the life, not in the burst.
+
+### 11.3 LR2 — result (#119)
+
+**Done: the receivers, their rounds and the parts table are catalog resources** (D27–D30 at their
+defaults, (a) each).
+
+- **Receivers are catalog weapons.** The 5.56 is the rifle, id 3, whose file gains the receiver's
+  fields; .300, .308, .50, 12 ga and 2-bore HESH are appended as ids 21–25
+  (`Weapons/rifle_300`, `rifle_308`, `rifle_50`, `pump_12ga`, `pump_hesh`). A receiver's file carries
+  its own numbers — kick, recovery, yaw pattern, receiver and standard-barrel weight, magazine or tube
+  capacities and their weights, the pump's carrier, the aim time it adds — and its round carries the
+  damage, penetration, muzzle velocity and blast (`WeaponDefinition.ToReceiverPart`). The rest of the
+  file, its weapon numbers, is its **reference build**'s: standard barrel, telescoping stock, reflex,
+  standard magazine for a rifle; standard barrel, full stock, full tube for a pump
+  (`WeaponCatalog.ReferenceBuild`). So a demo, a unit or an old request naming the id gets the gun the
+  build is, and `WeaponCatalog.ReferenceMismatch` checks it for every receiver at every load — for the
+  5.56, "the default build's stats from the catalog equal `rifle.tres`". `RifleReceivers` and
+  `PumpReceivers` map a build's receiver byte to its id, protocol tables as `LargeWeapons` was.
+- **Rounds.** `ProjectileDefinition.Penetration`, default 1.0, carried to `ProjectileStats`. Every
+  older round's file is unchanged, so the units' LMG (`rifle_556`) and marksman (`dmr_762`) meet armour
+  as before. New: `rifle_300` (1.5), `rifle_308` (3.0, `dmr_762`'s ballistics), `rifle_50` (5.0),
+  `buckshot_12` (0), `hesh_2bore` (150 direct, 80 over 3 m, drawn as the launcher's blast).
+- **Parts.** `Weapons/primary/parts.tres` (`PrimaryPartsDefinition` of `PrimaryPartDefinition`s): the
+  barrels, stocks, optics and shared numbers. `WeaponCatalog.Parts` is built from it and the receivers;
+  a missing file or receiver is an error and the plan's table stands in.
+- **Catalog.** `StatsOf` and `CarryFor` take a build; `ReceiverOf`, `PlatformOf`. The DMR (2) and the
+  launcher (4) leave the panel's primaries and keep their ids.
+- **Verified.** `PrimaryCatalogTests`: each receiver's and the parts file's numbers against the plan's
+  table, each receiver its reference build, the build tables from the files, no older round naming a
+  penetration. `scripts/primary-catalog-checks.sh`: a headless listen boot loads all 26 weapons and the
+  parts, 36 of 36 facts, no error logged. Sound and flyby kinds for the new receivers are placeholders
+  (.300 the rifle's, .308 and 12 ga the DMR's, .50 the heavy gun's, HESH the launcher's) until LR8.
+
+### 11.4 LR3 — result (#120)
+
+**Done: the game wears v2 kits; the record is v3, the kit requests carry the whole kit, a shot its
+barrel, and demos are version 8** (D31–D34 at their defaults, (a) each).
+
+- **Record v3, 42 B**, as §10.1 (`KitFlags`, `WeaponFlags`, `SnapshotCodec`), with two choices the
+  table left open: the build word's bit 11 is the build's start mode, so the record says the whole kit
+  (byte 28's mode bit is the primary's mode now); and a module's points are a level of **sevenths**,
+  not eighths — three bits cannot say both none and full eighths — exact at none and at full and within
+  a seventh between.
+- **Kit requests.** `ClientSelectLoadout` and `ClientLockerLoadout` carry six bytes (`KitCodec`: the
+  build with its platform, the armour tiers, the rig), decoded as asked. One validator,
+  `Loadout.Check`: `bad_build` (8), `rig_full` (9) or `invalid`, refused before anything about the
+  asker, as an invalid kit was.
+- **`ProjectileSpawn`, 24 B.** The build byte: barrel 2 bits (0 for a shot that is not a build's, else
+  the barrel's index plus one), pellet pattern 1, reserved 5. Every peer flies a build's round at its
+  barrel's speed (`PrimaryParts.MuzzleVelocityFactor`). The pattern flag is carried; pellets are LR5's.
+- **Demo format 8**; version 7 is refused, saying why.
+- **The kit worn.** `PlayerCombat` holds a v2 kit: the large slot steps the build's weapon and sights
+  (`Primary`), the pistol's ammunition is finite (LR-D14), a life's grenades are its rig's (up to four),
+  the armour is a set. Until LR4 gives hits regions, every hit wears the vest by today's rule. A kit
+  taken at a locker refits by LR-D22: the same receiver and magazine keep their rounds, a piece of armour
+  kept keeps its points. `PlayerManager` scales the walk by the v2 weight against 11.2 kg, and journal
+  playback by the v3 record's kit.
+- **The old kit form, worn as builds** (§9's mapping, needed now rather than at LR9): the console's
+  `loadout`, the agent's old `loadout` form, the bots' role kits and the old panel ask in it, and
+  `WeaponCatalog.FromV1` wears the rifle as the default build, the DMR as the marksman build and the
+  launcher as the HESH pump, with the default kit's standard helmet and two pistol magazines. The old
+  default kit is exactly the new one. The panel weighs what it asks for as worn. The bots' marksman
+  role carries the marksman build and the anti-armour role the HESH pump; the locker runner asks for
+  the HESH pump.
+- **The agent's v2 kit form (§9), early.** `weight_speed_v2.json` needs kits the old form cannot say —
+  no helmet, no pistol magazines, a .308 with modules — so the `loadout`, `attach` and `spawn` ops and
+  the harness accept `{"build", "armour", "rig"}` beside the old form, and every echoed kit carries
+  `kit_v2` beside `kit`. The observation is unchanged (obs-4), but for the pistol's `weapon.reserve`,
+  which is finite now.
+- **Verified.** `dotnet test`: every field of the record at its limits (two drums' 400 rounds, the
+  pistol's 120, the heavy vest's 100 and helmet's 60, a rig's four grenades), every valid build in the
+  record and in a request, 20 000 hostile records and 50 000 hostile requests; the refusals; the old
+  form's mapping; the refit. `weight_speed_v2.json`: stripped, default and juggernaut sprint
+  1.12–1.123 : 1.00 : 0.698–0.700 (2.0, 11.2 and 33.8 kg). `scripts/loadout-wire-checks.sh`: a listen
+  host and a client behind 80 ms of jitter; the client asks for a kit no old form could say by the
+  widened request, and over a minute of play — drum bursts and reloads, the pistol emptied and reloaded
+  from its magazines, a grenade, walking and sprinting — host and client agree on both reserves, the
+  grenades, the magazine, the kit's and the body's speed scale, the rig and the build at every one of
+  3,692 input ticks both logged (the server discarded 94 late frames); the minute is a version-8 demo,
+  a version-7 copy of it is refused, and playback walks the client at its kit's speed at every tick.
+  In an earlier run, under heavier load, two runs of 11 ticks differed: a respawn the client is told of
+  a round trip late, and one pistol reload the client predicted on a frame the server did not get in
+  time, both corrected by the next record; the check allows a run of up to half a second.
+- **The scenarios.** All 70 run on this branch and, where one failed, on the commit before LR2
+  (`1e8d82a`). 60 pass. Three changed because of LR3 and are migrated: `armour_small_arms.json` (its
+  grenadier carries the HESH pump, id 25, re-aimed for 150 m/s), `no_primary_pistol.json` (the pistol's
+  spares are the rig's two magazines, not unlimited) and `technical_wreck_ejects.json` (four HESH
+  rounds wreck the technical, so the grenadier fires four and its riders get out alive; it failed
+  before LR3 as well). The other ten fail, or error, on `1e8d82a` too, on the same assertions:
+  `locker_launcher_vs_tank`, `locker_resupply`, `locker_resupply_under_fire` and
+  `htn_locker_runner_kit` stand where the weapon locker no longer is (it is at (−79.5, 91.4) on
+  `Test.tscn`); `htn_commander_trains` asks for a sniper tower on ground too steep for one;
+  `htn_squad_retreats`, `htn_strategist_digs_in`, `tactics_move_to_node`, `operative_covering_fire`
+  and `vehicle_4x4_small_arms` miss their thresholds on both. The launcher's own claims in the locker
+  scenarios are LR5's to migrate once they stand at the locker.
+- **The engine checks.** All pass on this branch but for two processes that segfault at exit after
+  every fact holds: `crew-vehicle-checks.sh net`'s driver (21 of 21; on `1e8d82a` it crashes the same
+  way and fails five facts besides) and `level-editor-checks.sh`'s `ground, slab` (2 of 2).
+  `heli-net` failed once while the scenario suite shared the machine and passed when run again.
+- **Not in LR3.** The locker's resupply still gives primary rounds, grenades and vest points only —
+  pistol magazines and the other armour pieces are #125's (D47, D48); regions, penetration and kick in
+  play are LR4's, pellets and HESH's own scenarios LR5's, the screen LR6's, role builds proper and obs-5
+  LR9's.
 
 ## 12. Risks
 

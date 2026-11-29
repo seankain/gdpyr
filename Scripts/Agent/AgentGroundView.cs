@@ -112,7 +112,7 @@ public sealed class AgentGroundView
 
 		// What the locker's resupply would fill, and up to what (docs/LOADOUT.md §9).
 		PrimaryReserve = player.Carried.Reserve,
-		PrimaryReserveMax = Loadout.ReserveFor(player.Loadout, WeaponCatalog.CarryFor(player.Loadout.Large)),
+		PrimaryReserveMax = Loadout.PrimaryReserve(player.Loadout, WeaponCatalog.Parts),
 	};
 
 	private static AgentWeaponView Weapon(PlayerCombat player, fps_controller character, uint tick)
@@ -143,11 +143,14 @@ public sealed class AgentGroundView
 			CarryingGun = carrying != CarryKind.None,
 			MountedOnGun = guns?.TryMounted(player.PeerId, out _) ?? false,
 
-			// The kit's pouches, for a weapon that has any (docs/LOADOUT.md §9).
+			// The rig's spares, for a weapon that has any (docs/LOADOUT.md §9): the build's
+			// magazines, or since LR-D14 the pistol's.
 			Reserve = state.HasUnlimitedReserve ? -1 : state.Reserve,
 			ReserveMax = state.HasUnlimitedReserve
 				? -1
-				: Loadout.ReserveFor(player.Loadout, WeaponCatalog.CarryFor(state.DefinitionId)),
+				: player.Slot == SimConfig.LargeSlot
+					? Loadout.PrimaryReserve(player.Loadout, WeaponCatalog.Parts)
+					: Loadout.PistolReserve(player.Loadout),
 		};
 	}
 

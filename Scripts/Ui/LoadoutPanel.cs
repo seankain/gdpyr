@@ -102,7 +102,10 @@ public partial class LoadoutPanel : Control
 			combat.Character.AuthoredSpeed("PlayerWalkingState"),
 			combat.Character.AuthoredSpeed("PlayerSprintingState")));
 
-		_draft.Open(mode, mode == DraftMode.Locker ? combat.Loadout : combat.PendingLoadout);
+		// The panel edits the old form (docs/LOADOUT.md §7.2) until the loadout screen replaces
+		// it (docs/LOADOUT_V2.md §7, #126): it opens on the kit as that form says it, and asks
+		// for the v2 kit its edit maps to (WeaponCatalog.FromV1), which is what is worn.
+		_draft.Open(mode, WeaponCatalog.ToV1(mode == DraftMode.Locker ? combat.Loadout : combat.PendingLoadout));
 		Visible = true;
 		InputFocus.BeginMenu();
 		Input.MouseMode = Input.MouseModeEnum.Visible;
@@ -183,11 +186,11 @@ public partial class LoadoutPanel : Control
 				// Drawn first: on the authority the answer comes back inside the request and
 				// may already have closed the panel when it returns.
 				Redraw();
-				CombatManager.Instance?.RequestLockerKit(_draft.Kit);
+				CombatManager.Instance?.RequestLockerKit(WeaponCatalog.FromV1(_draft.Kit));
 				break;
 
 			case DraftOutcome.SetNextSpawn:
-				CombatManager.Instance?.RequestLoadout(_draft.Kit);
+				CombatManager.Instance?.RequestLoadout(WeaponCatalog.FromV1(_draft.Kit));
 				Shut();
 				break;
 

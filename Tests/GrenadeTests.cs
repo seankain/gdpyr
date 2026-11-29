@@ -51,8 +51,8 @@ public class GrenadeTests
 		Assert.Equal(3, GrenadeSim.Carried);
 		Assert.Equal(3, GrenadeState.Full(GrenadeSim.Carried).Count);
 
-		// What the snapshot can count is the ceiling, whatever a definition asks for.
-		Assert.Equal(SimConfig.MaxGrenades, GrenadeState.Full(9).Count);
+		// What a rig holds is the ceiling, whatever a definition asks for (docs/LOADOUT_V2.md LR-D11).
+		Assert.Equal(Rig.MaxGrenades, GrenadeState.Full(9).Count);
 		Assert.Equal(0, GrenadeState.Full(-1).Count);
 	}
 
@@ -485,22 +485,30 @@ public class GrenadeTests
 	[Fact]
 	public void TheSnapshotCountsAPlayersGrenades()
 	{
-		for (int grenades = 0; grenades <= SimConfig.MaxGrenades; grenades++)
+		// Record v3 (docs/LOADOUT_V2.md §10.1): three bits beside the spare rounds, enough
+		// for a rig's four, where record v2 had the weapon byte's two.
+		for (int grenades = 0; grenades <= Rig.MaxGrenades; grenades++)
 		{
-			byte packed = WeaponFlags.Pack(2, reloading: true, Team.GroundForce, largeChoice: 1, grenades);
-
-			Assert.Equal(grenades, WeaponFlags.Grenades(packed));
-			Assert.Equal(2, WeaponFlags.Slot(packed));
-			Assert.True(WeaponFlags.IsReloading(packed));
-			Assert.Equal(Team.GroundForce, WeaponFlags.TeamOf(packed));
-			Assert.Equal(1, WeaponFlags.LargeChoice(packed));
+			uint spares = KitFlags.PackSpares(30, 24, grenades);
+			Assert.Equal(grenades, KitFlags.Grenades(spares));
+			Assert.Equal(30, KitFlags.Reserve(spares));
+			Assert.Equal(24, KitFlags.PistolReserve(spares));
 		}
 
-		Assert.Equal(SimConfig.MaxGrenades, WeaponFlags.Grenades(WeaponFlags.Pack(0, false, Team.GroundForce, -1, 7)));
-		Assert.Equal(0, WeaponFlags.Grenades(WeaponFlags.Pack(0, false, Team.GroundForce, -1, -2)));
+		Assert.Equal(KitFlags.MaxGrenades, KitFlags.Grenades(KitFlags.PackSpares(0, 0, 99)));
+		Assert.Equal(0, KitFlags.Grenades(KitFlags.PackSpares(0, 0, -2)));
+	}
 
-		// A byte from before grenades says none.
-		Assert.Equal(0, WeaponFlags.Grenades(WeaponFlags.Pack(1, false, Team.Strategist, 2)));
+	[Fact]
+	public void ALifeStartsWithItsRigsGrenades_UpToFour()
+	{
+		for (int grenades = 0; grenades <= Rig.MaxGrenades; grenades++)
+		{
+			Assert.Equal(grenades, GrenadeState.Full(grenades).Count);
+		}
+
+		Assert.Equal(Rig.MaxGrenades, GrenadeState.Full(9).Count);
+		Assert.Equal(0, GrenadeState.Full(-1).Count);
 	}
 
 	[Fact]

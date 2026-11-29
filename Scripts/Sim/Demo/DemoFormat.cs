@@ -123,8 +123,13 @@ public static class DemoFormat
 	///
 	/// 7: the unit record is 15 bytes, the last a turret's yaw against its hull
 	/// (docs/UNIT_MODELS.md §4). A version-6 demo's 14-byte records would misread.
+	///
+	/// 8: the player record is v3, 42 bytes (docs/LOADOUT_V2.md §10.1, LR-D20): the build in
+	/// place of the large weapon, the pistol's spare rounds, the grenades in three bits, every
+	/// armour piece and the rig. A version-7 demo's 32-byte records would misread, and its
+	/// kits are not builds, so it is refused with its reason (D34 (a)) rather than translated.
 	/// </summary>
-	public const byte Version = 7;
+	public const byte Version = 8;
 
 	/// <summary>What a header's map starts with when it is a data map, before its hash (docs/LEVEL_EDITOR.md §9.6).</summary>
 	public const string DataMapPrefix = "map:";

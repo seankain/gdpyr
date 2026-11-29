@@ -7,8 +7,14 @@ namespace Gdpyr.Sim;
 /// <summary>A shot, as it goes on the wire (docs/NETCODE.md §4.2, §7).</summary>
 public struct ProjectileSpawn
 {
-	/// <summary>Bytes on the wire: 4 + 4 + 4 + 1 + 6 + 2 + 2.</summary>
-	public const int SizeBytes = 23;
+	/// <summary>
+	/// Bytes on the wire: 4 + 4 + 4 + 1 + 6 + 2 + 2, and since docs/LOADOUT_V2.md §10.2 one more:
+	/// the shot's build byte — barrel 2 bits, pellet pattern 1, reserved 5.
+	/// </summary>
+	public const int SizeBytes = 24;
+
+	/// <summary>The most a <see cref="Barrel"/> can say: two bits.</summary>
+	public const byte MaxBarrel = 3;
 
 	public uint Id;
 	public uint SpawnTick;
@@ -22,6 +28,28 @@ public struct ProjectileSpawn
 	/// to be renormalized on arrival.
 	/// </summary>
 	public Vector3 Direction;
+
+	/// <summary>
+	/// The barrel a build's round left (docs/LOADOUT_V2.md §6.1): 0 for a shot that is not a
+	/// build's — a unit's, a mounted gun's, the pistol's, a grenade — and otherwise the build's
+	/// barrel byte plus one. Every peer scales the round's muzzle velocity by that barrel's
+	/// factor (<see cref="PrimaryParts.MuzzleVelocityFactor"/>), so all of them fly the same
+	/// trajectory from the same twenty-four bytes.
+	/// </summary>
+	public byte Barrel;
+
+	/// <summary>
+	/// The shot is buckshot's fixed pattern (LR-D18): every peer expands it into its pellets
+	/// (<see cref="Buckshot.Expand"/>) from this one record. Carried from LR3; expanded from LR5.
+	/// </summary>
+	public bool Pattern;
+
+	/// <summary>A shot's build byte for <paramref name="build"/>: its barrel and, for a pump that fires pellets, the pattern.</summary>
+	public static void ForBuild(in PrimaryBuild build, int pellets, out byte barrel, out bool pattern)
+	{
+		barrel = build.HasPrimary ? (byte)Math.Min(build.Barrel + 1, MaxBarrel) : (byte)0;
+		pattern = build.Platform == Platform.Pump && pellets > 1;
+	}
 }
 
 /// <summary>What a projectile hit, as the server reports it (docs/NETCODE.md §7).</summary>
@@ -64,7 +92,7 @@ public enum HitFlags : byte
 /// <summary>
 /// Wire format for the two per-shot messages. Both are reliable and low rate —
 /// one per trigger pull — so they are encoded individually rather than batched,
-/// but they are still quantized: a shot is 23 bytes, which is what makes
+/// but they are still quantized: a shot is 24 bytes, which is what makes
 /// replicating spawn records instead of projectile transforms worth doing at all
 /// (docs/NETCODE.md §4.2).
 ///
@@ -73,6 +101,9 @@ public enum HitFlags : byte
 /// </summary>
 public static class ProjectileCodec
 {
+	/// <summary>The build byte's pellet-pattern flag; bits 3–7 are reserved and ignored.</summary>
+	private const int PatternBit = 1 << 2;
+
 	public static byte[] EncodeSpawn(in ProjectileSpawn spawn)
 	{
 		var payload = new byte[ProjectileSpawn.SizeBytes];
@@ -96,6 +127,7 @@ public static class ProjectileCodec
 		WriteVector(into[13..], spawn.Origin);
 		BinaryPrimitives.WriteUInt16LittleEndian(into[19..], Quantize.YawToU16(yaw));
 		BinaryPrimitives.WriteInt16LittleEndian(into[21..], Quantize.PitchToI16(pitch));
+		into[23] = (byte)((spawn.Barrel & ProjectileSpawn.MaxBarrel) | (spawn.Pattern ? PatternBit : 0));
 		return ProjectileSpawn.SizeBytes;
 	}
 
@@ -118,6 +150,8 @@ public static class ProjectileCodec
 			DefinitionId = payload[12],
 			Origin = ReadVector(payload[13..]),
 			Direction = Aim.Direction(yaw, pitch),
+			Barrel = (byte)(payload[23] & ProjectileSpawn.MaxBarrel),
+			Pattern = (payload[23] & PatternBit) != 0,
 		};
 		return true;
 	}

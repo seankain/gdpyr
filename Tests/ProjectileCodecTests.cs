@@ -8,12 +8,97 @@ namespace Gdpyr.Tests;
 public class ProjectileCodecTests
 {
 	[Fact]
-	public void SpawnIsTwentyThreeBytesOnTheWire()
+	public void SpawnIsTwentyFourBytesOnTheWire()
 	{
-		// docs/NETCODE.md §7 budgets ~20 B for a shot; this is what replaces
-		// replicating a projectile's transform every tick.
-		Assert.Equal(23, ProjectileSpawn.SizeBytes);
+		// docs/NETCODE.md §7 budgets ~20 B for a shot; this is what replaces replicating a
+		// projectile's transform every tick. docs/LOADOUT_V2.md §10.2 added the build byte.
+		Assert.Equal(24, ProjectileSpawn.SizeBytes);
 		Assert.Equal(15, ProjectileHit.SizeBytes);
+	}
+
+	[Fact]
+	public void TheBuildByte_CarriesTheBarrelAndThePattern_AndIgnoresItsReservedBits()
+	{
+		for (byte barrel = 0; barrel <= ProjectileSpawn.MaxBarrel; barrel++)
+		{
+			foreach (bool pattern in new[] { false, true })
+			{
+				byte[] payload = ProjectileCodec.EncodeSpawn(new ProjectileSpawn
+				{
+					DefinitionId = 24, Direction = Vector3.Forward, Barrel = barrel, Pattern = pattern,
+				});
+				Assert.Equal(24, payload.Length);
+				Assert.Equal(0, payload[23] & 0xF8);
+				Assert.True(ProjectileCodec.TryDecodeSpawn(payload, out ProjectileSpawn decoded));
+				Assert.Equal(barrel, decoded.Barrel);
+				Assert.Equal(pattern, decoded.Pattern);
+			}
+		}
+
+		// A barrel past two bits is cut to them; a hostile byte's reserved bits read as nothing.
+		Assert.True(ProjectileCodec.TryDecodeSpawn(ProjectileCodec.EncodeSpawn(new ProjectileSpawn
+		{
+			Direction = Vector3.Forward, Barrel = 0xFF,
+		}), out ProjectileSpawn cut));
+		Assert.Equal(ProjectileSpawn.MaxBarrel, cut.Barrel);
+		byte[] hostile = ProjectileCodec.EncodeSpawn(new ProjectileSpawn { Direction = Vector3.Forward });
+		hostile[23] = 0xFB;
+		Assert.True(ProjectileCodec.TryDecodeSpawn(hostile, out ProjectileSpawn read));
+		Assert.Equal(3, read.Barrel);
+		Assert.False(read.Pattern);
+
+		// The old 23 bytes are a truncated spawn now.
+		Assert.False(ProjectileCodec.TryDecodeSpawn(hostile.AsSpan(0, 23), out _));
+	}
+
+	[Fact]
+	public void AShotsBuildByte_IsItsBarrelPlusOne_AndThePatternOnlyForPellets()
+	{
+		ProjectileSpawn.ForBuild(PrimaryBuild.None, 1, out byte barrel, out bool pattern);
+		Assert.Equal(0, barrel);
+		Assert.False(pattern);
+
+		ProjectileSpawn.ForBuild(PrimaryBuild.Default, 1, out barrel, out pattern);
+		Assert.Equal(PrimaryBuild.BarrelStandard + 1, barrel);
+		Assert.False(pattern);
+
+		ProjectileSpawn.ForBuild(PrimaryBuild.Marksman, 1, out barrel, out _);
+		Assert.Equal(PrimaryBuild.BarrelMarksman + 1, barrel);
+
+		ProjectileSpawn.ForBuild(PrimaryBuild.DefaultPump, 9, out barrel, out pattern);
+		Assert.Equal(PrimaryBuild.BarrelStandard + 1, barrel);
+		Assert.True(pattern);
+
+		ProjectileSpawn.ForBuild(PrimaryBuild.Hesh, 1, out _, out pattern);
+		Assert.False(pattern);
+	}
+
+	[Fact]
+	public void EveryPeer_ScalesABuildsRound_ByTheBarrelItsSpawnNames()
+	{
+		PrimaryParts parts = PrimaryParts.Plan;
+		Assert.Equal(1f, parts.MuzzleVelocityFactor(Platform.None, 2));
+		Assert.Equal(1f, parts.MuzzleVelocityFactor(Platform.Rifle, 0));
+		Assert.Equal(0.88f, parts.MuzzleVelocityFactor(Platform.Rifle, 1));
+		Assert.Equal(1.00f, parts.MuzzleVelocityFactor(Platform.Rifle, 2));
+		Assert.Equal(1.10f, parts.MuzzleVelocityFactor(Platform.Rifle, 3));
+		Assert.Equal(0.90f, parts.MuzzleVelocityFactor(Platform.Pump, 1));
+		Assert.Equal(1.08f, parts.MuzzleVelocityFactor(Platform.Pump, 3));
+		Assert.Equal(1f, parts.MuzzleVelocityFactor(Platform.Rifle, 9));
+
+		// The build's own muzzle velocity, from the spawn's byte alone.
+		foreach (PrimaryBuild build in SnapshotCodecTests.AllBuilds())
+		{
+			if (!build.HasPrimary || !PrimaryBuild.IsValid(build, parts))
+			{
+				continue;
+			}
+
+			ProjectileSpawn.ForBuild(build, 1, out byte barrel, out _);
+			ReceiverPart receiver = parts.Receiver(build.Platform, build.Receiver);
+			Assert.Equal(PrimaryBuild.Stats(build, parts).MuzzleVelocity,
+				receiver.MuzzleVelocity * parts.MuzzleVelocityFactor(build.Platform, barrel), 3);
+		}
 	}
 
 	[Fact]
