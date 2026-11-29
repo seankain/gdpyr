@@ -346,7 +346,8 @@ public sealed class AiDebugPublisher
 	{
 		LoadoutSelection kit = combat.Loadout;
 		WeaponState primary = combat.Weapons[SimConfig.LargeSlot];
-		inspect.Add(AiValueKey.KitPrimary, kit.HasPrimary ? WeaponCatalog.LargeChoiceOf(kit.Large) + 1 : 0);
+		LoadoutSelection old = WeaponCatalog.ToV1(kit);
+		inspect.Add(AiValueKey.KitPrimary, old.HasPrimary ? WeaponCatalog.LargeChoiceOf(old.Large) + 1 : 0);
 		inspect.Add(AiValueKey.KitMagazines, kit.Magazines);
 		inspect.Add(AiValueKey.KitGrenades, kit.Grenades);
 		inspect.Add(AiValueKey.KitVest, (int)kit.Armour);

@@ -1,0 +1,33 @@
+{
+  "name": "a still seat shot by a rifleman at chest, head and leg height takes each in its region, the head at 2.15 times the round",
+  "seeds": [6, 7],
+  "duration_ticks": 600,
+  "warmup_ticks": 60,
+  "roster": { "ground": 2, "strategists": 0 },
+
+  "seats": [
+    { "id": "rifleman", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/regions_chest_head_legs.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "target", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+  ],
+
+  "spawns": [
+    { "peer": "rifleman", "at": [-50, 1, 35], "look": [0, 0] },
+    { "peer": "target", "at": [-50, 1, 25], "look": [3.14159, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.damage[victim=@target].count", "op": "==", "value": 3 },
+    { "metric": "events.damage[victim=@target,region=2].count", "op": "==", "value": 1 },
+    { "metric": "events.damage[victim=@target,region=0].count", "op": "==", "value": 1 },
+    { "metric": "events.damage[victim=@target,region=5].count", "op": "==", "value": 1 },
+    { "metric": "events.damage[victim=@target].region.first", "op": "==", "value": 2 },
+    { "metric": "events.damage[victim=@target].region.last", "op": "==", "value": 5 },
+    { "metric": "events.damage[victim=@target,region=2].amount.max", "op": "==", "value": 20 },
+    { "metric": "events.damage[victim=@target,region=0].amount.max", "op": "==", "value": 43, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@target,region=5].amount.max", "op": "==", "value": 20 },
+    { "metric": "events.damage[victim=@target].absorbed.max", "op": "==", "value": 0 },
+    { "metric": "events.damage[victim=@target].penetration.max", "op": "==", "value": 1 },
+    { "metric": "observation.target.self.alive.min", "op": "==", "value": 1 }
+  ]
+}

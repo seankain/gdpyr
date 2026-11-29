@@ -12,7 +12,8 @@ so a table here is what the C# will compute once the parts tables are authored:
   constants          Scripts/Sim/SimConfig.cs      TickRate 60, ProjectileSubSteps 8, AirDensity 1.204
 
 Everything else (part weights, penetration, regions, recoil) is the plan's proposal:
-tuning knobs that will live in .tres files, not facts about the game today.
+tuning knobs that will live in .tres files, not facts about the game today. The values
+follow the sign-off in #111 (docs/LOADOUT_V2.md §3) and LR0's measured hit spread (§4.2).
 Standard library only; deterministic (the Monte Carlo is seeded).
 """
 
@@ -58,7 +59,7 @@ def round_even(x: float) -> int:
 class Receiver:
     key: str
     label: str
-    mode: str            # auto | semi | pump
+    mode: str            # select (semi or auto, chosen in game: LR-D26) | pump
     ticks: int           # ticks between shots at 60 Hz
     damage: float        # per round (per pellet for buckshot)
     pen: float           # penetration class (LR-D9); 0 for explosive rounds, which use the blast rule
@@ -79,13 +80,13 @@ class Receiver:
 
 
 RIFLE = {
-    "556": Receiver("556", "5.56 mm / .223", "auto", 6, 20, 1.0, False, 4.0, 2.8, 0.295, 340,
+    "556": Receiver("556", "5.56 mm / .223", "select", 6, 20, 1.0, False, 4.0, 2.8, 0.295, 340,
                     0.30, 6.0, 1.7, 0.9, (30, 60, 200), (0.5, 1.0, 3.3), None, 2.2, 0.00),
-    "300": Receiver("300", ".300", "auto", 7, 26, 1.5, False, 8.1, 3.9, 0.340, 260,
+    "300": Receiver("300", ".300", "select", 7, 26, 1.5, False, 8.1, 3.9, 0.340, 260,
                     0.42, 6.0, 1.7, 0.9, (30, 60, 200), (0.6, 1.2, 3.9), None, 2.2, 0.00),
-    "308": Receiver("308", ".308", "semi", 20, 60, 3.0, False, 9.5, 3.9, 0.270, 400,
+    "308": Receiver("308", ".308", "select", 30, 60, 3.0, False, 9.5, 3.9, 0.270, 400,
                     1.60, 8.0, 2.1, 1.2, (10, 20, 50), (0.6, 1.1, 2.4), None, 2.4, 0.02),
-    "50": Receiver("50", ".50", "semi", 60, 110, 5.0, False, 42.0, 6.5, 0.250, 450,
+    "50": Receiver("50", ".50", "select", 60, 110, 5.0, False, 42.0, 6.5, 0.250, 450,
                    4.50, 9.0, 5.2, 2.4, (5, 10, 20), (0.8, 1.4, 2.7), None, 3.2, 0.12),
 }
 
@@ -125,7 +126,7 @@ OPTICS = {
     "medium": (0.5, 2.50, 0.06, "sight picture"),
     "sniper": (0.6, 4.00, 0.14, "scope overlay"),
 }
-BIPOD_KG, BIPOD_RECOIL_CROUCHED = 0.4, 0.40
+# The bipod is deferred past LR10 (D4): it is in the sketch, not in this plan's parts.
 BASE_ADS_S = 0.18          # today's rifle (Weapons/rifle/rifle.tres AimSeconds)
 HIP_CONE_DEG = 1.5         # telescoping stock; LR-D8
 TUBE_KG_PER_SLOT = 0.0     # a pump's tube weight is in mag_kg
@@ -140,7 +141,6 @@ class RifleConfig:
     stock: str = "telescoping"
     optic: str = "reflex"
     magazine: str = "standard"
-    bipod: bool = False
 
     @property
     def r(self) -> Receiver:
@@ -149,7 +149,7 @@ class RifleConfig:
     def kg(self) -> float:
         b = RIFLE_BARRELS[self.barrel]
         return (self.r.kg + self.r.barrel_kg * b[1] + RIFLE_STOCKS[self.stock][0] + OPTICS[self.optic][0]
-                + self.r.mag_kg[MAG_INDEX[self.magazine]] + (BIPOD_KG if self.bipod else 0.0))
+                + self.r.mag_kg[MAG_INDEX[self.magazine]])
 
     def capacity(self) -> int:
         return self.r.mags[MAG_INDEX[self.magazine]]
@@ -165,15 +165,12 @@ class RifleConfig:
     def mv(self) -> float:
         return self.r.mv * RIFLE_BARRELS[self.barrel][0]
 
-    def kick(self, crouched_still: bool = False) -> float:
-        k = self.r.kick_deg * RIFLE_STOCKS[self.stock][1] * RIFLE_BARRELS[self.barrel][2]
-        if self.bipod and crouched_still:
-            k *= BIPOD_RECOIL_CROUCHED
-        return k
+    def kick(self) -> float:
+        return self.r.kick_deg * RIFLE_STOCKS[self.stock][1] * RIFLE_BARRELS[self.barrel][2]
 
     def ads(self) -> float:
         return (BASE_ADS_S + self.r.ads_add + RIFLE_BARRELS[self.barrel][3] + RIFLE_STOCKS[self.stock][2]
-                + OPTICS[self.optic][2] + (0.02 if self.bipod else 0.0))
+                + OPTICS[self.optic][2])
 
     def reload_s(self) -> float:
         return self.r.reload_s * RELOAD_FACTOR[MAG_INDEX[self.magazine]]
@@ -182,8 +179,7 @@ class RifleConfig:
         return 60.0 * TICK_RATE / self.r.ticks
 
     def summary(self) -> str:
-        return (f"{self.r.label} · {self.barrel} · {self.stock} stock · {self.optic} · "
-                f"{self.capacity()}{' · bipod' if self.bipod else ''}")
+        return f"{self.r.label} · {self.barrel} · {self.stock} stock · {self.optic} · {self.capacity()}"
 
 
 @dataclass(frozen=True)
@@ -217,7 +213,7 @@ class PumpConfig:
     def mv(self) -> float:
         return self.r.mv * PUMP_BARRELS[self.barrel][0]
 
-    def kick(self, crouched_still: bool = False) -> float:
+    def kick(self) -> float:
         return self.r.kick_deg * PUMP_STOCKS[self.stock][1] * PUMP_BARRELS[self.barrel][2]
 
     def ads(self) -> float:
@@ -262,22 +258,53 @@ MODULES = {
     "legs": Piece("thigh guards (pair)", "legs", 1, 0.40, 40, 2.4),
 }
 
-# Regions: band of the capsule's height from the feet, damage multiplier, share of hits
-# assumed until LR0 measures it (§10). Arms are the torso band's outer 45 % of the radius.
-# Only the head and neck multiply: torso, arms, groin and legs stay at 1.0, so §4.3's vest
-# table stands, and 2.5 is the head multiplier that puts the default kit (standard helmet,
-# no vest) at today's five rifle hits over this distribution (LR-D8; see T7's last line).
+# Regions (LR-D8): the damage multiplier and the share of hits. The measured shares are
+# LR0's: 4,407 unit 5.56 hits on players (infantry rifle and heavy gunner's LMG) over 20 HTN
+# bot-only rounds, by the bone bands below (docs/loadout-v2/lr0_spread.py; counts 852 / 167 / 483 / 686 / 263 / 1956). Only the head and neck
+# multiply: torso, arms, groin and legs stay at 1.0, so §4.3's vest table stands. The head
+# multiplier is LR0's re-solve (#112, D2): the value whose expected default-kit 5.56 hits to
+# kill over the measured spread is closest to 5.00, ties to the larger (see T7's last line).
 REGIONS = [
-    # name,   lo,   hi,   mult, assumed share of hits
-    ("head", 0.86, 1.00, 2.5, 0.08),
-    ("neck", 0.80, 0.86, 1.5, 0.03),
-    ("torso", 0.52, 0.80, 1.0, 0.42),
-    ("arms", 0.52, 0.80, 1.0, 0.12),
-    ("groin", 0.45, 0.52, 1.0, 0.05),
-    ("legs", 0.00, 0.45, 1.0, 0.30),
+    # name,   mult, measured share (LR0), assumed share (the plan before LR0)
+    ("head", 2.15, 0.1933, 0.08),
+    ("neck", 1.5, 0.0379, 0.03),
+    ("torso", 1.0, 0.1096, 0.42),
+    ("arms", 1.0, 0.1557, 0.12),
+    ("groin", 1.0, 0.0597, 0.05),
+    ("legs", 1.0, 0.4438, 0.30),
 ]
-MULT = {r[0]: r[3] for r in REGIONS}
-P_HIT = {r[0]: r[4] for r in REGIONS}
+MULT = {r[0]: r[1] for r in REGIONS}
+P_HIT = {r[0]: r[2] for r in REGIONS}
+P_HIT_ASSUMED = {r[0]: r[3] for r in REGIONS}
+
+# The bands a hit is read against (D9: from the mannequin's bones, per pose): bone heights
+# above the body's origin [m] and the upper-arm joints' offset across its facing, the mean
+# over each pose's variants as scripts/bone-band-checks.sh measures them (standing still,
+# walking and sprinting; crouched still and moving; airborne; each with the arms down and
+# raised). A slide and a seat are drawn as the crouch, a ladder as standing.
+BONE_BANDS = {
+    "standing": {"head": 1.575, "neck": 1.502, "chest": 1.079, "hips": 0.951, "shoulder": 0.192},
+    "crouched": {"head": 1.032, "neck": 0.995, "chest": 0.657, "hips": 0.530, "shoulder": 0.213},
+    "airborne": {"head": 1.647, "neck": 1.565, "chest": 1.100, "hips": 0.980, "shoulder": 0.199},
+}
+
+
+def region_of(pose: str, height: float, lateral: float) -> str:
+    """HitRegions.Of: head above the Head joint, neck from neck_01 to it, torso from spine_01 to
+    neck_01 (an arm beyond the upper-arm joints across the facing), groin from the hip joints
+    to spine_01, legs below the hip joints."""
+    b = BONE_BANDS[pose]
+    if height >= b["head"]:
+        return "head"
+    if height >= b["neck"]:
+        return "neck"
+    if height >= b["chest"]:
+        return "arms" if abs(lateral) >= b["shoulder"] else "torso"
+    if height >= b["hips"]:
+        return "groin"
+    return "legs"
+
+
 PEN_SLOPE = 0.4   # share lost per class of penetration over protection (LR-D9)
 EXPLOSIVE_SHARE_SCALE = 0.5
 
@@ -332,7 +359,7 @@ class ArmourKit:
 
 
 def expected_htk(kit: ArmourKit, damage: float, pen: float, trials: int = 20000, seed: int = 7) -> float:
-    """Mean hits to kill over the assumed region distribution. Seeded: the same every run."""
+    """Mean hits to kill over the region distribution P_HIT. Seeded: the same every run."""
     rng = random.Random(seed)
     names = [r[0] for r in REGIONS]
     weights = [P_HIT[n] for n in names]
@@ -353,7 +380,7 @@ def expected_htk(kit: ArmourKit, damage: float, pen: float, trials: int = 20000,
 # =============================================================================
 # 3. The chest rig: four chest slots between the shoulder straps, six on the cummerbund
 #    (LR-D11 .. LR-D13). Any slot holds any one item; a drum takes two side-by-side
-#    chest slots. A reload draws from the chest first; from the cummerbund it is slower.
+#    chest slots. Where a magazine sits does not change the reload (D13).
 # =============================================================================
 
 BASE_KIT_KG = 2.0          # hammer, pistol and its loaded magazine, the empty rig (Loadout.BaseKitWeightKg)
@@ -361,7 +388,6 @@ GRENADE_KG = 0.4           # Loadout.GrenadeWeightKg
 PISTOL_MAG = (12, 0.25)    # Weapons/pistol/pistol.tres MagazineSize; a loaded 12-round magazine
 MAX_GRENADES = 4
 CHEST, CUMMERBUND = 4, 6
-CUMMERBUND_RELOAD_S = 0.3  # added to a reload whose magazine comes off the cummerbund
 
 
 @dataclass(frozen=True)
@@ -485,8 +511,8 @@ def main():
     print(f"<!-- generated by docs/loadout-v2/kit_model.py; reference kit {REF_KG:.2f} kg -->\n")
 
     print("### T1. Rifle receivers\n")
-    md(["Receiver", "Mode", "Rate", "Damage", "Pen.", "Bullet", "MV (std)", "Kick/shot", "Magazines", "Receiver kg"],
-       [(r.label, r.mode, f"{60 * TICK_RATE / r.ticks:.0f} rpm ({r.ticks} ticks)", r.damage, r.pen,
+    md(["Receiver", "Modes", "Rate", "Damage", "Pen.", "Bullet", "MV (std)", "Kick/shot", "Magazines", "Receiver kg"],
+       [(r.label, "semi / auto" if r.mode == "select" else r.mode, f"{60 * TICK_RATE / r.ticks:.0f} rpm ({r.ticks} ticks)", r.damage, r.pen,
          f"{r.grams} g", f"{r.mv:.0f} m/s", f"{r.kick_deg:.2f}°", " / ".join(map(str, r.mags)), r.kg)
         for r in RIFLE.values()])
 
@@ -494,10 +520,10 @@ def main():
     presets = [
         ("Default (today's rifle)", RifleConfig()),
         ("Carbine, CQB", RifleConfig("300", "compact", "none", "iron")),
-        ("Automatic rifle, drum", RifleConfig("556", "standard", "standard", "reflex", "drum", True)),
+        ("Automatic rifle, drum", RifleConfig("556", "standard", "standard", "reflex", "drum")),
         ("Marksman (replaces the DMR)", RifleConfig("308", "marksman", "standard", "sniper")),
         ("Battle rifle", RifleConfig("308", "standard", "telescoping", "medium", "extended")),
-        ("Anti-materiel", RifleConfig("50", "marksman", "standard", "sniper", "standard", True)),
+        ("Anti-materiel", RifleConfig("50", "marksman", "standard", "sniper", "standard")),
     ]
     md(["Preset", "Parts", "kg", "Magazine", "MV m/s", "Kick", "Aim s", "Reload s"],
        [(n, c.summary(), f"{c.kg():.2f}", c.capacity(), f"{c.mv():.0f}", f"{c.kick():.2f}°",
@@ -537,7 +563,7 @@ def main():
     md(["Round", "None", "Light", "Medium", "Heavy"],
        [(n, *(hits_to_kill(VEST[v], d, p) for v in ("none", "light", "medium", "heavy"))) for n, d, p in shots])
 
-    print("### T7. Expected hits to kill over the assumed region distribution (Monte Carlo, seed 7)\n")
+    print("### T7. Expected hits to kill over LR0's measured region spread (Monte Carlo, seed 7)\n")
     kits = [
         ArmourKit("none", "none"),
         ArmourKit("standard", "none"),
@@ -548,7 +574,7 @@ def main():
     md(["Armour", "kg", *[n for n, _, _ in shots[1:]]],
        [(k.label(), f"{k.kg():.1f}", *(f"{expected_htk(k, d, p):.2f}" for _, d, p in shots[1:])) for k in kits])
     ev = sum(P_HIT[n] * MULT[n] for n in MULT)
-    print(f"Mean region multiplier over the assumed distribution: {ev:.3f}. "
+    print(f"Mean region multiplier over the measured spread: {ev:.3f}. "
           f"Default kit's expected 5.56 hits to kill: {expected_htk(ArmourKit('standard', 'none'), 20, 1.0):.2f} "
           f"(today: {hits_to_kill(None, 20, 0)}, every hit alike).\n")
 
@@ -562,11 +588,11 @@ def main():
         Kit("Breacher", PumpConfig("12ga", "compact", "pistol grip", "short"), 4, 2, 4,
             ArmourKit("standard", "medium", frozenset({"arms", "groin"}))),
         Kit("Anti-armour (bot role)", PumpConfig("hesh"), 3, 2, 2, ArmourKit("standard", "medium")),
-        Kit("Automatic rifle, drums", RifleConfig("556", "standard", "standard", "reflex", "drum", True), 2, 2, 2,
+        Kit("Automatic rifle, drums", RifleConfig("556", "standard", "standard", "reflex", "drum"), 2, 2, 2,
             ArmourKit("standard", "medium", frozenset({"neck"}))),
         Kit("Juggernaut", RifleConfig("308", "standard", "standard", "medium", "extended"), 6, 2, 2,
             ArmourKit("heavy", "heavy", frozenset(MODULES))),
-        Kit("Anti-materiel", RifleConfig("50", "marksman", "standard", "sniper", "standard", True), 6, 2, 2,
+        Kit("Anti-materiel", RifleConfig("50", "marksman", "standard", "sniper", "standard"), 6, 2, 2,
             ArmourKit("standard", "light")),
     ]
     rows = []
@@ -601,16 +627,17 @@ def main():
                      *(pellets_on_target(a, d) for d in (10, 20, 30, 40))))
     md(["Barrel", "Cone", "All 9 (108)", "≥ 5 (60)", "10 m", "20 m", "30 m", "40 m"], rows)
 
-    print("### T11. Recoil: climb after ten rounds with no pull-down (recovery waits 8 ticks)\n")
+    print("### T11. Recoil: climb after ten rounds held in auto, no pull-down (recovery waits 8 ticks)\n")
     rows = []
     for n, c in presets:
         k = c.kick()
         ticks = c.r.ticks
-        climb = k * 10 if ticks < 8 else k  # automatic fire never waits out the delay; semi settles between shots
         settle = (8 + k / c.r.recovery_dps * TICK_RATE) / TICK_RATE
-        rows.append((n, f"{k:.2f}°", f"{climb:.1f}°", f"{30 * math.tan(math.radians(climb)):.2f} m",
-                     f"{settle:.2f} s", f"{c.kick(True):.2f}°" if c.bipod else "—"))
-    md(["Preset", "Kick/shot", "10-round climb", "at 30 m", "Settles in", "Bipod, crouched"], rows)
+        # A build whose cadence outlasts its settling never climbs past one kick, in either mode.
+        climb = k if ticks / TICK_RATE >= settle else k * 10
+        rows.append((n, f"{60 * TICK_RATE / ticks:.0f} rpm", f"{k:.2f}°", f"{climb:.1f}°",
+                     f"{30 * math.tan(math.radians(climb)):.2f} m", f"{settle:.2f} s"))
+    md(["Preset", "Rate", "Kick/shot", "10-round climb", "at 30 m", "Settles in"], rows)
 
 
 if __name__ == "__main__":

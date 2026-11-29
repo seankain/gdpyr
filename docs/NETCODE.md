@@ -462,10 +462,10 @@ route, so there is no second behaviour to write.
 | Message | Direction | Transfer | Rate | ~Size |
 |---|---|---|---|---|
 | `Input` (3 frames) | C→S | Unreliable | 60 Hz | ~48 B: 2 B of header — the count, and how far behind the newest frame the client drew the crew vehicles, in quarter ticks ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §5.6) — and 12 B a frame |
-| `PlayerSnapshot` (visible players) | S→C | Unreliable | 30 Hz | 32 B × players |
+| `PlayerSnapshot` (visible players) | S→C | Unreliable | 30 Hz | 42 B × players (record v3, [`LOADOUT_V2.md`](LOADOUT_V2.md) §10.1) |
 | `UnitSnapshot` (visible units) | S→C | Unreliable | 20 Hz | 5 B + 15 B × units |
 | `ServerSpawnUnit` / `ServerDespawnUnit` | S→C | Reliable | per unit per life | ~24 B / 8 B |
-| `ProjectileSpawn` | S→C | Reliable | per shot | 23 B |
+| `ProjectileSpawn` | S→C | Reliable | per shot | 24 B: the last byte a build's barrel and the buckshot pattern flag ([`LOADOUT_V2.md`](LOADOUT_V2.md) §10.2) |
 | `ProjectileHit` | S→C | Reliable | per hit | 15 B |
 | `ClientIssueOrder` | C→S | Reliable | per click | ~16 B + 4 B/unit |
 | `ClientSetAutonomy` / `ClientAutonomyDefault` | C→S | Reliable | per click | ~5 B + 4 B/unit / ~5 B |
@@ -487,8 +487,8 @@ route, so there is no second behaviour to write.
 | `ServerTrainingState` | S→C | Reliable | 5 Hz per training structure while its queue changes | ~6 B |
 | `ServerRoundSummary` (scoreboard) | S→C | Reliable | once per round | 16 B + 9 B/player |
 | `ServerRequestRoleChoice` | S→C | Reliable | per person per round | ~4 B |
-| `ClientSelectTeam` / `ClientSelectLoadout` | C→S | Reliable | per choice | ~4 B / ~7 B |
-| `ClientLockerLoadout` | C→S | Reliable | per kit taken at a locker | ~7 B |
+| `ClientSelectTeam` / `ClientSelectLoadout` | C→S | Reliable | per choice | ~4 B / ~10 B: the whole kit, six bytes (`KitCodec`) |
+| `ClientLockerLoadout` | C→S | Reliable | per kit taken at a locker | ~10 B: the whole kit (`KitCodec`) |
 | `ServerKitResult` (to the requester) | S→C | Reliable | per `ClientLockerLoadout` | ~4 B |
 | `ClockProbe` / `ClockReply` | both | Unreliable | 2 Hz | ~12 B |
 | `ServerMap` | S→C | Reliable | once a connection, ahead of the roster | ~16 B for a scene map; ~100 B for a data map: its id, hash, length, name and the connection's 16-byte nonce (§12) |
@@ -509,8 +509,9 @@ Quantize positions to three `int16` at 1 cm resolution (±327 m covers the map) 
 `uint16`. Rough budget at 8 players + 50 visible units, at the rates actually shipped (players
 30 Hz, units 20 Hz):
 
-- Downstream per client: 8 × 32 B × 30 Hz ≈ 7.7 KB/s + (5 + 50 × 15) B × 20 Hz ≈ 15 KB/s ≈
-  **23 KB/s**, plus whatever is being shot.
+- Downstream per client: 8 × 42 B × 30 Hz ≈ 10.1 KB/s + (5 + 50 × 15) B × 20 Hz ≈ 15 KB/s ≈
+  **25 KB/s**, plus whatever is being shot. Record v3's ten bytes are 2.4 KB/s of it
+  ([`LOADOUT_V2.md`](LOADOUT_V2.md) D33).
 - Upstream per client: ≈ **3 KB/s**.
 
 Comfortable. The unit snapshot is now the larger half, so it is the one to thin first — drop it to
@@ -537,7 +538,11 @@ knows a kill from a hold, falls only the killed. A remote body's crouch, sprint 
 the record's movement state, and its shots and throws from `ProjectileSpawn`. None of it is a
 message of its own.
 
-**The loadout is two requests and the record** (§10.6, [`LOADOUT.md`](LOADOUT.md) §6). A kit —
+**The loadout is two requests and the record** (§10.6, [`LOADOUT.md`](LOADOUT.md) §6). **Since
+[`LOADOUT_V2.md`](LOADOUT_V2.md) LR3 the kit is a build, an armour set and a rig**: the two requests carry
+it whole in six bytes (`KitCodec`: the build 2, the armour tiers 1, the rig 3), the refusals gain
+`bad_build` (8) and `rig_full` (9), and the record is v3, 42 B — LOADOUT_V2.md §10.1 has its layout
+and `KitFlags` its packing; the table below is record v2's, as LOADOUT L1 built it. A kit —
 primary, magazine pouches, grenade pouches, vest: four bytes — is asked for with
 `ClientLockerLoadout` at a locker, which the server answers to the asker alone with
 `ServerKitResult` (taken, or one of `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`,

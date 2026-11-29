@@ -1,12 +1,16 @@
 using Gdpyr.Core;
+using Gdpyr.Match;
+using Gdpyr.Net;
 using Gdpyr.Sim;
 using Godot;
 
 namespace Gdpyr.Fps;
 
 /// <summary>
-/// The first-person camera, plus the one thing a scope does to it: narrows the
-/// field of view while the sights are up (<see cref="Ads"/>).
+/// The first-person camera, plus what a weapon does to it: a scope narrows the field of
+/// view while the sights are up (<see cref="Ads"/>), and a build's kick holds the view off
+/// the aim by the offset its next round would leave at (docs/LOADOUT_V2.md LR-D16, D40):
+/// the player sees where it goes and pulls down against it.
 ///
 /// Rendering-only work on the render frame, like the viewmodel's sway and the
 /// correction offset the character is drawn with (docs/NETCODE.md §3.1). Nothing
@@ -23,8 +27,13 @@ namespace Gdpyr.Fps;
 /// </summary>
 public partial class AimZoom : Camera3D
 {
+	/// <summary>The steepest the kicked view is drawn at, as <see cref="Recoil.Apply"/> clamps a kicked shot.</summary>
+	private const float KickedPitchLimit = 1.55f;
+
 	private float _hipFovDegrees = 75f;
 	private bool _zoomed;
+	private bool _kicked;
+	private fps_controller _character;
 
 	public override void _Ready()
 	{
@@ -33,11 +42,43 @@ public partial class AimZoom : Camera3D
 		// One camera per process draws a first-person view, and a dedicated server
 		// draws none (docs/DEPLOYMENT.md §2). Every other character's camera is in the
 		// tree and is not current; it has no sights of its own to answer for.
-		var character = OwningCharacter();
-		SetProcess(!Bootstrap.IsDedicatedServer && character is { IsLocalPlayer: true });
+		_character = OwningCharacter();
+		SetProcess(!Bootstrap.IsDedicatedServer && _character is { IsLocalPlayer: true });
 	}
 
 	public override void _Process(double delta)
+	{
+		Kick();
+		Zoom();
+	}
+
+	/// <summary>
+	/// The view turned by the equipped weapon's kick at the last simulated tick
+	/// (<see cref="PlayerCombat.EquippedKick"/>): what the simulation added to the shot it
+	/// fires next, not the input's look, which the character's own pitch keeps — so the
+	/// look the player sends stays theirs, and pulling down is what brings the view back.
+	/// The character writes the unkicked view each tick it simulates; this redraws it kicked
+	/// on every frame, and once more unkicked when the kick has come back.
+	/// </summary>
+	private void Kick()
+	{
+		PlayerCombat local = CombatManager.Instance?.Local;
+		float pitch = 0f;
+		float yaw = 0f;
+		local?.EquippedKick(NetworkManager.Instance?.Tick ?? 0u, out pitch, out yaw);
+
+		bool kicked = pitch != 0f || yaw != 0f;
+		if (!kicked && !_kicked)
+		{
+			return;
+		}
+
+		_kicked = kicked;
+		float drawn = Mathf.Clamp((_character?.Pitch ?? 0f) + pitch, -KickedPitchLimit, KickedPitchLimit);
+		Basis = Basis.FromEuler(new Vector3(drawn, yaw, 0f));
+	}
+
+	private void Zoom()
 	{
 		if (!LocalAim.TryRead(out AimStats stats, out float progress) || progress <= 0f)
 		{

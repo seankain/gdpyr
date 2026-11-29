@@ -50,12 +50,14 @@ dedicated-server authoritative.
   `E`, which is also the death screen's editor of the next spawn's kit; bots that rearm at the
   locker when they run dry, in kits for their roles; and the kit in the agent observation's
   vector, `gdpyr-agent-obs-4`
-- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — planned, not built: one loadout screen reachable from
-  the main menu, the pause menu, the death screen and the locker; the rifle and the DMR as one rifle
-  built from stock, optic, receiver (5.56, .300, .308, .50), magazine, barrel and bipod; a pump
-  action (12 ga or 2-bore HESH) in place of the launcher; helmet, vest and neck, arm, groin and leg
-  modules over hit regions, with penetration by round; a ten-slot chest rig filled by drag and drop;
-  recoil; mockups in `docs/loadout-v2/`
+- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — LR0–LR7 built: the rules, the receivers and parts as
+  catalog resources, the player record v3 with the whole kit, demo format 8; hit regions,
+  penetration, recoil, select fire and optics in play; the pump's pellets and HESH; the loadout
+  screen — one screen from the main menu, the pause menu, `L`, the death screen and the locker,
+  with the armour on a paper doll, a ten-slot chest rig filled by drag and drop, the rifle and pump
+  benches, and presets kept in `user://loadouts.cfg`; and the HUD's armour doll, rig strip and
+  ammunition corner. LR8–LR10 (models, bots and agents, measurement) planned; mockups in
+  `docs/loadout-v2/`
 - [`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md) — what the resource nodes do besides pay:
   a node the strategist holds is a door for its barracks (forward deployment, which the computer
   strategist uses), and a node can carry a perk for the ground force — the FPV drone, flown by
@@ -531,38 +533,58 @@ recorded input frame the rest of the simulation runs on, and nothing about them 
 pistol and heavy-gun rounds stop against them and do nothing, and only the launcher's grenade — by its
 impact or its blast — hurts them properly; a hand grenade does a quarter of its blast. The dropship
 is not armour, but its airframe takes half of what a bullet does. The answer when one turns up is the **weapon locker** at the spawn:
-stand within a metre of the cabinet and press `E` (the prompt reads `[E] weapon locker`), and its
-panel opens: the primary — none, rifle, DMR or launcher — nine pouches shared between spare
-magazines and up to three grenades, and no vest or a light, medium or heavy one, with what the kit
-weighs, how fast it walks and sprints, what a full one carries and how many rifle hits it stands.
-You stand still and the mouse is free while it is up. A different primary comes with a full
-magazine and its pouches full; what you already carried keeps what is left in it, and a pouch
-added is filled by standing there. The kit is also the next spawn's. On the death screen, under
-`down — respawning`, a line says what the next spawn carries, and `E` opens the same panel for
-that kit alone (`loadout` on the `~` console sets it too). A hit on armour that did nothing shows
+stand within a metre of the cabinet and press `E` (the prompt reads `[E] weapon locker`), and the
+**loadout screen** opens in take-now mode ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §7). The same
+screen opens from the main menu's **Loadout** (the kit kept between games, in `user://loadouts.cfg`),
+from the pause menu's Loadout row or `L` in play, and from the death screen's `E` (the next spawn's
+kit); any of them within a locker's reach is take-now. It has three tabs: **Kit** — the armour on a
+paper doll (helmet, vest, and neck, arm, groin and thigh pieces, each drawn in its protection class's
+colour), the chest rig's ten slots with a tray to drag magazines, pistol magazines and grenades onto,
+and the weapons with the kit's expected hits to kill; **Primary** — the bench, where the rifle or the
+pump is built from its parts with each figure against the kit as opened, the drop curve and, for the
+pump, its pellet pattern at 10, 20 and 30 m; and **Presets** — four named kits. The footer says what
+the kit weighs, how fast it moves, what it carries, and the mode's action. You stand still and the
+mouse is free while it is up; the game does not pause. Walking out of the locker's reach turns
+take-now into next-spawn and keeps what you changed; walking back in turns it back. A different
+build comes with full magazines; what you already carried keeps what is left in it, and a slot added
+is filled by standing there. A kit taken is also the next spawn's and the one kept for the next game,
+and joining a side sends the kept kit, so the first spawn is the one built in the main menu
+(`loadout` on the `~` console sets the next spawn's kit too). A hit on armour that did nothing shows
 no hit marker ([`docs/NETCODE.md`](docs/NETCODE.md) §10.6).
 
-| In the locker's panel | |
+| In the loadout screen | |
 |---|---|
-| `1` `2` `3` `4` | no primary, rifle, DMR, launcher |
-| `5` `6` · `7` `8` | a magazine fewer or more · a grenade fewer or more |
-| `9` `0` | a lighter or a heavier vest |
-| Enter | take the kit — on the death screen, keep it for the next spawn |
-| Backspace · `D` | back to what you carry · the default kit |
-| `E`, Escape | close, taking nothing; Escape does not open the pause menu while the panel is up |
+| Enter | the mode's action: Save, Save for next spawn, or Take kit |
+| Backspace · `D` | back to the kit as it opened · the default kit |
+| Tab | the next tab: Kit, Primary, Presets |
+| Escape, `L` | close, taking nothing; Escape does not open the pause menu while the screen is up |
+| *Kit:* arrows · `1` `2` `3` · Del | move between rig slots, C1–C4 then W1–W6 · put a magazine, a pistol magazine or a grenade in the slot · empty it |
+| *Kit:* `F` · `R` · `X` | fill the chest with magazines · the default rig · an empty rig |
+| *Kit:* `H` · `V` · `N` `A` `G` `T` | step the helmet · step the vest · neck, arm, groin and thigh pieces on or off |
+| *Primary:* `Q` `E` · arrows | the previous or next part · its previous or next option |
+| *Presets:* arrows · Space · `S` · `F2` · Del | move between presets · load one · keep the kit as it · rename it · delete it |
 
-The mouse does the same on the panel's buttons, and the console still opens and types over it.
-A kit the server refuses says why at the panel's foot (`refused (not_at_locker): too far from the
-locker`) and leaves it open; a kit taken closes it, and so do dying, changing side, the role menu,
-the end of the round and leaving the locker's reach
-([`docs/LOADOUT.md`](docs/LOADOUT.md) §7.2).
+The mouse does the same: click a chip or a segment, drag an item onto a slot (a full slot swaps,
+and what was there goes back to the tray; right-click empties one), click a part of the drawn gun
+and then an option's card (hovering a card previews it in the stats and the footer). A kit the
+server refuses says why in the footer (`refused (too_soon): one kit a quarter-second; take it
+again`) and leaves the screen open; a kit taken closes it, and so do dying in take-now mode,
+changing side, the role menu and the end of the round. A preset file that does not read is the
+defaults, with a line in the log; a kit in it that no longer fits the rules is trimmed, and the
+Presets tab says what changed.
 
-A kit's last word is **body armour**, for players: a light, medium or heavy vest takes 35, 50 or
-65 % of each bullet or swing, and half that of a blast, until its 35, 60 or 100 points are spent
-— a heavy vest stands ten rifle hits where no vest stands five. The HUD shows what is left beside
-health (`HP 100   vest 60   grenades 3`), other players wear theirs as a band round the chest, light
-to heavy from khaki to charcoal, and asking a locker for the vest you already wear does not
-refill it ([`docs/LOADOUT.md`](docs/LOADOUT.md) §4.3) — standing at it does.
+A kit's last word is **body armour**, piece by piece over the hit's region
+([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §4.2): each piece takes its share of a round its class
+stops, and less of one that penetrates more. The HUD's bottom-left corner draws it on a small
+figure, each region in its piece's class colour while it has two thirds of its points, amber under
+that, red under a third, outlined when spent and dark where nothing is worn, with health and each
+piece's points beside it. The bottom-right corner is the ammunition: the magazine and the spare
+rounds, the fire mode (`B` switches it) and the optic; the rig strip, the ten slots as they sit on
+the carrier, with the spent ones hollow in the order reloads and throws take them; the pistol's
+rounds and the grenades. A reload says which slot its magazine comes from (`reloading · from the
+chest, C2`). Other players wear their vest as a band round the chest, light to heavy from khaki to
+charcoal, and asking a locker for a piece you already wear does not refill it — standing at it
+does.
 
 **FPV drones** ([`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md) §4). The middle node and the far
 one are drone nodes — a post with a ring on it at the middle of the pad, lit while your side holds
@@ -579,8 +601,8 @@ near. If you die, it falls and does nothing. The strategist's units cannot shoot
 round it — and it tops your kit back up: a pouch's rounds every half second, a grenade every
 second and thirty vest points a second, up to what the kit holds, but not health and not the
 magazine in the weapon, and nothing at all for three seconds after anything hurts you. The prompt
-under the reticle says what it is doing (`resupplying — 4/5 mags · 2/3 grenades · 40/60 vest`, or
-`resupply waits: under fire`) ([`docs/LOADOUT.md`](docs/LOADOUT.md) L-D7).
+under the reticle says what it is filling (`resupplying — magazines 3/4 · grenades 1/2 · vest 38/60`,
+or `resupply waits: under fire`) ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §5.3).
 
 Everything in a kit **weighs** something, and the weight sets how fast its carrier moves: the
 default kit — a rifle, five spare magazines, three grenades, no vest, 9.3 kg — walks at 5 and
@@ -588,7 +610,7 @@ sprints at 8 m/s, as every player always has; each kilogram over it costs 2 % of
 speed and each one under it gains 2 %, from a pistol alone at 112 % (sprinting at 9.0 m/s) down to
 70 % for a launcher, nine pouches and a heavy vest, whose 5.6 m/s sprint is too slow to slide. A
 jump is as high in any kit, and weight is the kit as taken, not as spent: firing a magazine away
-makes nobody faster. The HUD's second line reads `load 15.3 kg · 88 %`
+makes nobody faster. The line over the HUD's armour reads `load 17.7 kg · 87 %`
 ([`docs/LOADOUT.md`](docs/LOADOUT.md) §4.1).
 
 **The mortar launcher** stands between the two heavy guns in the middle of the map, six metres from

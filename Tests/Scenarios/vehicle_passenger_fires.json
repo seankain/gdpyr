@@ -10,7 +10,7 @@
       "script": { "repeat": false, "steps": [ { "ticks": 480, "move": [0, -1] } ] } },
     { "id": "passenger", "team": "ground", "policy": "ground", "step_mul": 1,
       "kit": { "primary": "rifle", "magazines": 5, "grenades": 0, "armour": "none" },
-      "script": { "repeat": false, "steps": [ { "ticks": 480, "look_at": [20, 1.4, 25], "buttons": ["fire"] } ] } }
+      "script": "scripts/passenger_aimed_bursts.json" }
   ],
 
   "spawns": [

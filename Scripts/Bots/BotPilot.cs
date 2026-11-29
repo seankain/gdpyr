@@ -590,10 +590,8 @@ public sealed partial class BotPilot
 			return false;
 		}
 
-		byte weaponId = combat.EquippedDefinitionId;
-		float muzzleVelocity = weaponId < WeaponCatalog.Projectiles.Length
-			? WeaponCatalog.Projectiles[weaponId].MuzzleVelocity
-			: 0f;
+		// A build's round leaves at its barrel's speed (docs/LOADOUT_V2.md §6.1).
+		float muzzleVelocity = combat.EquippedMuzzleVelocity;
 
 		// The same first-order lead units use, for the same reason: without it a bot
 		// firing at a unit crossing in front of it misses every time, and the
@@ -704,7 +702,7 @@ public sealed partial class BotPilot
 		// Whether a rearm has anything left to wait for, every tick: the resupply gives a
 		// pouch every half second, and the stay ends on the tick the last one lands.
 		plan.KitFull = !LockerSupply.NeedsAnything(combat.Carried, combat.Loadout,
-			WeaponCatalog.CarryFor(combat.Loadout.Large));
+			combat.Primary.Carry);
 
 		// The hands are known every tick, not only on a scan: a locker swap lands
 		// between scans, and the task after it is planned on what it produced.
@@ -825,13 +823,14 @@ public sealed partial class BotPilot
 	/// </summary>
 	private void AskForLauncher(PlayerCombat combat, uint tick)
 	{
-		if (combat.Weapons[SimConfig.LargeSlot].DefinitionId == WeaponCatalog.Launcher)
+		// The launcher's job is the HESH pump's since LR2 (docs/LOADOUT_V2.md LR-D6): any
+		// primary whose round goes off will do, and the one asked for is the HESH build.
+		if (WeaponCatalog.RoundFor(combat.Weapons[SimConfig.LargeSlot].DefinitionId).IsExplosive)
 		{
 			return;
 		}
 
-		LoadoutSelection kit = combat.Loadout;
-		kit.Large = WeaponCatalog.Launcher;
+		LoadoutSelection kit = WeaponCatalog.WithBuild(combat.Loadout, PrimaryBuild.Hesh);
 		LoadoutSelection rosterKit = combat.PendingLoadout;
 		if (CombatManager.Instance is not { } manager || !manager.TryApplyLockerKit(combat, kit, tick, out _))
 		{
@@ -863,10 +862,10 @@ public sealed partial class BotPilot
 			// A magazine with nothing spare to fill it from is not worth standing still for.
 			MagazineLow = !stats.HasUnlimitedAmmo && !combat.Equipped.IsReloading && combat.Equipped.Reserve != 0
 				&& combat.Equipped.Ammo <= stats.MagazineSize / 2,
-			Ammo = AmmoBands.Band(primary, WeaponCatalog.StatsFor(primary.DefinitionId).MagazineSize),
+			Ammo = AmmoBands.Band(primary, combat.Primary.Capacity),
 		};
 
-		plan.KitHoldsSpares = Loadout.ReserveFor(combat.Loadout, WeaponCatalog.CarryFor(combat.Loadout.Large)) > 0;
+		plan.KitHoldsSpares = Loadout.PrimaryReserve(combat.Loadout, WeaponCatalog.Parts) > 0;
 
 		bool armour = false;
 		float armourDistance = float.MaxValue;

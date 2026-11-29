@@ -80,6 +80,7 @@ BUTTONS = {
     "weapon3": 1 << 10,
     "grenade": 1 << 11,
     "drone": 1 << 12,
+    "fire_mode": 1 << 13,
 }
 
 _TWO_PI = 2.0 * np.pi

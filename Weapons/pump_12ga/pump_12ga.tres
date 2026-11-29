@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://Scripts/Fps/WeaponDefinition.cs" id="1_weapondef"]
+[ext_resource type="Resource" path="res://Weapons/projectiles/buckshot_12.tres" id="2_projectile"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_pump_12ga"]
+size = Vector3(0.09, 0.10, 0.85)
+
+[resource]
+script = ExtResource("1_weapondef")
+Name = &"pump_12ga"
+Slot = 2
+Position = Vector3(0.2, -0.2, -0.55)
+Rotation = Vector3(0, 0, 0)
+Scale = Vector3(1, 1, 1)
+Mesh = SubResource("BoxMesh_pump_12ga")
+DamageAmount = 0.0
+FireMode = 3
+RoundsPerMinute = 80.0
+MagazineSize = 8
+ReloadSeconds = 0.45
+IsMelee = false
+AimMagnification = 1.1
+AimSeconds = 0.3
+AimPosition = Vector3(0, -0.1, -0.5)
+Projectile = ExtResource("2_projectile")
+CarryWeightKg = 3.61
+PouchRounds = 6
+PouchWeightKg = 0.3
+ReceiverName = "12ga"
+ReceiverLabel = "12 ga buckshot"
+Pellets = 9
+KickDegrees = 3.0
+KickRecoveryDegreesPerSecond = 7.0
+KickYawPattern = PackedFloat32Array(0.4, -0.4, 0.5, -0.5, 0.3, -0.3, 0.4, -0.4)
+ReceiverWeightKg = 1.6
+BarrelWeightKg = 0.8
+Capacities = PackedInt32Array(5, 8)
+CapacityWeightsKg = PackedFloat32Array(0.38, 0.61)
+CarrierRounds = 6
+CarrierWeightKg = 0.3
+ReceiverAimSeconds = 0.0
+Shot = 3

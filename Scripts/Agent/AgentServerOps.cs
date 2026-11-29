@@ -457,9 +457,7 @@ public sealed partial class AgentServer
 			// either --bot-kits. Its next spawn is in it; this life ends at the reset.
 			if (!kitted)
 			{
-				LoadoutSelection own = WeaponCatalog.DefaultLoadout;
-				own.Large = player.PendingLoadout.Large;
-				player.PendingLoadout = WeaponCatalog.Sanitize(own);
+				player.PendingLoadout = WeaponCatalog.WithBuild(WeaponCatalog.DefaultLoadout, player.PendingLoadout.Build);
 			}
 
 			seat.Kit = player.PendingLoadout;
@@ -1501,7 +1499,8 @@ public sealed partial class AgentServer
 
 		CombatManager combat = CombatManager.Instance;
 		PlayerCombat player = combat?.Find(peerId);
-		if (!ReadKit(session, correlation, asked, player?.Team ?? Team.GroundForce, out LoadoutSelection kit))
+		if (!ReadKit(session, correlation, asked, player?.Team ?? Team.GroundForce, out LoadoutSelection kit,
+			refuseFaults: false))
 		{
 			return;
 		}
@@ -1515,7 +1514,13 @@ public sealed partial class AgentServer
 		KitRefusal refusal = KitRefusal.None;
 		if (when == "spawn")
 		{
-			player.PendingLoadout = kit;
+			// The validator's rule for the build and the rig (docs/LOADOUT_V2.md §5.2), as at a
+			// locker; the rest of a locker's — reach, hands, pace — is not a spawn's.
+			refusal = WeaponCatalog.KitFault(kit);
+			if (refusal == KitRefusal.None)
+			{
+				player.PendingLoadout = kit;
+			}
 		}
 		else
 		{
@@ -1544,13 +1549,39 @@ public sealed partial class AgentServer
 	/// with which, and a strategist has none to carry. False when an error was sent.
 	/// </summary>
 	private static bool ReadKit(AgentSession session, uint correlation, JsonElement asked, Team team,
-		out LoadoutSelection kit)
+		out LoadoutSelection kit, bool refuseFaults = true)
 	{
 		kit = default;
 		if (team != Team.GroundForce)
 		{
 			session.SendError(correlation, "bad_request", "a strategist carries no kit");
 			return false;
+		}
+
+		// The v2 form (docs/LOADOUT_V2.md §9): a build, armour and a rig, read as asked. A kit
+		// that breaks a rule is refused with the validator's own code — bad_build, rig_full,
+		// invalid — here, or, at a locker, by the locker (refuseFaults false), as a person's is.
+		if (AgentJson.IsKitV2(asked))
+		{
+			if (!AgentJson.TryReadKitV2(asked, WeaponCatalog.Parts, out kit, out string wrong))
+			{
+				session.SendError(correlation, "bad_request", wrong);
+				return false;
+			}
+
+			KitRefusal fault = WeaponCatalog.KitFault(kit);
+			if (fault != KitRefusal.None && refuseFaults)
+			{
+				session.SendError(correlation, KitRequest.CodeOf(fault), $"the kit breaks a loadout rule: {KitRequest.CodeOf(fault)}");
+				return false;
+			}
+
+			if (fault == KitRefusal.None)
+			{
+				kit = WeaponCatalog.Sanitize(kit);
+			}
+
+			return true;
 		}
 
 		if (!AgentJson.TryReadKit(asked, out string primary, out int magazines, out int grenades,
@@ -1569,14 +1600,23 @@ public sealed partial class AgentServer
 		return true;
 	}
 
-	/// <summary>A kit as a request spells one: names for the primary and the vest, counts for the pouches.</summary>
-	private static void WriteKit(Utf8JsonWriter writer, in LoadoutSelection kit)
+	/// <summary>
+	/// A kit as a request spells one: <c>kit</c> in the old form — names for the primary and
+	/// the vest, counts for the pouches (docs/AGENT_API.md) — and, additively, <c>kit_v2</c>
+	/// in the v2 form, the build, armour and rig worn (docs/LOADOUT_V2.md §9).
+	/// </summary>
+	private static void WriteKit(Utf8JsonWriter writer, in LoadoutSelection worn)
 	{
+		LoadoutSelection kit = WeaponCatalog.ToV1(worn);
 		writer.WriteStartObject("kit");
 		writer.WriteString("primary", kit.HasPrimary ? WeaponCatalog.NameOf(kit.Large) : Loadout.PrimaryNames[0]);
 		writer.WriteNumber("magazines", kit.Magazines);
 		writer.WriteNumber("grenades", kit.Grenades);
 		writer.WriteString("armour", Loadout.ArmourNames[(int)kit.Armour]);
+		writer.WriteEndObject();
+
+		writer.WriteStartObject("kit_v2");
+		AgentJson.WriteKitV2(writer, worn, WeaponCatalog.Parts);
 		writer.WriteEndObject();
 	}
 

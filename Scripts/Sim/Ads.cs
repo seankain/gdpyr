@@ -3,6 +3,31 @@ using System;
 namespace Gdpyr.Sim;
 
 /// <summary>
+/// What a player looks along once a weapon's sights are up (docs/LOADOUT_V2.md §6.3): the
+/// difference is what is drawn, and for <see cref="Unsighted"/> whether anything magnifies.
+/// </summary>
+public enum AimSight : byte
+{
+	/// <summary>The weapon's own sights come up to the eye: irons, a reflex — the centred viewmodel is the sight picture.</summary>
+	Irons,
+
+	/// <summary>Looked through as a scope: today's overlay takes the screen (<c>ScopeOverlay</c>) and the viewmodel goes.</summary>
+	Scope,
+
+	/// <summary>
+	/// A sight picture: a reticle ring over the view, which is not blacked out
+	/// (<c>SightRing</c>) — the medium-range optic.
+	/// </summary>
+	Ring,
+
+	/// <summary>
+	/// Nothing to raise to the eye (D42): a pump with a pistol grip alone. Aiming braces it —
+	/// the cone narrows over the aim time — but nothing magnifies and the weapon stays at the hip.
+	/// </summary>
+	Unsighted,
+}
+
+/// <summary>
 /// What raising one weapon's sights does: how much it magnifies, how long it
 /// takes, and whether the player ends up looking through an optic or over irons.
 ///
@@ -16,37 +41,50 @@ public readonly struct AimStats
 {
 	/// <summary>
 	/// How much the view is magnified when the sights are all the way up. 1 is a
-	/// weapon with nothing to look through, and <see cref="CanAim"/> is false for it:
-	/// the mounted guns and anything nobody has given sights to are in that case.
+	/// weapon with nothing to look through, and <see cref="CanAim"/> is false for it —
+	/// the mounted guns and anything nobody has given sights to are in that case — unless
+	/// it aims <see cref="AimSight.Unsighted"/>.
 	/// </summary>
 	public readonly float Magnification;
 
 	/// <summary>Ticks from the hip to fully aimed, and back down again.</summary>
 	public readonly int RaiseTicks;
 
-	/// <summary>
-	/// True for a weapon aimed through an optic rather than over its own sights.
-	/// The difference is presentation and nothing else — the scope's surround takes
-	/// the screen and the viewmodel goes with it, where irons simply come up.
-	/// </summary>
-	public readonly bool IsScoped;
+	/// <summary>What is looked along once the sights are up (§6.3).</summary>
+	public readonly AimSight Sight;
 
 	public AimStats(float magnification, int raiseTicks, bool isScoped)
+		: this(magnification, raiseTicks, isScoped ? AimSight.Scope : AimSight.Irons)
+	{
+	}
+
+	public AimStats(float magnification, int raiseTicks, AimSight sight)
 	{
 		Magnification = MathF.Max(magnification, 1f);
 		RaiseTicks = Math.Clamp(raiseTicks, 1, Ads.MaxRaiseTicks);
-		IsScoped = isScoped;
+		Sight = sight;
 	}
 
 	/// <summary>A weapon there is nothing to raise: a swing, or a gun in nobody's hands.</summary>
 	public static AimStats None => default;
 
 	/// <summary>
-	/// Whether this weapon aims at all. <see cref="None"/> is <c>default</c>, whose
-	/// zero magnification and zero raise both fail this — a struct that skipped the
-	/// constructor is the one case the constructor's clamps do not cover.
+	/// True for a weapon aimed through an optic rather than over its own sights.
+	/// The difference is presentation and nothing else — the scope's surround takes
+	/// the screen and the viewmodel goes with it, where irons simply come up.
 	/// </summary>
-	public bool CanAim => Magnification > 1f && RaiseTicks > 0;
+	public bool IsScoped => Sight == AimSight.Scope;
+
+	/// <summary>Whether aiming brings the weapon's sights to the eye: every sight but <see cref="AimSight.Unsighted"/>.</summary>
+	public bool RaisesSights => CanAim && Sight != AimSight.Unsighted;
+
+	/// <summary>
+	/// Whether this weapon aims at all: something that magnifies, or a weapon braced
+	/// <see cref="AimSight.Unsighted"/>. <see cref="None"/> is <c>default</c>, whose zero
+	/// magnification and zero raise both fail this — a struct that skipped the constructor is
+	/// the one case the constructor's clamps do not cover.
+	/// </summary>
+	public bool CanAim => RaiseTicks > 0 && (Magnification > 1f || Sight == AimSight.Unsighted);
 }
 
 /// <summary>

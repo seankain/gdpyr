@@ -1,0 +1,20 @@
+{
+  "repeat": false,
+  "steps": [
+    {"ticks": 60, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["fire"]},
+    {"ticks": 48, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["fire"]},
+    {"ticks": 48, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["fire"]},
+    {"ticks": 48, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["fire"]},
+    {"ticks": 48, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["reload"]},
+    {"ticks": 36, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["fire"]},
+    {"ticks": 80, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
+    {"ticks": 4, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": ["fire"]},
+    {"ticks": 60, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []}
+  ]
+}

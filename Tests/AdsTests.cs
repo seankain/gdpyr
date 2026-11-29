@@ -211,4 +211,74 @@ public class AdsTests
 			Assert.Equal(tanAimed / tanHip, Ads.LookScale(Scope, progress), 4);
 		}
 	}
+	// ---- sights by build (docs/LOADOUT_V2.md §6.3, #123) ----------------------------
+
+	[Theory]
+	[InlineData(PrimaryBuild.OpticIron, 1.10f, AimSight.Irons)]
+	[InlineData(PrimaryBuild.OpticReflex, 1.25f, AimSight.Irons)]
+	[InlineData(PrimaryBuild.OpticMedium, 2.5f, AimSight.Ring)]
+	[InlineData(PrimaryBuild.OpticSniper, 4f, AimSight.Scope)]
+	public void EachOptic_AimsAtItsMagnification_AndIsDrawnItsWay(byte optic, float magnification, AimSight sight)
+	{
+		PrimaryBuild build = PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard,
+			PrimaryBuild.StockTelescoping, optic, PrimaryBuild.MagazineStandard);
+		AimStats aim = PrimaryBuild.Stats(build, PrimaryParts.Plan).Aim;
+		Assert.Equal(magnification, aim.Magnification, 4);
+		Assert.Equal(sight, aim.Sight);
+		Assert.True(aim.CanAim);
+		Assert.True(aim.RaisesSights);
+		Assert.Equal(sight == AimSight.Scope, aim.IsScoped);
+	}
+
+	[Fact]
+	public void TheMarksmanBuild_AimsLikeTheDmrsScope()
+	{
+		// #123: .308 · marksman · sniper — 4×, the scope overlay; 0.39 s to aim against the DMR's 0.35.
+		AimStats aim = PrimaryBuild.Stats(PrimaryBuild.Marksman, PrimaryParts.Plan).Aim;
+		Assert.Equal(4f, aim.Magnification, 4);
+		Assert.True(aim.IsScoped);
+		Assert.Equal(WeaponStats.SecondsToTicks(0.39f), aim.RaiseTicks);
+	}
+
+	[Fact]
+	public void APistolGripPump_AimsWithoutMagnifying_AndNarrowsItsCone()
+	{
+		// D42 (a): no magnification, no sights raised — but aiming still braces it.
+		PrimaryBuild grip = PrimaryBuild.Pump(PrimaryBuild.Receiver12Gauge, PrimaryBuild.BarrelCompact,
+			PrimaryBuild.StockPistolGrip, PrimaryBuild.TubeShort);
+		PrimaryStats stats = PrimaryBuild.Stats(grip, PrimaryParts.Plan);
+		AimStats aim = stats.Aim;
+		Assert.Equal(AimSight.Unsighted, aim.Sight);
+		Assert.Equal(1f, aim.Magnification);
+		Assert.True(aim.CanAim);
+		Assert.False(aim.RaisesSights);
+		Assert.Equal(75f, Ads.FovDegrees(75f, aim, 1f));
+		Assert.Equal(1f, Ads.LookScale(aim, 1f));
+
+		var state = default(AimState);
+		for (int i = 0; i < aim.RaiseTicks; i++)
+		{
+			Ads.Step(ref state, aim, Frame(InputButtons.Ads, InputButtons.Ads));
+		}
+
+		Assert.Equal(1f, Ads.Progress(state, aim));
+		Assert.True(Recoil.Cone(stats.Recoil, stats.Weapon, Ads.Progress(state, aim))
+			< Recoil.Cone(stats.Recoil, stats.Weapon, 0f));
+
+		// A full stock raises its sights, at the pump's magnification.
+		AimStats full = PrimaryBuild.Stats(PrimaryBuild.DefaultPump, PrimaryParts.Plan).Aim;
+		Assert.Equal(AimSight.Irons, full.Sight);
+		Assert.True(full.RaisesSights);
+		Assert.True(full.Magnification > 1f);
+	}
+
+	[Fact]
+	public void NoneStillNeverAims_WhateverItsSight()
+	{
+		Assert.False(AimStats.None.CanAim);
+		Assert.False(AimStats.None.RaisesSights);
+		Assert.False(new AimStats(1f, 10, AimSight.Irons).CanAim);
+		Assert.True(new AimStats(1f, 10, AimSight.Unsighted).CanAim);
+	}
 }
+

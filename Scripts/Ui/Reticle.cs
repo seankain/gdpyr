@@ -1,3 +1,4 @@
+using Gdpyr.Sim;
 using Gdpyr.Fps;
 using Godot;
 using System;
@@ -54,8 +55,10 @@ public partial class Reticle : CenterContainer
 	public override void _Process(double delta)
 	{
 		// Sights up replace the hip reticle: over irons the centred weapon is the
-		// sight picture, and an optic draws its own (ScopeOverlay).
-		bool aiming = LocalAim.Progress >= HiddenFromProgress;
+		// sight picture, and an optic draws its own (ScopeOverlay, SightRing). A weapon
+		// with no sights to raise (a pistol-grip pump, D42) keeps it: nothing replaces it.
+		bool aiming = LocalAim.TryRead(out AimStats stats, out float progress) && stats.RaisesSights
+			&& progress >= HiddenFromProgress;
 		Visible = !aiming;
 		if (aiming)
 		{

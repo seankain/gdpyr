@@ -36,6 +36,13 @@ public enum InputButtons : ushort
 	/// is still twelve bytes.
 	/// </summary>
 	Drone = 1 << 12,
+
+	/// <summary>
+	/// The selector (docs/LOADOUT_V2.md LR-D26): a press switches a rifle build between semi
+	/// and auto (<see cref="WeaponSim.SwitchFireMode"/>), on the <c>fire_mode</c> action
+	/// (<c>B</c>). Bit 13 was spare: the frame is still twelve bytes.
+	/// </summary>
+	FireMode = 1 << 13,
 }
 
 /// <summary>

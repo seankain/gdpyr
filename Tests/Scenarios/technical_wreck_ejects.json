@@ -1,12 +1,12 @@
 {
-  "name": "a technical destroyed with four aboard throws them all out alive, and the grenadier outranges its gun",
+  "name": "a technical destroyed with four aboard throws them all out alive, and the grenadier's HESH pump outranges its gun",
   "seeds": [2, 11],
   "duration_ticks": 1560,
   "warmup_ticks": 60,
   "roster": { "ground": 1, "strategists": 1 },
 
   "seats": [
-    { "id": "grenadier", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/six_rounds.json",
+    { "id": "grenadier", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hesh_four_rounds_aimed.json",
       "kit": { "primary": "launcher", "magazines": 3, "grenades": 0, "armour": "none" } },
     { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
       "script": { "repeat": false, "steps": [ { "ticks": 1560, "commands": [] } ] } }
@@ -23,6 +23,7 @@
 
   "assert": [
     { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.damage[weapon=25].count", "op": ">=", "value": 4 },
     { "metric": "events.unit_lost[tier=1].count", "op": "==", "value": 1 },
     { "metric": "events.unit_disembarked.count", "op": "==", "value": 4 },
     { "metric": "events.unit_lost.count", "op": "==", "value": 1 },

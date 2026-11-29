@@ -3,13 +3,16 @@ using Gdpyr.Core;
 using Gdpyr.Fps;
 using Gdpyr.Match;
 using Gdpyr.Sim;
+using Gdpyr.Ui.Loadouts;
 using Godot;
 
 namespace Gdpyr.Ui;
 
 /// <summary>
-/// Health, ammunition, tickets and the round clock, plus the hit marker, the next
-/// spawn's kit on the death screen, and the loadout panel (docs/LOADOUT.md §7.2–7.4).
+/// Health and armour, ammunition and the chest rig, tickets and the round clock, plus the hit
+/// marker, the next spawn's kit on the death screen, and the loadout screen
+/// (docs/LOADOUT_V2.md §7, §7.6: the armour doll, the rig strip, the ammunition corner, the
+/// prompts).
 ///
 /// Built in code rather than as a scene on purpose: it belongs to the process, not
 /// to the character — a death does not rebuild the character node, but nothing
@@ -26,8 +29,10 @@ public partial class CombatHud : CanvasLayer
 	private Label _notice;
 	private Label _prompt;
 	private Panel _hitMarker;
-	private LoadoutPanel _panel;
+	private LoadoutScreen _screen;
 	private KioskPanel _kiosk;
+	private HudArmourPanel _armour;
+	private HudAmmoPanel _ammoPanel;
 
 	private float _hitMarkerAge = float.MaxValue;
 	private bool _hitMarkerWasKill;
@@ -47,9 +52,8 @@ public partial class CombatHud : CanvasLayer
 		};
 		AddChild(root);
 
-		// Three lines — health, vest and grenades; the load; the score — so it starts a
-		// line higher than the ammunition corner's two.
-		_status = NewLabel(root, HorizontalAlignment.Left, new Vector2(24f, -104f), anchorTop: 1f);
+		// Two lines over the armour doll: the load and the score.
+		_status = NewLabel(root, HorizontalAlignment.Left, new Vector2(24f, -222f), anchorTop: 1f);
 		_ammo = NewLabel(root, HorizontalAlignment.Right, new Vector2(-260f, -80f), anchorLeft: 1f, anchorTop: 1f);
 		_round = NewLabel(root, HorizontalAlignment.Center, new Vector2(-160f, 16f), anchorLeft: 0.5f);
 		// Wide enough for the death screen's line of the next spawn's kit (docs/LOADOUT.md §7.3).
@@ -62,7 +66,7 @@ public partial class CombatHud : CanvasLayer
 		// Two lines: the use key's, and at a locker what its resupply is doing.
 		_prompt.Size = new Vector2(520f, 56f);
 
-		_status.Size = new Vector2(240f, 80f);
+		_status.Size = new Vector2(240f, 48f);
 		_ammo.Size = new Vector2(236f, 56f);
 		// Three lines: the round, the drones and the vehicle kiosk (docs/GROUND_VEHICLES.md §8.5).
 		_round.Size = new Vector2(320f, 72f);
@@ -79,31 +83,81 @@ public partial class CombatHud : CanvasLayer
 		};
 		root.AddChild(_hitMarker);
 
-		_panel = new LoadoutPanel { Name = "LoadoutPanel" };
-		root.AddChild(_panel);
+		// The armour doll and the ammunition corner (docs/LOADOUT_V2.md §7.6), bottom left and
+		// bottom right; the status label above the doll keeps the load and the score.
+		_armour = new HudArmourPanel
+		{
+			Name = "ArmourDoll",
+			AnchorTop = 1f,
+			AnchorBottom = 1f,
+			Position = new Vector2(20f, -172f),
+		};
+		root.AddChild(_armour);
+		_ammoPanel = new HudAmmoPanel
+		{
+			Name = "AmmoCorner",
+			AnchorLeft = 1f,
+			AnchorRight = 1f,
+			AnchorTop = 1f,
+			AnchorBottom = 1f,
+			Position = new Vector2(-350f, -172f),
+		};
+		root.AddChild(_ammoPanel);
 
 		_kiosk = new KioskPanel { Name = "KioskPanel" };
 		root.AddChild(_kiosk);
+
+		// Last, so it draws over everything else the HUD has.
+		_screen = new LoadoutScreen { Name = "LoadoutScreen" };
+		root.AddChild(_screen);
 	}
 
-	/// <summary>
-	/// The local player's own tap at a weapon locker (docs/LOADOUT.md §7.2): resolved
-	/// from its predicted frames on a client, and by the authority's own use step on a
-	/// listen host.
-	/// </summary>
-	public void OpenLocker(PlayerCombat combat) => _panel?.Open(DraftMode.Locker, combat);
+	/// <summary>The loadout screen (docs/LOADOUT_V2.md §7). For the checks.</summary>
+	public LoadoutScreen Screen => _screen;
 
-	/// <summary>The locker's answer to the kit the panel asked for (§6.2).</summary>
-	public void AnswerKit(KitRefusal refusal) => _panel?.Answer(refusal);
+	/// <summary>
+	/// The local player's own tap at a weapon locker (docs/LOADOUT_V2.md §7.5): the screen in
+	/// take-now mode, on what they carry. Resolved from its predicted frames on a client, and by
+	/// the authority's own use step on a listen host.
+	/// </summary>
+	public void OpenLocker(PlayerCombat combat) => OpenLoadout(combat, EditorMode.TakeNow);
+
+	/// <summary>
+	/// Opens the loadout screen in a game (§7.5): at a locker — or from any entry within its
+	/// reach — in take-now mode on the kit carried; elsewhere, alive or dead, in next-spawn mode
+	/// on the next spawn's kit. Nothing for a strategist, before a side is picked, after the
+	/// round, or while the kiosk's panel is up.
+	/// </summary>
+	public void OpenLoadout(PlayerCombat combat, EditorMode? wanted = null)
+	{
+		CombatManager manager = CombatManager.Instance;
+		if (_screen == null || _screen.IsOpen || combat?.Character == null || combat.Team != Team.GroundForce
+			|| manager == null || manager.LocalAwaitingRole || manager.Match.Phase == RoundPhase.Ended
+			|| _kiosk is { IsOpen: true })
+		{
+			return;
+		}
+
+		EmplacementManager lockers = EmplacementManager.Instance;
+		bool inReach = combat.IsAlive && lockers != null
+			&& LockerSupply.InReach(lockers.LockerDistance(combat.Character.SimPosition));
+		EditorMode mode = wanted == EditorMode.TakeNow || (wanted == null && inReach) ? EditorMode.TakeNow : EditorMode.NextSpawn;
+		_screen.Open(mode, mode == EditorMode.TakeNow ? combat.Loadout : combat.PendingLoadout, (byte)combat.Team,
+			WeaponCatalog.EditorCatalogFor(combat.Character.AuthoredSpeed("PlayerWalkingState"),
+				combat.Character.AuthoredSpeed("PlayerSprintingState")), inGame: true);
+	}
+
+	/// <summary>The locker's answer to the kit the screen asked for (§6.2).</summary>
+	public void AnswerKit(KitRefusal refusal) => _screen?.Answer(refusal);
 
 	/// <summary>
 	/// The local player's own tap at the vehicle kiosk (docs/GROUND_VEHICLES.md §6.6), as
 	/// for the locker: from its predicted frames on a client, from the authority's own use
-	/// step on a listen host. Not while the locker's panel is up.
+	/// step on a listen host. Not while the loadout screen is up.
 	/// </summary>
 	public void OpenKiosk(PlayerCombat combat)
 	{
-		if (_panel is { IsOpen: false })
+		if (_screen is { IsOpen: false })
 		{
 			_kiosk?.Open(combat);
 		}
@@ -116,27 +170,34 @@ public partial class CombatHud : CanvasLayer
 	public KioskPanel Kiosk => _kiosk;
 
 	/// <summary>
-	/// The death screen's <c>E</c> (docs/LOADOUT.md §7.3): the same panel, editing the
-	/// next spawn's kit. A dead player's frames carry no buttons (InputFrame.LookOnly),
-	/// so the key means nothing else while they are down; once the panel is up it is the
-	/// panel's, and its own <c>E</c> closes it.
+	/// The screen's two keys in play (§7.5): the <c>loadout</c> action (<c>L</c>, D49), alive or
+	/// dead, and the death screen's <c>E</c>. A dead player's frames carry no buttons
+	/// (InputFrame.LookOnly), so <c>E</c> means nothing else while they are down; once the
+	/// screen is up the keys are its own.
 	/// </summary>
 	public override void _UnhandledInput(InputEvent @event)
 	{
-		if (_panel == null || _panel.IsOpen || _kiosk is { IsOpen: true } || InputFocus.TextEntry || GetTree().Paused
-			|| !@event.IsActionPressed("use") || @event.IsEcho())
+		if (_screen == null || _screen.IsOpen || _kiosk is { IsOpen: true } || InputFocus.TextEntry || GetTree().Paused
+			|| @event.IsEcho())
+		{
+			return;
+		}
+
+		bool loadout = @event.IsActionPressed("loadout");
+		bool use = !loadout && @event.IsActionPressed("use");
+		if (!loadout && !use)
 		{
 			return;
 		}
 
 		CombatManager combat = CombatManager.Instance;
-		if (combat?.Local is not { IsDowned: true } local || combat.LocalAwaitingRole
-			|| combat.Match.Phase == RoundPhase.Ended)
+		if (combat?.Local is not { } local || combat.LocalAwaitingRole || combat.Match.Phase == RoundPhase.Ended
+			|| (use && !local.IsDowned))
 		{
 			return;
 		}
 
-		_panel.Open(DraftMode.NextSpawn, local);
+		OpenLoadout(local, local.IsDowned ? EditorMode.NextSpawn : null);
 		GetViewport().SetInputAsHandled();
 	}
 
@@ -173,7 +234,8 @@ public partial class CombatHud : CanvasLayer
 			_ammo.Text = string.Empty;
 			_notice.Text = string.Empty;
 			_prompt.Text = string.Empty;
-			_panel.Refresh(default);
+			ShowKit(null, mounted: false);
+			_screen.Refresh(default);
 			_kiosk.Refresh(default);
 			if (spectating)
 			{
@@ -199,7 +261,8 @@ public partial class CombatHud : CanvasLayer
 				: match.Phase.ToString().ToLowerInvariant();
 			_notice.Text = string.Empty;
 			_prompt.Text = string.Empty;
-			_panel.Refresh(default);
+			ShowKit(null, mounted: false);
+			_screen.Refresh(default);
 			_kiosk.Refresh(default);
 			return;
 		}
@@ -210,11 +273,13 @@ public partial class CombatHud : CanvasLayer
 		Emplacement gun = null;
 		bool mounted = emplacements != null && emplacements.TryMounted(combat.PeerId, out gun);
 
-		_status.Text = $"{StatusLine(combat.Health, combat.Vest, combat.Grenades.Count)}\n"
-			+ $"{LoadLine(combat.LoadKg, combat.LoadScale)}\nK {combat.Kills}  D {combat.Deaths}";
+		// The armour doll and the ammunition corner say health, armour, rounds and grenades
+		// (docs/LOADOUT_V2.md §7.6); the line above the doll keeps the load and the score.
+		_status.Text = $"{LoadLine(combat.LoadKg, combat.LoadScale)}\nK {combat.Kills}  D {combat.Deaths}";
 		_ammo.Text = mounted
 			? $"{WeaponCatalog.NameOf(gun.WeaponDefinitionId)}\n{gun.Weapon.Ammo} / {gun.Stats.MagazineSize}"
-			: AmmoLine(combat.EquippedDefinitionId, combat.Equipped, combat.EquippedStats);
+			: string.Empty;
+		ShowKit(combat, mounted);
 
 		_round.Text = match.Phase switch
 		{
@@ -250,10 +315,10 @@ public partial class CombatHud : CanvasLayer
 
 		bool dead = combat.IsDowned;
 		bool roundOver = match.Phase == RoundPhase.Ended;
-		_panel.Refresh(new DraftSituation(combat.IsAlive, combat.Team == Team.GroundForce, awaitingRole, roundOver,
+		_screen.Refresh(new EditorSituation(combat.IsAlive, combat.Team == Team.GroundForce, awaitingRole, roundOver,
 			combat.Character != null && emplacements != null
 				? emplacements.LockerDistance(combat.Character.SimPosition)
-				: float.PositiveInfinity));
+				: float.PositiveInfinity, (byte)combat.Team));
 
 		CrewVehicleManager vehicles = CrewVehicleManager.Instance;
 		_kiosk.Refresh(new KioskMenuSituation(combat.IsAlive, combat.Team == Team.GroundForce, awaitingRole, roundOver,
@@ -264,38 +329,82 @@ public partial class CombatHud : CanvasLayer
 
 		_notice.Text = !dead ? string.Empty
 			: roundOver || awaitingRole ? "down — respawning"
-			: $"down — respawning\n{NextSpawnLine(combat.PendingLoadout, editable: !_panel.IsOpen)}";
+			: $"down — respawning\n{NextSpawnLine(combat.PendingLoadout, editable: !_screen.IsOpen)}";
 
-		// The panel takes the middle of the screen, where the prompt is; what the prompt
-		// would say there is what the panel is for.
-		_prompt.Text = dead || awaitingRole || _panel.IsOpen || _kiosk.IsOpen ? string.Empty : JoinLines(emplacements?.PromptFor(combat, tick),
-			ResupplyLine(combat, emplacements, tick));
+		// The screen takes the whole of it; what the prompt would say there is what the
+		// screen is for.
+		_prompt.Text = dead || awaitingRole || _screen.IsOpen || _kiosk.IsOpen ? string.Empty
+			: JoinLines(JoinLines(emplacements?.PromptFor(combat, tick), ReloadLine(combat)), ResupplyLine(combat, emplacements, tick));
+	}
+
+	/// <summary>Shows the armour doll and the ammunition corner for <paramref name="combat"/>, or hides them.</summary>
+	private void ShowKit(PlayerCombat combat, bool mounted)
+	{
+		_armour.Combat = combat;
+		_armour.Visible = combat != null;
+		_ammoPanel.Combat = combat;
+		_ammoPanel.Visible = combat != null && !mounted;
+		if (combat != null)
+		{
+			_armour.QueueRedraw();
+			_ammoPanel.QueueRedraw();
+		}
 	}
 
 	/// <summary>
-	/// The death screen's line (docs/LOADOUT.md §7.3): <c>next spawn: rifle · 5 mags · 3
-	/// grenades · no vest · 9.3 kg · 100 %   [E] edit</c>.
+	/// The death screen's line (docs/LOADOUT_V2.md §7.5): <c>next spawn: Rifleman · 17.7 kg · 87 %
+	/// [E] edit</c> — the preset the kit is, or its build's name and its armour.
 	/// </summary>
-	private static string NextSpawnLine(in LoadoutSelection kit, bool editable) =>
-		$"next spawn: {WeaponCatalog.DescribeWithLoad(kit)}{(editable ? "   [E] edit" : string.Empty)}";
+	public static string NextSpawnLine(in LoadoutSelection kit, bool editable) =>
+		$"next spawn: {KitName(kit)} · {KitReadouts.Fixed(WeaponCatalog.WeightOf(kit), 1)} kg · "
+		+ $"{KitReadouts.Percent(WeaponCatalog.SpeedScaleOf(kit))} %{(editable ? "   [E] edit" : string.Empty)}";
+
+	/// <summary>What a kit is called: the preset it is, else its build's name and its vest.</summary>
+	public static string KitName(in LoadoutSelection kit)
+	{
+		SavedLoadouts saved = LoadoutLibrary.Saved;
+		LoadoutSelection sane = Loadout.Sanitize(kit, WeaponCatalog.Parts);
+		for (int i = 0; i < saved.Presets.Length; i++)
+		{
+			if (Loadout.Sanitize(saved.Presets[i], WeaponCatalog.Parts) is var preset && preset.Build == sane.Build
+				&& preset.Rig == sane.Rig && preset.Helmet == sane.Helmet && preset.Armour == sane.Armour
+				&& preset.Modules == sane.Modules)
+			{
+				return saved.Names[i];
+			}
+		}
+
+		string vest = sane.Armour == BodyArmourTier.None ? "no vest" : $"{Loadout.ArmourNames[(int)sane.Armour]} vest";
+		return $"{KitReadouts.BuildName(sane.Build)} · {vest}";
+	}
 
 	/// <summary>
-	/// Health, the vest's points and grenades (docs/LOADOUT.md §7.4): <c>HP 100   vest 60
-	/// grenades 3</c>. No vest says nothing about one; a spent vest says 0, because it is
-	/// still worn, still weighs what it weighs, and the locker can fill it.
+	/// The reload prompt (§7.6): which slot the spare comes from — <c>reloading · from the chest,
+	/// C2</c>. Where it sits changes nothing but that (D13: no cummerbund penalty), so the
+	/// prompt names the place and not a time.
 	/// </summary>
-	private static string StatusLine(int health, in BodyArmourState vest, int grenades) =>
-		vest.Tier == BodyArmourTier.None
-			? $"HP {health}   grenades {grenades}"
-			: $"HP {health}   vest {vest.Points}   grenades {grenades}";
+	public static string ReloadLine(PlayerCombat combat)
+	{
+		if (combat == null || !combat.IsAlive || combat.Slot != SimConfig.LargeSlot || !combat.Loadout.Build.HasPrimary
+			|| !combat.Weapons[SimConfig.LargeSlot].IsReloading)
+		{
+			return string.Empty;
+		}
+
+		ushort spent = HudAmmoPanel.SpentOf(combat);
+		int slot = KitReadouts.NextReloadSlot(combat.Loadout.Rig, spent);
+		string what = combat.Loadout.Build.Platform == Platform.Pump ? "loading shells" : "reloading";
+		return slot < 0 ? what : $"{what} · from {KitReadouts.PlaceOf(slot)}, {Rig.SlotName(slot)}";
+	}
 
 	/// <summary>
-	/// What a weapon locker's resupply is doing for a player in its reach
-	/// (docs/LOADOUT.md §7.4): <c>resupplying — 4/5 mags · 2/3 grenades · 40/60 vest</c>,
-	/// counting full magazines, for whatever the kit holds that is not yet full; or
-	/// <c>resupply waits: under fire</c> inside the three seconds after a hit. Nothing
-	/// out of reach, and nothing once the kit is full. A client's "hit" is its record's
-	/// health or vest falling, a one-way trip late (<see cref="PlayerCombat.LastDamagedTick"/>).
+	/// What a weapon locker's resupply is doing for a player in its reach (docs/LOADOUT.md
+	/// §7.4, docs/LOADOUT_V2.md §5.3): the items it is filling, each with what is carried and
+	/// what the kit holds — <c>resupplying — magazines 3/5 · grenades 2/3 · vest 40/60</c> —
+	/// in the order it fills them (<see cref="LockerSupply.Filling"/>); or
+	/// <c>resupply waits: under fire</c> inside the three seconds after a hit. Nothing out of
+	/// reach, and nothing once the kit is full. A client's "hit" is its record's health or
+	/// armour falling, a one-way trip late (<see cref="PlayerCombat.LastDamagedTick"/>).
 	/// </summary>
 	private static string ResupplyLine(PlayerCombat combat, EmplacementManager lockers, uint tick)
 	{
@@ -306,7 +415,7 @@ public partial class CombatHud : CanvasLayer
 		}
 
 		LoadoutSelection kit = combat.Loadout;
-		CarryStats primary = WeaponCatalog.CarryFor(kit.Large);
+		CarryStats primary = combat.Primary.Carry;
 		KitState carried = combat.Carried;
 		if (!LockerSupply.NeedsAnything(carried, kit, primary))
 		{
@@ -318,24 +427,7 @@ public partial class CombatHud : CanvasLayer
 			return "resupply waits: under fire";
 		}
 
-		KitState full = LockerSupply.Ceiling(kit, primary);
-		var parts = new List<string>(3);
-		if (kit.Magazines > 0 && primary.PouchRounds > 0 && carried.Reserve >= 0)
-		{
-			parts.Add($"{carried.Reserve / primary.PouchRounds}/{kit.Magazines} mags");
-		}
-
-		if (full.Grenades > 0)
-		{
-			parts.Add($"{carried.Grenades}/{full.Grenades} grenades");
-		}
-
-		if (full.ArmourPoints > 0)
-		{
-			parts.Add($"{carried.ArmourPoints}/{full.ArmourPoints} vest");
-		}
-
-		return $"resupplying — {string.Join(" · ", parts)}";
+		return $"resupplying — {string.Join(" · ", LockerSupply.Filling(carried, kit, primary))}";
 	}
 
 	private static string JoinLines(string first, string second) =>
@@ -349,31 +441,6 @@ public partial class CombatHud : CanvasLayer
 	/// spent (L-D5), so it moves at a spawn or a locker and nowhere else.
 	/// </summary>
 	private static string LoadLine(float kg, float scale) => $"load {kg:0.0} kg · {scale * 100f:0} %";
-
-	/// <summary>
-	/// The ammunition corner for a weapon in the hands (docs/LOADOUT.md §7.4): magazine
-	/// and reserve — <c>rifle  30 / 150</c>, <c>pistol  12 / ∞</c>, <c>rifle  0 / 0  dry</c>
-	/// once both are spent — the hammer's <c>--</c>, and <c>—</c> for an empty slot.
-	/// </summary>
-	private static string AmmoLine(byte id, in WeaponState state, in WeaponStats stats)
-	{
-		if (state.IsEmpty)
-		{
-			return "—";
-		}
-
-		string weapon = WeaponCatalog.NameOf(id);
-		if (stats.HasUnlimitedAmmo)
-		{
-			return $"{weapon}\n--";
-		}
-
-		string reserve = state.HasUnlimitedReserve ? "∞" : state.Reserve.ToString();
-		string after = state.IsReloading ? "  reloading"
-			: state.Ammo <= 0 && state.Reserve == 0 ? "  dry"
-			: string.Empty;
-		return $"{weapon}\n{state.Ammo} / {reserve}{after}";
-	}
 
 	public void FlashHitMarker(bool killed)
 	{

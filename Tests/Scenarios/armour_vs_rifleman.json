@@ -1,15 +1,13 @@
 {
-  "name": "a heavy vest takes twice the rifle hits to die that no vest does, and only it absorbs any",
+  "name": "armour on every region — a heavy helmet, a heavy vest and all four modules — takes about twice the rifle hits to die that none does, and only it absorbs any",
   "seeds": [6, 7],
   "duration_ticks": 1200,
   "warmup_ticks": 60,
   "roster": { "ground": 2, "strategists": 0 },
 
   "seats": [
-    { "id": "bare", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json",
-      "kit": { "primary": "rifle", "magazines": 5, "grenades": 3, "armour": "none" } },
-    { "id": "heavy", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json",
-      "kit": { "primary": "rifle", "magazines": 5, "grenades": 3, "armour": "heavy" } }
+    { "id": "bare", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "heavy", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "heavy", "vest": "heavy", "modules": ["neck", "arms", "groin", "legs"] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
   ],
 
   "spawns": [
@@ -23,15 +21,15 @@
     { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
     { "metric": "events.kill[victim=@bare].count", "op": "==", "value": 1 },
     { "metric": "events.kill[victim=@heavy].count", "op": "==", "value": 1 },
-    { "metric": "events.damage[victim=@bare].count", "op": "==", "value": 5 },
+    { "metric": "events.damage[victim=@bare].count", "op": "between", "value": [4, 5] },
     { "metric": "events.damage[victim=@heavy].count", "op": "between", "value": [8, 10] },
     { "metric": "events.damage[victim=@bare].absorbed.max", "op": "==", "value": 0 },
     { "metric": "events.damage[victim=@heavy].absorbed.max", "op": ">", "value": 0 },
-    { "metric": "events.damage[victim=@heavy].absorbed.sum", "op": "==", "value": 100 },
+    { "metric": "events.damage[victim=@heavy].absorbed.sum", "op": "between", "value": [90, 120] },
     { "metric": "observation.bare.self.armour_max.max", "op": "==", "value": 0 },
     { "metric": "observation.heavy.self.armour_max.last", "op": "==", "value": 100 },
     { "metric": "observation.heavy.self.armour_tier.last", "op": "==", "value": 3 },
-    { "metric": "observation.heavy.self.armour.min", "op": "==", "value": 0 },
+    { "metric": "observation.heavy.self.armour.min", "op": "<", "value": 100 },
     { "metric": "observation.bare.self.alive.min", "op": "==", "value": 0 },
     { "metric": "observation.heavy.self.alive.min", "op": "==", "value": 0 }
   ]

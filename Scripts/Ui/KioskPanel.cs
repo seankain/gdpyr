@@ -11,8 +11,8 @@ namespace Gdpyr.Ui;
 /// <summary>
 /// The vehicle kiosk's panel (docs/GROUND_VEHICLES.md §8.5): a row per kind with its
 /// status, <c>1</c> and <c>2</c> to ask, the refusal at its foot. It draws a
-/// <see cref="KioskMenu"/> and does what the menu says, as <see cref="LoadoutPanel"/> draws
-/// its draft: every key, line and closing rule is the menu's, and tested there.
+/// <see cref="KioskMenu"/> and does what the menu says, as <c>LoadoutScreen</c> draws its
+/// editor: every key, line and closing rule is the menu's, and tested there.
 ///
 /// While it is up it holds <see cref="InputFocus.Menu"/>, so the sampler sends neutral
 /// frames, as for the locker; the vehicle it asks for travels as a request beside the

@@ -1,5 +1,5 @@
 {
-  "name": "a kit with no primary spawns on the pistol, and the large-weapon key does nothing",
+  "name": "a kit with no primary spawns on the pistol, its spare rounds the rig's two pistol magazines, and the large-weapon key does nothing",
   "seeds": [6],
   "duration_ticks": 720,
   "warmup_ticks": 60,
@@ -24,7 +24,7 @@
     { "metric": "events.damage[weapon=3].count", "op": "==", "value": 0 },
     { "metric": "observation.weapon.slot.1.last", "op": "==", "value": 1 },
     { "metric": "observation.weapon.slot.2.last", "op": "==", "value": 0 },
-    { "metric": "observation.weapon.reserve.last", "op": "==", "value": -1 },
+    { "metric": "observation.weapon.reserve.last", "op": "between", "value": [0, 12] },
     { "metric": "observation.self.grenades.last", "op": "==", "value": 3 }
   ]
 }

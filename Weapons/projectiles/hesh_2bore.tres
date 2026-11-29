@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ProjectileDefinition" format=3]
+
+[ext_resource type="Script" path="res://Scripts/Fps/ProjectileDefinition.cs" id="1_projdef"]
+
+[resource]
+script = ExtResource("1_projdef")
+Name = &"hesh_2bore"
+MassGrams = 230.0
+RadiusMillimeters = 16.8
+DragCoefficient = 0.6
+MuzzleVelocity = 150.0
+LifetimeSeconds = 8.0
+Damage = 150.0
+ExplosionRadiusMeters = 3.0
+ExplosionDamage = 80.0
+SweepRadiusMeters = 0.12
+Penetration = 0.0
+TracerColor = Color(0.4, 1, 0.5, 1)
+TracerLengthMeters = 0.4
+TracerRadiusMeters = 0.07
+Explosion = 2
+Flyby = 3

@@ -57,9 +57,7 @@ public static class SnapshotCodec
 			into[offset + 25] = p.InputBufferDepth;
 			into[offset + 26] = p.Health;
 			into[offset + 27] = p.Ammo;
-			into[offset + 28] = p.WeaponFlags;
-			BinaryPrimitives.WriteUInt16LittleEndian(into[(offset + 29)..], KitFlags.PackSpare(p.Reserve, p.ArmourPoints));
-			into[offset + 31] = p.Kit;
+			WriteKit(into[(offset + 28)..], p);
 			offset += PlayerSnapshot.SizeBytes;
 		}
 		return size;
@@ -84,7 +82,6 @@ public static class SnapshotCodec
 		int offset = HeaderBytes;
 		for (int i = 0; i < players; i++)
 		{
-			ushort spare = BinaryPrimitives.ReadUInt16LittleEndian(payload[(offset + 29)..]);
 			into[i] = new PlayerSnapshot
 			{
 				PeerId = BinaryPrimitives.ReadInt32LittleEndian(payload[offset..]),
@@ -97,17 +94,49 @@ public static class SnapshotCodec
 				InputBufferDepth = payload[offset + 25],
 				Health = payload[offset + 26],
 				Ammo = payload[offset + 27],
-				WeaponFlags = payload[offset + 28],
-				Reserve = (ushort)KitFlags.Reserve(spare),
-				ArmourPoints = (byte)KitFlags.ArmourPoints(spare),
-				Kit = payload[offset + 31],
 			};
+			ReadKit(payload[(offset + 28)..], ref into[i]);
 			offset += PlayerSnapshot.SizeBytes;
 		}
 
 		count = players;
 		return true;
 	}
+
+	/// <summary>
+	/// Bytes 28–41 of a record (docs/LOADOUT_V2.md §10.1): the weapon byte with the build's
+	/// platform in it, then the kit (<see cref="KitFlags"/>), little endian throughout.
+	/// </summary>
+	private static void WriteKit(Span<byte> into, in PlayerSnapshot p)
+	{
+		into[0] = WeaponFlags.WithPlatform(p.WeaponFlags, p.Build.Platform);
+		BinaryPrimitives.WriteUInt16LittleEndian(into[1..], KitFlags.PackBuild(p.Build));
+		WriteUInt24(into[3..], KitFlags.PackSpares(p.Reserve, p.PistolReserve, p.Grenades));
+		into[6] = KitFlags.TiersOf(p.Armour);
+		BinaryPrimitives.WriteUInt32LittleEndian(into[7..], KitFlags.PackPoints(p.Armour));
+		WriteUInt24(into[11..], p.Rig.Bits);
+	}
+
+	private static void ReadKit(ReadOnlySpan<byte> from, ref PlayerSnapshot p)
+	{
+		p.WeaponFlags = from[0];
+		p.Build = KitFlags.UnpackBuild(WeaponFlags.PlatformOf(from[0]), BinaryPrimitives.ReadUInt16LittleEndian(from[1..]));
+		uint spares = ReadUInt24(from[3..]);
+		p.Reserve = (ushort)KitFlags.Reserve(spares);
+		p.PistolReserve = (byte)KitFlags.PistolReserve(spares);
+		p.Grenades = (byte)KitFlags.Grenades(spares);
+		p.Armour = KitFlags.UnpackArmour(from[6], BinaryPrimitives.ReadUInt32LittleEndian(from[7..]));
+		p.Rig = new Rig(ReadUInt24(from[11..]));
+	}
+
+	private static void WriteUInt24(Span<byte> into, uint value)
+	{
+		into[0] = (byte)value;
+		into[1] = (byte)(value >> 8);
+		into[2] = (byte)(value >> 16);
+	}
+
+	private static uint ReadUInt24(ReadOnlySpan<byte> from) => from[0] | ((uint)from[1] << 8) | ((uint)from[2] << 16);
 
 	private static void WriteVector(Span<byte> into, Godot.Vector3 v)
 	{

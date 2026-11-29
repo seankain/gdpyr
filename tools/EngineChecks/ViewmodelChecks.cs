@@ -237,14 +237,11 @@ public partial class ViewmodelChecks : Node
 			yield break;
 		}
 
-		// The launcher, with spare rounds, as a locker would give it.
-		local.ApplyKit(WeaponCatalog.Sanitize(new LoadoutSelection
-		{
-			Melee = WeaponCatalog.Hammer,
-			Sidearm = WeaponCatalog.Pistol,
-			Large = WeaponCatalog.Launcher,
-			Magazines = 2,
-		}));
+		// The launcher, with spare rounds. It is no longer a kit's primary (docs/LOADOUT_V2.md
+		// LR2), so it is put in the large slot directly, as a locker once gave it: the scene
+		// it is drawn by is what is checked here, not the kit.
+		local.Weapons[SimConfig.LargeSlot] = WeaponState.Ready(WeaponCatalog.Launcher,
+			WeaponCatalog.StatsFor(WeaponCatalog.Launcher), 4);
 		Put(me, Site, 0f, -0.05f);
 		foreach (bool _ in Wait(20)) yield return true;
 		if (local.EquippedDefinitionId != WeaponCatalog.Launcher)

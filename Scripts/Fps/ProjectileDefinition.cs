@@ -91,6 +91,15 @@ public partial class ProjectileDefinition : Resource
 	[Export]
 	public float VehicleImpactDamage;
 
+	/// <summary>
+	/// Against body armour's protection classes (docs/LOADOUT_V2.md LR-D9, §4.6): 1, the
+	/// default, for every round that existed before builds, so the units' 5.56 and 7.62 meet
+	/// armour as they did; a build's round carries its receiver's — .300 1.5, .308 3.0,
+	/// .50 5.0, buckshot and HESH 0. A blast ignores it.
+	/// </summary>
+	[Export]
+	public float Penetration = ProjectileStats.DefaultPenetration;
+
 	[ExportCategory("Tracer")]
 
 	[Export]
@@ -152,5 +161,6 @@ public partial class ProjectileDefinition : Resource
 		VehicleDamageScale,
 		StructureDamageScale,
 		VehicleImpactDamage,
-		MakesSmoke);
+		MakesSmoke,
+		Penetration);
 }

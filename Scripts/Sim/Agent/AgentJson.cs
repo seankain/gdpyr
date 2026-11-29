@@ -368,6 +368,357 @@ public static class AgentJson
 		return true;
 	}
 
+	// ---- the kit's v2 form (docs/LOADOUT_V2.md §9) -------------------------------
+
+	/// <summary>The helmets a v2 kit may name, by <see cref="BodyArmourTier"/>: none, standard (light), —, heavy.</summary>
+	public static readonly string[] HelmetNames = { "none", "standard", null, "heavy" };
+
+	/// <summary>The modules a v2 kit may name, in <see cref="ArmourModules"/>' bit order.</summary>
+	public static readonly string[] ModuleNames = { "neck", "arms", "groin", "legs" };
+
+	/// <summary>A rig slot's item as a v2 kit names it, by <see cref="RigItem"/>; null or <c>empty</c> is empty.</summary>
+	public static readonly string[] RigItemNames = { "empty", "primary", "pistol", "grenade" };
+
+	/// <summary>
+	/// Whether a kit object is in the v2 form (docs/LOADOUT_V2.md §9): it names a <c>build</c>
+	/// or a <c>rig</c>, or its <c>armour</c> is an object rather than the old form's vest name.
+	/// </summary>
+	public static bool IsKitV2(JsonElement kit) =>
+		kit.ValueKind == JsonValueKind.Object
+		&& (kit.TryGetProperty("build", out _) || kit.TryGetProperty("rig", out _)
+			|| (kit.TryGetProperty("armour", out JsonElement armour) && armour.ValueKind == JsonValueKind.Object));
+
+	/// <summary>
+	/// Reads a kit in the v2 form (docs/LOADOUT_V2.md §9):
+	/// <c>{"build": {"platform": "rifle", "receiver": "308", "barrel": "marksman", "stock": "standard",
+	/// "optic": "sniper", "magazine": "standard", "mode": "semi"}, "armour": {"helmet": "standard",
+	/// "vest": "medium", "modules": ["neck"]}, "rig": ["primary", …, null]}</c>. Each part is named as
+	/// <paramref name="parts"/> names it; a pump takes <c>tube</c> in place of an optic and a
+	/// magazine. What is left out is the default kit's (LR-D10): the default build, or the
+	/// platform's default; a standard helmet, no vest, no modules; the default rig. A rig lists
+	/// up to ten slots, C1 first.
+	///
+	/// Only the shape is checked here: a name that is not one, a field that is not a field. A kit
+	/// that breaks a loadout rule — a compact pump barrel over the full tube, five grenades — is
+	/// read as asked, for the validator to refuse with its reason (<see cref="Loadout.Check"/>).
+	/// </summary>
+	public static bool TryReadKitV2(JsonElement kit, PrimaryParts parts, out LoadoutSelection read, out string error)
+	{
+		ArgumentNullException.ThrowIfNull(parts);
+		read = Loadout.DefaultKit;
+		error = null;
+		if (kit.ValueKind != JsonValueKind.Object)
+		{
+			error = "'kit' is an object";
+			return false;
+		}
+
+		foreach (JsonProperty field in kit.EnumerateObject())
+		{
+			switch (field.Name)
+			{
+				case "build":
+					if (!TryReadBuild(field.Value, parts, out read.Build, out error))
+					{
+						return false;
+					}
+
+					break;
+				case "armour":
+					if (!TryReadArmour(field.Value, ref read, out error))
+					{
+						return false;
+					}
+
+					break;
+				case "rig":
+					if (!TryReadRig(field.Value, out read.Rig, out error))
+					{
+						return false;
+					}
+
+					break;
+				default:
+					error = $"'kit' has no field '{field.Name}'; in its v2 form it takes build, armour and rig";
+					return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>Writes a kit's v2 form beside the old one (docs/LOADOUT_V2.md §9: the agent's JSON is additive).</summary>
+	public static void WriteKitV2(Utf8JsonWriter writer, in LoadoutSelection kit, PrimaryParts parts)
+	{
+		ArgumentNullException.ThrowIfNull(parts);
+		PrimaryBuild build = PrimaryBuild.Sanitize(kit.Build, parts);
+		writer.WriteStartObject("build");
+		writer.WriteString("platform", build.Platform switch
+		{
+			Platform.Rifle => "rifle",
+			Platform.Pump => "pump",
+			_ => "none",
+		});
+		ReceiverPart receiver = parts.Receiver(build.Platform, build.Receiver);
+		if (receiver != null)
+		{
+			writer.WriteString("receiver", receiver.Name);
+			writer.WriteString("barrel", parts.Barrels(build.Platform)[build.Barrel].Name);
+			writer.WriteString("stock", parts.Stocks(build.Platform)[build.Stock].Name);
+			if (build.Platform == Platform.Rifle)
+			{
+				writer.WriteString("optic", parts.Optics[build.Optic].Name);
+				writer.WriteString("magazine", NameAt(parts.MagazineNames, build.Magazine));
+				writer.WriteString("mode", build.StartMode == FireMode.Semi ? "semi" : "auto");
+			}
+			else
+			{
+				writer.WriteString("tube", NameAt(parts.TubeNames, build.Tube));
+			}
+		}
+
+		writer.WriteEndObject();
+
+		writer.WriteStartObject("armour");
+		writer.WriteString("helmet", NameAt(HelmetNames, (int)kit.Helmet) ?? "none");
+		writer.WriteString("vest", NameAt(Loadout.ArmourNames, (int)kit.Armour) ?? "none");
+		writer.WriteStartArray("modules");
+		for (int i = 0; i < ModuleNames.Length; i++)
+		{
+			if (((int)kit.Modules & (1 << i)) != 0)
+			{
+				writer.WriteStringValue(ModuleNames[i]);
+			}
+		}
+
+		writer.WriteEndArray();
+		writer.WriteEndObject();
+
+		writer.WriteStartArray("rig");
+		for (int slot = 0; slot < Rig.Slots; slot++)
+		{
+			RigItem item = kit.Rig[slot];
+			if (item == RigItem.Empty)
+			{
+				writer.WriteNullValue();
+			}
+			else
+			{
+				writer.WriteStringValue(RigItemNames[(int)item]);
+			}
+		}
+
+		writer.WriteEndArray();
+	}
+
+	private static bool TryReadBuild(JsonElement value, PrimaryParts parts, out PrimaryBuild build, out string error)
+	{
+		build = PrimaryBuild.Default;
+		error = null;
+		if (value.ValueKind != JsonValueKind.Object)
+		{
+			error = "'kit.build' is an object";
+			return false;
+		}
+
+		Platform platform = Platform.Rifle;
+		if (value.TryGetProperty("platform", out JsonElement named))
+		{
+			int index = IndexOfName(named, new[] { "none", "rifle", "pump" });
+			if (index < 0)
+			{
+				error = $"'kit.build.platform' is none, rifle or pump, not {named}";
+				return false;
+			}
+
+			platform = (Platform)index;
+		}
+
+		build = platform switch
+		{
+			Platform.None => PrimaryBuild.None,
+			Platform.Pump => PrimaryBuild.DefaultPump,
+			_ => PrimaryBuild.Default,
+		};
+
+		foreach (JsonProperty field in value.EnumerateObject())
+		{
+			if (field.Name == "platform")
+			{
+				continue;
+			}
+
+			if (platform == Platform.None)
+			{
+				error = $"'kit.build' with no primary has no '{field.Name}'";
+				return false;
+			}
+
+			string[] names = field.Name switch
+			{
+				"receiver" => Names(platform == Platform.Pump ? parts.PumpReceivers : parts.RifleReceivers),
+				"barrel" => Names(parts.Barrels(platform)),
+				"stock" => Names(parts.Stocks(platform)),
+				"optic" when platform == Platform.Rifle => Names(parts.Optics),
+				"magazine" when platform == Platform.Rifle => parts.MagazineNames,
+				"tube" when platform == Platform.Pump => parts.TubeNames,
+				"mode" when platform == Platform.Rifle => new[] { "semi", "auto" },
+				_ => null,
+			};
+
+			if (names == null)
+			{
+				error = platform == Platform.Rifle
+					? $"'kit.build' has no field '{field.Name}'; a rifle takes receiver, barrel, stock, optic, magazine and mode"
+					: $"'kit.build' has no field '{field.Name}'; a pump takes receiver, barrel, stock and tube";
+				return false;
+			}
+
+			int index = IndexOfName(field.Value, names);
+			if (index < 0)
+			{
+				error = $"'kit.build.{field.Name}' is one of {string.Join(", ", names)}, not {field.Value}";
+				return false;
+			}
+
+			switch (field.Name)
+			{
+				case "receiver": build.Receiver = (byte)index; break;
+				case "barrel": build.Barrel = (byte)index; break;
+				case "stock": build.Stock = (byte)index; break;
+				case "optic": build.Optic = (byte)index; break;
+				case "magazine": build.Magazine = (byte)index; break;
+				case "tube": build.Tube = (byte)index; break;
+				case "mode": build.StartMode = index == 0 ? FireMode.Semi : FireMode.Auto; break;
+			}
+		}
+
+		return true;
+	}
+
+	private static bool TryReadArmour(JsonElement value, ref LoadoutSelection kit, out string error)
+	{
+		error = null;
+		if (value.ValueKind != JsonValueKind.Object)
+		{
+			error = "'kit.armour' is an object in the v2 form: {\"helmet\": …, \"vest\": …, \"modules\": […]}";
+			return false;
+		}
+
+		foreach (JsonProperty field in value.EnumerateObject())
+		{
+			switch (field.Name)
+			{
+				case "helmet":
+				{
+					int index = IndexOfName(field.Value, HelmetNames);
+					if (index < 0)
+					{
+						error = $"'kit.armour.helmet' is none, standard or heavy, not {field.Value}";
+						return false;
+					}
+
+					kit.Helmet = (BodyArmourTier)index;
+					break;
+				}
+
+				case "vest":
+				{
+					int index = IndexOfName(field.Value, Loadout.ArmourNames);
+					if (index < 0)
+					{
+						error = $"'kit.armour.vest' is one of {string.Join(", ", Loadout.ArmourNames)}, not {field.Value}";
+						return false;
+					}
+
+					kit.Armour = (BodyArmourTier)index;
+					break;
+				}
+
+				case "modules" when field.Value.ValueKind == JsonValueKind.Array:
+				{
+					var modules = ArmourModules.None;
+					foreach (JsonElement module in field.Value.EnumerateArray())
+					{
+						int index = IndexOfName(module, ModuleNames);
+						if (index < 0)
+						{
+							error = $"'kit.armour.modules' names {string.Join(", ", ModuleNames)}, not {module}";
+							return false;
+						}
+
+						modules |= (ArmourModules)(1 << index);
+					}
+
+					kit.Modules = modules;
+					break;
+				}
+
+				default:
+					error = $"'kit.armour' has no field '{field.Name}' of that type; it takes helmet, vest and a modules array";
+					return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static bool TryReadRig(JsonElement value, out Rig rig, out string error)
+	{
+		rig = Rig.Empty;
+		error = null;
+		if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > Rig.Slots)
+		{
+			error = $"'kit.rig' is an array of up to {Rig.Slots} slots, C1 to C4 then W1 to W6";
+			return false;
+		}
+
+		int slot = 0;
+		foreach (JsonElement item in value.EnumerateArray())
+		{
+			int index = item.ValueKind == JsonValueKind.Null ? 0 : IndexOfName(item, RigItemNames);
+			if (index < 0)
+			{
+				error = $"'kit.rig' slot {Rig.SlotName(slot)} is one of {string.Join(", ", RigItemNames)} or null, not {item}";
+				return false;
+			}
+
+			rig[slot++] = (RigItem)index;
+		}
+
+		return true;
+	}
+
+	private static string[] Names(ReceiverPart[] receivers) => Array.ConvertAll(receivers, r => r.Name);
+
+	private static string[] Names(BarrelPart[] parts) => Array.ConvertAll(parts, p => p.Name);
+
+	private static string[] Names(StockPart[] parts) => Array.ConvertAll(parts, p => p.Name);
+
+	private static string[] Names(OpticPart[] parts) => Array.ConvertAll(parts, p => p.Name);
+
+	private static string NameAt(string[] names, int index) => index >= 0 && index < names.Length ? names[index] : null;
+
+	/// <summary>Where a string names one of <paramref name="names"/>, ignoring case and with <c>_</c> for a space; -1 for none.</summary>
+	private static int IndexOfName(JsonElement value, string[] names)
+	{
+		if (value.ValueKind != JsonValueKind.String)
+		{
+			return -1;
+		}
+
+		string name = value.GetString()?.Replace('_', ' ');
+		for (int i = 0; i < names.Length; i++)
+		{
+			if (names[i] != null && string.Equals(names[i], name, StringComparison.OrdinalIgnoreCase))
+			{
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
 	/// <summary>Writes one event as the object docs/AGENT_API.md §8 shows.</summary>
 	public static void WriteEvent(Utf8JsonWriter writer, in AgentEvent record)
 	{
@@ -376,7 +727,7 @@ public static class AgentJson
 		writer.WriteNumber("tick", record.Tick);
 
 		ReadOnlySpan<string> fields = AgentEventSchema.FieldsOf(record.Kind);
-		if (fields.Length == 6)
+		if (fields.Length >= 6)
 		{
 			WriteSlot(writer, fields[0], record.A);
 			WriteSlot(writer, fields[1], record.B);
@@ -384,6 +735,12 @@ public static class AgentJson
 			WriteSlot(writer, fields[3], record.X);
 			WriteSlot(writer, fields[4], record.Y);
 			WriteSlot(writer, fields[5], record.Z);
+		}
+
+		if (fields.Length >= AgentEventSchema.MaxSlots)
+		{
+			WriteSlot(writer, fields[6], record.D);
+			WriteSlot(writer, fields[7], record.W);
 		}
 
 		writer.WriteEndObject();

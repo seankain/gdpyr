@@ -17,6 +17,14 @@ public enum FireMode : byte
 	/// reload is the cycling.
 	/// </summary>
 	Single,
+
+	/// <summary>
+	/// A pump action (docs/LOADOUT_V2.md §4.7, LR-D6): one round a pull, then the
+	/// receiver's cycle before the next. Its reload moves one shell at a time from the
+	/// reserve until the tube is full or the reserve is empty, and a pull of the trigger
+	/// ends it after the shell going in.
+	/// </summary>
+	Pump,
 }
 
 /// <summary>What one weapon does, in ticks and rounds rather than seconds and RPM.</summary>
@@ -58,8 +66,16 @@ public readonly struct WeaponStats
 	/// </summary>
 	public readonly float SpreadRadians;
 
+	/// <summary>
+	/// A selector between semi and auto (docs/LOADOUT_V2.md LR-D26): every rifle build has
+	/// one. <see cref="Mode"/> is then the mode a life starts in, and the mode it fires in is
+	/// <see cref="WeaponState.Mode"/>, which <see cref="WeaponSim.SwitchFireMode"/> changes.
+	/// </summary>
+	public readonly bool SelectFire;
+
 	public WeaponStats(FireMode mode, int ticksBetweenShots, int magazineSize, int reloadTicks, float damage,
-		bool isMelee = false, float rangeMeters = 0f, float sweepRadiusMeters = 0f, float spreadRadians = 0f)
+		bool isMelee = false, float rangeMeters = 0f, float sweepRadiusMeters = 0f, float spreadRadians = 0f,
+		bool selectFire = false)
 	{
 		Mode = mode;
 		TicksBetweenShots = Math.Max(ticksBetweenShots, 1);
@@ -70,6 +86,7 @@ public readonly struct WeaponStats
 		RangeMeters = rangeMeters;
 		SweepRadiusMeters = sweepRadiusMeters;
 		SpreadRadians = MathF.Max(spreadRadians, 0f);
+		SelectFire = selectFire;
 	}
 
 	/// <summary>True for a weapon with no magazine to run dry, such as the hammer.</summary>
@@ -122,6 +139,31 @@ public struct WeaponState
 	/// </summary>
 	public short Reserve;
 
+	/// <summary>
+	/// The kick the last shot left at [rad]: up, and sideways in <see cref="Aim.Direction"/>'s
+	/// sense (docs/LOADOUT_V2.md §4.5). <see cref="Recoil.Offset"/> adds that shot's own kick
+	/// and what has come back since; <see cref="WeaponSim.FireDirection(in WeaponState, in WeaponStats, in RecoilStats, int, Godot.Vector3, float)"/>
+	/// adds this to the aim. 0 for a weapon that does not kick. Not on the wire: the owning
+	/// client derives it from the inputs it predicts, as it does <see cref="ShotIndex"/> (§6.2).
+	/// </summary>
+	public float KickPitch;
+
+	/// <inheritdoc cref="KickPitch"/>
+	public float KickYaw;
+
+	/// <summary>The tick the last shot of a kicking weapon left on; recovery waits <see cref="Recoil.RecoveryDelayTicks"/> after it.</summary>
+	public uint LastShotTick;
+
+	/// <summary>
+	/// The mode a select-fire weapon fires in (LR-D26): semi or auto, from
+	/// <see cref="WeaponStats.Mode"/> when the weapon is readied. Ignored for a weapon
+	/// without a selector, which fires in its stats' mode.
+	/// </summary>
+	public FireMode Mode;
+
+	/// <summary>A pump's trigger was pulled during its reload: the reload ends after the shell going in (§4.7).</summary>
+	public bool StopReload;
+
 	public readonly bool IsReloading => ReloadEndTick != 0;
 
 	/// <summary>A slot with nothing in it: the large slot of a kit with no primary.</summary>
@@ -138,6 +180,7 @@ public struct WeaponState
 		ReloadEndTick = 0,
 		ShotIndex = 0,
 		Reserve = (short)Math.Clamp(reserve, -1, short.MaxValue),
+		Mode = stats.Mode,
 	};
 
 	/// <summary>Nothing in the slot: it never fires, never reloads and cannot be selected.</summary>
@@ -154,6 +197,16 @@ public enum WeaponAction : byte
 
 	/// <summary>The trigger was pulled on an empty magazine with no reload possible.</summary>
 	DryFire,
+
+	/// <summary>A pump's shell went into the tube, and its reload goes on with the next (§4.7).</summary>
+	ReloadShell,
+
+	/// <summary>
+	/// The selector moved between semi and auto (LR-D26), on a press of
+	/// <see cref="InputButtons.FireMode"/>. A weapon event like a reload: the owning client
+	/// predicts it, so the record's mode waits for the frame to be acknowledged.
+	/// </summary>
+	SwitchMode,
 }
 
 /// <summary>
@@ -177,7 +230,17 @@ public static class WeaponSim
 	/// <see cref="WeaponAction.Fire"/> into a projectile or a swing; this function
 	/// knows nothing about either.
 	/// </summary>
-	public static WeaponAction Step(ref WeaponState state, in WeaponStats stats, in InputContext input, uint tick)
+	public static WeaponAction Step(ref WeaponState state, in WeaponStats stats, in InputContext input, uint tick) =>
+		Step(ref state, stats, RecoilStats.None, input, tick);
+
+	/// <summary>
+	/// <see cref="Step(ref WeaponState, in WeaponStats, in InputContext, uint)"/> for a
+	/// weapon that kicks (docs/LOADOUT_V2.md §4.5): a shot also moves the kick on
+	/// (<see cref="Recoil.Fire"/>). With <see cref="RecoilStats.None"/> — every unit's and
+	/// mounted weapon — the state is left exactly as the step without recoil leaves it.
+	/// </summary>
+	public static WeaponAction Step(ref WeaponState state, in WeaponStats stats, in RecoilStats recoil,
+		in InputContext input, uint tick)
 	{
 		if (state.IsEmpty)
 		{
@@ -185,6 +248,18 @@ public static class WeaponSim
 			// slot's stats are the default ones, which read as a weapon with no magazine
 			// to run dry.
 			return WeaponAction.None;
+		}
+
+		// The selector, on its key's press (LR-D26): a tick that moves it does nothing else,
+		// and a weapon without one ignores the key, as a unit's and a mounted gun's do.
+		if (input.JustPressed(InputButtons.FireMode) && SwitchFireMode(ref state, stats))
+		{
+			return WeaponAction.SwitchMode;
+		}
+
+		if (state.IsReloading && stats.Mode == FireMode.Pump)
+		{
+			return StepShells(ref state, stats, input, tick);
 		}
 
 		if (state.IsReloading)
@@ -216,7 +291,7 @@ public static class WeaponSim
 			return BeginReload(ref state, stats, tick);
 		}
 
-		bool wantsToFire = stats.Mode == FireMode.Auto
+		bool wantsToFire = ModeOf(state, stats) == FireMode.Auto
 			? input.Held(InputButtons.Fire)
 			: input.JustPressed(InputButtons.Fire);
 
@@ -238,8 +313,35 @@ public static class WeaponSim
 			state.Ammo--;
 		}
 		state.NextFireTick = tick + (uint)stats.TicksBetweenShots;
+		if (recoil.Kicks)
+		{
+			// Before the count: the shot leaves at the kick accumulated before it, and
+			// the kick it adds is the one Recoil.Offset reads off the new count.
+			Recoil.Fire(ref state, recoil, tick);
+		}
+
 		state.ShotIndex++;
 		return WeaponAction.Fire;
+	}
+
+	/// <summary>The mode a weapon fires in: the selected one for a select-fire weapon (LR-D26), else its stats'.</summary>
+	public static FireMode ModeOf(in WeaponState state, in WeaponStats stats) =>
+		stats.SelectFire && state.Mode is FireMode.Semi or FireMode.Auto ? state.Mode : stats.Mode;
+
+	/// <summary>
+	/// The selector (LR-D26): semi to auto and back, on a weapon that has one. False, and
+	/// nothing changed, for any other. A function of the state alone, so a replayed press
+	/// selects what the original did; the <c>fire_mode</c> action that calls it is LR4's.
+	/// </summary>
+	public static bool SwitchFireMode(ref WeaponState state, in WeaponStats stats)
+	{
+		if (!stats.SelectFire || state.IsEmpty)
+		{
+			return false;
+		}
+
+		state.Mode = ModeOf(state, stats) == FireMode.Auto ? FireMode.Semi : FireMode.Auto;
+		return true;
 	}
 
 	/// <summary>
@@ -252,6 +354,19 @@ public static class WeaponSim
 	public static Godot.Vector3 FireDirection(in WeaponState state, in WeaponStats stats, int ownerId,
 		Godot.Vector3 aim) =>
 		Spread.Apply(aim, stats.SpreadRadians, Spread.Seed(ownerId, state.DefinitionId, state.ShotIndex));
+
+	/// <summary>
+	/// The direction a built primary's shot leaves in (docs/LOADOUT_V2.md §4.5): the aim,
+	/// plus the kick accumulated before the shot (<see cref="WeaponState.KickPitch"/>,
+	/// <see cref="WeaponState.KickYaw"/>), then pushed about inside the cone for how far
+	/// the sights are up — <paramref name="aimed"/>, 0 at the hip and 1 aimed
+	/// (<see cref="Ads.Progress"/>) — seeded as every cone is (<see cref="Spread.Seed"/>).
+	/// With <see cref="RecoilStats.None"/> it is the overload without recoil.
+	/// </summary>
+	public static Godot.Vector3 FireDirection(in WeaponState state, in WeaponStats stats, in RecoilStats recoil,
+		int ownerId, Godot.Vector3 aim, float aimed) =>
+		Spread.Apply(Recoil.Apply(aim, state.KickPitch, state.KickYaw), Recoil.Cone(recoil, stats, aimed),
+			Spread.Seed(ownerId, state.DefinitionId, state.ShotIndex));
 
 	/// <summary>Every slot holds something: what <see cref="SelectSlot"/> assumes when not told otherwise.</summary>
 	public const int AllSlots = (1 << SimConfig.WeaponSlots) - 1;
@@ -280,7 +395,49 @@ public static class WeaponSim
 	private static WeaponAction BeginReload(ref WeaponState state, in WeaponStats stats, uint tick)
 	{
 		state.ReloadEndTick = tick + (uint)stats.ReloadTicks;
+		state.StopReload = false;
 		return WeaponAction.ReloadStart;
+	}
+
+	/// <summary>
+	/// A pump's reload (§4.7): every <see cref="WeaponStats.ReloadTicks"/> one shell goes
+	/// from the reserve into the tube, until the tube is full, the reserve is empty, or the
+	/// trigger has been pulled since the shell going in started — which then finishes,
+	/// and the next pull fires.
+	/// </summary>
+	private static WeaponAction StepShells(ref WeaponState state, in WeaponStats stats, in InputContext input, uint tick)
+	{
+		if (input.JustPressed(InputButtons.Fire))
+		{
+			state.StopReload = true;
+		}
+
+		if (tick < state.ReloadEndTick)
+		{
+			return WeaponAction.None;
+		}
+
+		if (state.Ammo < stats.MagazineSize && state.Reserve != 0)
+		{
+			state.Ammo++;
+			if (!state.HasUnlimitedReserve)
+			{
+				state.Reserve--;
+			}
+		}
+
+		if (state.Ammo >= stats.MagazineSize || state.Reserve == 0 || state.StopReload)
+		{
+			state.ReloadEndTick = 0;
+			state.StopReload = false;
+
+			// As a magazine's: the shell that has just gone in is not also fired this tick.
+			state.NextFireTick = Math.Max(state.NextFireTick, tick + 1);
+			return WeaponAction.ReloadFinish;
+		}
+
+		state.ReloadEndTick = tick + (uint)stats.ReloadTicks;
+		return WeaponAction.ReloadShell;
 	}
 }
 
@@ -305,7 +462,25 @@ public struct LoadoutSelection : IEquatable<LoadoutSelection>
 	/// <summary>Pouches holding a hand grenade, and so the grenades a life starts with.</summary>
 	public byte Grenades;
 
+	/// <summary>The vest: v1's single piece of armour, and v2's piece over the torso.</summary>
 	public BodyArmourTier Armour;
+
+	// ---- loadout v2 (docs/LOADOUT_V2.md §4.3, #115) ---------------------------------
+	// The build, the rest of the armour set and the rig. Only the v2 rules read them
+	// (Loadout's overloads taking PrimaryParts, LoadoutEditor); the record, the requests and
+	// the spawn still read Large, Magazines and Grenades until LR3 (#120) moves them across.
+
+	/// <summary>The primary as a build (LR-D2); <see cref="PrimaryBuild.None"/> for no primary.</summary>
+	public PrimaryBuild Build;
+
+	/// <summary>The helmet: none, standard (<see cref="BodyArmourTier.Light"/>) or heavy (LR-D7).</summary>
+	public BodyArmourTier Helmet;
+
+	/// <summary>The armour modules worn (LR-D7).</summary>
+	public ArmourModules Modules;
+
+	/// <summary>The chest rig's ten slots (LR-D11).</summary>
+	public Rig Rig;
 
 	public readonly byte this[int slot] => slot switch
 	{
@@ -318,11 +493,13 @@ public struct LoadoutSelection : IEquatable<LoadoutSelection>
 
 	public readonly bool Equals(LoadoutSelection other) =>
 		Melee == other.Melee && Sidearm == other.Sidearm && Large == other.Large
-		&& Magazines == other.Magazines && Grenades == other.Grenades && Armour == other.Armour;
+		&& Magazines == other.Magazines && Grenades == other.Grenades && Armour == other.Armour
+		&& Build == other.Build && Helmet == other.Helmet && Modules == other.Modules && Rig == other.Rig;
 
 	public override readonly bool Equals(object obj) => obj is LoadoutSelection other && Equals(other);
 
-	public override readonly int GetHashCode() => HashCode.Combine(Melee, Sidearm, Large, Magazines, Grenades, Armour);
+	public override readonly int GetHashCode() =>
+		HashCode.Combine(HashCode.Combine(Melee, Sidearm, Large, Magazines, Grenades, Armour), Build, Helmet, Modules, Rig);
 
 	public static bool operator ==(LoadoutSelection a, LoadoutSelection b) => a.Equals(b);
 

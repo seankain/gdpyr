@@ -110,6 +110,7 @@ public enum AgentButtons : ushort
 	Weapon3 = 1 << 10,
 	Grenade = 1 << 11,
 	Drone = 1 << 12,
+	FireMode = 1 << 13,
 }
 
 /// <summary>

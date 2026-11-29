@@ -30,6 +30,16 @@ public enum KitRefusal : byte
 
 	/// <summary>In a crew vehicle's seat (docs/GROUND_VEHICLES.md §6.4): nothing from the locker reaches a seat.</summary>
 	Seated = 7,
+
+	/// <summary>
+	/// A primary build <see cref="PrimaryBuild.IsValid"/> refuses (docs/LOADOUT_V2.md §5.2, LR-D21):
+	/// a part its platform has not got, a compact pump barrel over the full tube, a fire mode
+	/// the platform does not fire in.
+	/// </summary>
+	BadBuild = 8,
+
+	/// <summary>A rig that does not fit the build (<see cref="Rig.Fits"/>): five grenades, a drum off a chest pair, a spare with no primary.</summary>
+	RigFull = 9,
 }
 
 /// <summary>What the server knows about a player asking for a kit at a locker.</summary>
@@ -56,9 +66,17 @@ public readonly struct KitSituation
 	/// <summary>In a crew vehicle's seat (docs/GROUND_VEHICLES.md §6.4).</summary>
 	public readonly bool Seated;
 
+	/// <summary>
+	/// What is wrong with the kit asked for (docs/LOADOUT_V2.md §5.2): <see cref="KitRefusal.BadBuild"/>,
+	/// <see cref="KitRefusal.RigFull"/> or <see cref="KitRefusal.Invalid"/> from <see cref="Loadout.Check"/>,
+	/// or none. A kit with a fault is never one <see cref="ValidKit"/> calls valid.
+	/// </summary>
+	public readonly KitRefusal KitFault;
+
 	public KitSituation(bool alive, bool mounted, CarryKind carrying, float lockerDistance, bool validKit, uint tick,
-		uint lastKitTick, bool seated = false)
+		uint lastKitTick, bool seated = false, KitRefusal kitFault = KitRefusal.None)
 	{
+		KitFault = kitFault;
 		Seated = seated;
 		Alive = alive;
 		Mounted = mounted;
@@ -99,7 +117,8 @@ public static class KitRequest
 	/// <summary>Each refusal as the agent API and the log spell it, by <see cref="KitRefusal"/>.</summary>
 	private static readonly string[] Codes =
 	{
-		"applied", "dead", "not_at_locker", "mounted", "carrying", "invalid", "too_soon", "seated",
+		"applied", "dead", "not_at_locker", "mounted", "carrying", "invalid", "too_soon", "seated", "bad_build",
+		"rig_full",
 	};
 
 	/// <summary>
@@ -110,6 +129,11 @@ public static class KitRequest
 	/// </summary>
 	public static KitRefusal Check(in KitSituation situation)
 	{
+		if (situation.KitFault is KitRefusal.BadBuild or KitRefusal.RigFull or KitRefusal.Invalid)
+		{
+			return situation.KitFault;
+		}
+
 		if (!situation.ValidKit)
 		{
 			return KitRefusal.Invalid;

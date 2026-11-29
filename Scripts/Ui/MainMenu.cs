@@ -59,7 +59,11 @@ public partial class MainMenu : Control
 	private Button _offline;
 	private Button _watch;
 	private Button _editor;
+	private Button _loadout;
 	private Button _refresh;
+
+	/// <summary>The loadout screen in saved-kit mode (docs/LOADOUT_V2.md §7.5, #126): the kit joining a side sends.</summary>
+	private LoadoutScreen _loadoutScreen;
 
 	private VBoxContainer _browserColumn;
 	private VBoxContainer _hostColumn;
@@ -157,6 +161,11 @@ public partial class MainMenu : Control
 
 		Session.EnterMenu();
 		Input.MouseMode = Input.MouseModeEnum.Visible;
+
+		// A session the menu starts sends the kit kept in user://loadouts.cfg when it joins a
+		// side (D60); a command line that named a mode spawns the default kit, as it always has.
+		LoadoutLibrary.SendOnJoin = true;
+		LoadoutLibrary.Load();
 
 		Build();
 
@@ -605,6 +614,28 @@ public partial class MainMenu : Control
 		}
 	}
 
+	/// <summary>
+	/// The loadout screen on the saved kit (§7.5): its Save writes user://loadouts.cfg, and
+	/// joining a side sends what was saved. Nothing is sent from here: there is no server yet.
+	/// </summary>
+	private void OpenLoadout()
+	{
+		if (_loadoutScreen == null)
+		{
+			_loadoutScreen = new LoadoutScreen { Name = "LoadoutScreen" };
+			AddChild(_loadoutScreen);
+			_loadoutScreen.Closed += () => _loadout?.GrabFocus();
+		}
+
+		_loadoutScreen.Open(Sim.EditorMode.SavedKit, LoadoutLibrary.Current, 0, WeaponCatalog.EditorCatalogFor(), inGame: false);
+	}
+
+	/// <summary>The menu's loadout screen, for the checks; null until it has been opened.</summary>
+	public LoadoutScreen LoadoutScreen => _loadoutScreen;
+
+	/// <summary>Opens the loadout screen as the menu's button does. For the checks.</summary>
+	public void PressLoadout() => OpenLoadout();
+
 	private void Offline()
 	{
 		NetworkManager.Instance?.PlayOffline();
@@ -757,6 +788,7 @@ public partial class MainMenu : Control
 		_offline.Disabled = busy;
 		_watch.Disabled = busy;
 		_editor.Disabled = busy;
+		_loadout.Disabled = busy;
 		_refresh.Disabled = busy;
 	}
 
@@ -860,6 +892,9 @@ public partial class MainMenu : Control
 
 		_watch = NewButton(buttons, "Watch the bots");
 		_watch.Pressed += WatchBots;
+
+		_loadout = NewButton(buttons, "Loadout");
+		_loadout.Pressed += OpenLoadout;
 
 		_editor = NewButton(buttons, "Map editor");
 		_editor.Pressed += () =>

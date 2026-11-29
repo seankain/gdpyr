@@ -268,7 +268,7 @@ public static class ScenarioKit
 	/// </summary>
 	public static readonly string[] Refusals =
 	{
-		"dead", "not_at_locker", "mounted", "carrying", "invalid", "too_soon", "seated",
+		"dead", "not_at_locker", "mounted", "carrying", "invalid", "too_soon", "seated", "bad_build", "rig_full",
 	};
 
 	public const int PouchSlots = 9;
@@ -709,6 +709,23 @@ public sealed class Scenario
 		if (kit.ValueKind != JsonValueKind.Object)
 		{
 			throw new ScenarioException($"{where} has a 'kit' that is not an object");
+		}
+
+		// The v2 form (docs/LOADOUT_V2.md §9): a build, armour and a rig, sent as written. Its
+		// names are the server's to check — it answers a bad one as a bad_request, and a kit
+		// that breaks a rule with the rule's own refusal, which a scenario may claim.
+		if (kit.TryGetProperty("build", out _) || kit.TryGetProperty("rig", out _)
+			|| (kit.TryGetProperty("armour", out JsonElement armour) && armour.ValueKind == JsonValueKind.Object))
+		{
+			foreach (JsonProperty field in kit.EnumerateObject())
+			{
+				if (field.Name is not ("build" or "armour" or "rig"))
+				{
+					throw new ScenarioException($"{where}: a v2 kit takes build, armour and rig, not '{field.Name}'");
+				}
+			}
+
+			return new GdpyrKit { Json = kit.GetRawText() };
 		}
 
 		var read = new GdpyrKit();
