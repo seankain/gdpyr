@@ -1,7 +1,7 @@
 # Ground-force loadout v2: the loadout screen, primary builds, armour by region, the chest rig — design plan
 
 Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3 built (§11.3,
-§11.4); LR4 onward not built.** Planned from the code at
+§11.4), LR4 and LR5 built (§11.5, §11.6); LR6 onward not built.** Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -522,12 +522,13 @@ round end and the role menu; leaving reach switches mode (LR-D23).
 |---|---|---|
 | `armour_regions.json` | LR4 | A still seat shot by a scripted rifleman at chest, head and leg height: `damage.region` names each; head damage is 2.15× before armour. |
 | `penetration_vs_vest.json` | LR4 | A .308 and a 5.56 lane against full medium vests: the first torso hit's `absorbed` is 18 of 60 and 10 of 20. |
-| `recoil_climb.json` | LR4 | A seat holding fire with the default build at a wall 30 m away: the tenth impact is 1.3–1.5 m above the first (nine kicks, 2.7°). |
+| `recoil_climb` | LR4 | A seat holding fire with the default build at a wall 30 m away: the tenth impact is 1.3–1.5 m above the first (nine kicks, 2.7°). An engine check, `scripts/kick-checks.sh`, not a scenario: the agent stream has no impact point to assert on (§11.5). |
 | `select_fire.json` | LR4 | A seat with the battle-rifle build holding the trigger: one round in semi; after `fire_mode`, a round every 30 ticks. |
 | `pump_pattern.json` | LR5 | 12 ga standard at 10, 20, 30 m: 9, 5, 3 `damage` records a shot. |
+| `pump_reload_interrupted.json` | LR5 | A pull of the trigger during the shell-by-shell reload ends it after the shell going in; the next pull fires. |
 | `hesh_vs_tank.json` | LR5 | A HESH seat kills the lane's tank; a 12 ga seat never damages it. Replaces `locker_launcher_vs_tank.json`'s claim. |
 | `weight_speed_v2.json` | LR6 | Stripped, default, juggernaut sprint for 3 s: distances in ratio 1.12 : 1.00 : 0.70 within 3 %. |
-| `locker_kit_v2.json` | LR6 | A take-now request with a full rig and a build change is applied; one with five grenades is refused `rig_full`. |
+| `locker_kit_v2.json` | LR5 (#125) | A take-now request with a full rig and a build change is applied; one with five grenades is refused `rig_full`. |
 
 ## 10. On the wire
 
@@ -775,6 +776,95 @@ barrel, and demos are version 8** (D31–D34 at their defaults, (a) each).
   play are LR4's, pellets and HESH's own scenarios LR5's, the screen LR6's, role builds proper and obs-5
   LR9's.
 
+### 11.5 LR4 — result (#121–#123)
+
+**Done: hits have regions and rounds penetrate in server damage; the build kicks and fires through
+its cones in live shooting, predicted exactly; optics come from the build** (D35–D42 at their
+defaults, (a) each).
+
+- **Regions and penetration (#121).** `CombatManager.Damage` takes the region and the round's
+  penetration. A round's contact reads `HitRegions.Of` from the capsule it struck and the body's
+  origin, facing and pose that tick — an explosive's contact too (D37); a swing (D35), a blast
+  (D36), a wreck's ejection and the kill plane are the torso at penetration 1, which is today's
+  vest rule exactly. The piece over the region takes its share (`BodyArmour.Absorb` by region).
+  The `damage` record gains `region` (0 head … 5 legs; −1 for a unit or a structure) and
+  `penetration`, an event's seventh and eighth slots (`AgentEvent.D`, `W`); `absorbed` is out of the
+  hit as the region multiplied it. The hurt feedback and a client's "hit" read every piece
+  (`ArmourSet.Points`, `ArmourSet.PointsLost`), not the vest alone.
+- **Kick and cones (#122).** The server, the owning client and a seated passenger step the large
+  slot with the build's `RecoilStats` and fire along `PlayerCombat.ShotDirection` — the aim, the
+  kick before the shot, the cone for how far the sights are up. The pistol, the hammer, mounted
+  guns and units step with `RecoilStats.None` and fire as before. The camera draws the kick
+  (`AimZoom`, D40): the view, not the look the input sends, so pulling down is what brings it back.
+  `fire_mode` (`B`, bit 13 of the frame) moves the selector (`WeaponAction.SwitchMode`, predicted as
+  a reload is); agents name it `fire_mode`. The issue's 0.3 s cummerbund penalty is D13's: none, a
+  reload takes the build's time from any slot, which LR1 pins. The barrel on the spawn record is LR3's.
+- **Optics (#123).** `AimStats.Sight`: irons for the iron and reflex sights, which raise the
+  viewmodel as the rifle does; `Ring` for the medium optic (`Scripts/Ui/SightRing.cs`, a reticle
+  ring over a view that is not blacked out, D41), flagged on the parts file (`SightPicture`);
+  `Scope` for the sniper (today's `ScopeOverlay`); `Unsighted` for a pistol-grip pump (D42): aiming
+  braces it — the cone narrows over the aim time — but nothing magnifies, the viewmodel stays at the
+  hip and the hip reticle stays up. The marksman build aims at 4× through the scope in 0.39 s.
+- **Verified.** `dotnet test`: 4,493 pass, 24 more than LR3's 4,469, the locker's resupply cases
+  rewritten for the rig (§11.6). Each scenario on seeds 6 and 7:
+
+  | Claim | Where | Measured |
+  |---|---|---|
+  | A still seat shot at chest, head and legs takes each in its region; the head × 2.15 | `armour_regions.json` | regions 2, 0, 5; 20, 43, 20 health; nothing absorbed |
+  | Full medium vests take 18 of a .308's 60 and 10 of a 5.56's 20 | `penetration_vs_vest.json` | 18 / 42 at penetration 3; 10 / 10 at penetration 1 |
+  | The battle rifle: one round held in semi; a round every 30 ticks after `fire_mode` | `select_fire.json` | 1 round in 2 s held; 4 in 2 s held in auto |
+  | Ten rounds of the default build held at a wall 30 m away climb 1.3–1.5 m | `scripts/kick-checks.sh`, host | 1.412 m, 0.03 m across; every impact at or above the last |
+  | Server and client put shots in the same direction on a lossy link (D39: ≤ 1 % keeps kick off the record) | `scripts/kick-checks.sh`, client behind 40 ± 10 ms, 2 % of datagrams dropped each way | 180 of 180 rounds adopted; 0 in a different direction |
+
+  The climb is an engine check rather than `recoil_climb.json`: the agent stream carries no impact
+  point. The host holds the default build on the map's west wall through a `HitPublished` hook
+  (nothing in the game listens). The client compares each predicted shot's direction with the
+  server's spawn of it (`PredictionDirections`, likewise), after putting the predicted one through
+  the two 16-bit angles the spawn record carries a direction in: compared raw, 164 of 180 differed by
+  up to 0.0029°, which is the record's quantization and not the kick. D39 (a) stands; the record
+  stays 42 B.
+
+### 11.6 LR5 — result (#124, #125)
+
+**Done: the pump fires pellets and HESH in play; the weapon locker resupplies per rig item and
+per armour piece** (D43–D48 at their defaults, (a) each).
+
+- **Pellets (#124).** A 12 ga shot is one spawn record with the pattern flag. `ProjectileSim.SpawnPattern`
+  takes nine ids in a row and expands the fixed pattern (`Buckshot.Expand`) at the barrel's
+  half-angle, which every peer reads off the record's barrel (`PrimaryParts.PatternRadians`); a
+  client expands the same nine from the record, the owning client predicts them and adopts them in
+  order, and each pellet resolves and reports its own hit. Pellets are bullets (D46): penetration 0,
+  nothing to tanks, pillboxes or towers.
+- **HESH** is LR2's explosive round, so it hurts tanks, pillboxes and towers by the explosive path
+  the 40 mm took; its contact takes the region (D37). The shell-by-shell reload is LR1's `FireMode.Pump`,
+  which the owning client predicts by the same step.
+- **The locker (#125).** The validator (`bad_build`, `rig_full`) and the refit (LR-D22) are LR3's.
+  The resupply is per rig item now (`LockerSupply.Step` over `KitState`: the primary's and the
+  pistol's spare rounds, the grenades and every armour piece): a magazine or shell carrier every
+  0.5 s, a drum every 1.0 s, a pistol magazine every 0.5 s, a grenade every 1 s, and armour at 30
+  points a second a piece at a time — vest, helmet, neck, groin, arms, legs — a handful that fills
+  one going on into the next (D48); nothing inside the 3 s lockout. The `resupply` record gains
+  `pistol`, and the prompt names what is filling, in the order it fills it
+  (`LockerSupply.Filling`: `resupplying — magazines 3/5 · grenades 2/3 · vest 40/60`).
+  `LockerSupplyTests` cover the pace per item, the armour's order, the lockout and never filling past
+  the kit.
+- **The locker's scenarios stand at the locker.** It is inside the bunker on `Test.tscn`, at
+  (−79.5, 91.4), racks facing −Z, on a floor 0.81 m up; the bunker's one low opening faces 307°–325°
+  (from +Z towards +X) from the racks, at 1.1–4.9 m. `locker_launcher_vs_tank.json` fires HESH
+  through it at a tank 42 m out along 310°, beyond the tank's 38 m reach and turned along the north
+  wall; `locker_kit_refused.json` and `locker_resupply.json` keep their seats 3 m from the racks.
+- **Verified**, each scenario on its seeds:
+
+  | Claim | Where | Measured |
+  |---|---|---|
+  | The standard 12 ga at 10, 20, 30 m: 9, 5, 3 `damage` records a shot | `pump_pattern.json` | 9, 5, 3; at 20 and 30 m the top pellet is a head hit (25.8), at 20 m the side ones arms |
+  | A pull during the shell-by-shell reload ends it after the shell going in | `pump_reload_interrupted.json` | tube 4 → 6 (not 8), the next pull fires: 5; reserve 24 → 22 |
+  | HESH kills a tank; the 12 ga never damages one | `hesh_vs_tank.json` | the tank lost in 5 hits; 0 records from the 12 ga seat |
+  | The old form's launcher at the locker is the HESH pump, and it hurts a tank | `locker_launcher_vs_tank.json` | kit primary 25, 3 carriers; 5 hits, the tank lost |
+  | Asked 3 m out, refused `not_at_locker`; the rifle fights on | `locker_kit_refused.json` | refused once; ≥ 5 rifle hits on the sandbags |
+  | Spent magazines and grenades come back per item within 3 s of walking up | `locker_resupply.json` | 2 × 30 rounds, 3 grenades, no pistol rounds or armour, 4 records |
+  | A whole kit with a new build and a full rig is taken; five grenades are refused `rig_full` | `locker_kit_v2.json` | applied: the .308 (22), 6 magazines, 2 grenades, a light vest, 20 + 120 rounds; then refused `rig_full` |
+
 ## 12. Risks
 
 | Risk | Mitigation |
@@ -782,7 +872,7 @@ barrel, and demos are version 8** (D31–D34 at their defaults, (a) each).
 | Regions change every TTK a player suffers, including from units. | LR0 measured it (§11.1): head × 2.15 holds the default kit at 4.95 rifle hits; units' rounds keep penetration 1.0 (§4.6). |
 | Vests cover 11 % of hits, not the 42 % the plan assumed (§4.2), because a round is tested against a capsule twice as wide as the body. | D11 (#114) weighs the piece numbers against the measured spread before LR1 pins them. |
 | Recoil lowers everyone's hit rate; bot scenarios slow down. | The default build's kick is small (3° over ten rounds); bots compensate; changed scenario times are recorded, not hidden. |
-| Kick not on the record: a correction can shift a few shots. | Measured in LR4 (`recoil_climb` on a lossy link); if shots disagree in more than 1 % of rounds, add 2 B of kick to the record. |
+| Kick not on the record: a correction can shift a few shots. | Measured in LR4 (§11.5): 0 of 180 shots apart behind 40 ± 10 ms with 2 % of datagrams dropped each way, against the 1 % that would add 2 B of kick to the record. |
 | The .50 one-shots any unarmoured hit and passes all but a heavy plate. | It costs 11 kg, 60 rpm, 3.5° a shot and 5-round magazines; LR10 measures, and damage 110 → 95 is the knob. |
 | Heavy kits all sit on the 0.70 floor from 26.2 kg. | Accepted for this plan; a lower floor or stamina is §13. |
 | Art: six receivers × three barrels × four optics as models. | Parts are separate meshes on sockets (LR8); the greybox until then is enough to play. |
