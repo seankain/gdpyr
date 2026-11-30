@@ -21,7 +21,7 @@ Rounds: 12 (seeds 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); 9 ended early on ticke
 | share | 17.1% | 4.5% | 10.4% | 15.0% | 7.3% | 45.7% |
 | LR0 | 19.3% | 3.8% | 11.0% | 15.6% | 6.0% | 44.4% |
 
-## legacy bots, default kits (the training baseline)
+## legacy bots, default kits (LR9)
 
 Rounds: 12 (seeds 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); 7 ended early on tickets. 62.4 min measured; 472 ground deaths, the idle seat's included: **7.56 tickets a minute**. Per round: 2.0, 4.8, 11.0, 11.3, 10.7, 9.4, 11.1, 11.6, 4.8, 4.2, 4.5, 10.9.
 
@@ -76,4 +76,50 @@ Pooled: 4370 unit 5.56 hits.
 | anti-armour: standard helmet · medium vest | 100.0% | 21.1% | 16.8% |
 | standard helmet · medium vest · neck + groin | 100.0% | 21.1% | 16.8% |
 | heavy helmet · heavy vest · all four modules | 89.0% | 21.1% | 0.0% |
+
+
+# Before LR9: the same seeds on 1a0e43f
+
+
+## HTN bots, role kits (the commit these rounds were run on)
+
+Rounds: 12 (seeds 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); 11 ended early on tickets. 63.8 min measured; 588 ground deaths, the idle seat's included: **9.22 tickets a minute**. Per round: 9.3, 9.3, 6.3, 10.6, 10.1, 9.4, 10.6, 9.0, 8.7, 9.8, 9.4, 9.0.
+
+### Rounds fired per life, by build (primary at death); deaths only
+
+| Build | Deaths | Median | p90 | p95 | Max | Dry at death |
+|---|---|---|---|---|---|---|
+| HESH pump (anti-armour) | 224 | 4 | 8 | **8** | 8 | 36 (**16.1%**) |
+| default build · 5.56 (rifleman) | 235 | 36 | 90 | **133** | 150 | 11 (**4.7%**) |
+| marksman build · .308 (marksman) | 129 | 10 | 20 | **27** | 37 | 0 (**0.0%**) |
+| all | 588 |  |  |  |  | 47 (8.0%) |
+
+### Region spread: 2289 unit 5.56 hits on players (bone bands, D9)
+
+| Region | head | neck | torso | arms | groin | legs |
+|---|---|---|---|---|---|---|
+| hits | 445 | 83 | 249 | 358 | 156 | 998 |
+| share | 19.4% | 3.6% | 10.9% | 15.6% | 6.8% | 43.6% |
+| LR0 | 19.3% | 3.8% | 11.0% | 15.6% | 6.0% | 44.4% |
+
+## legacy bots, default kits (the commit these rounds were run on)
+
+Rounds: 12 (seeds 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12); 8 ended early on tickets. 59.9 min measured; 537 ground deaths, the idle seat's included: **8.96 tickets a minute**. Per round: 11.5, 7.3, 11.9, 10.5, 11.0, 2.8, 10.6, 11.4, 7.5, 10.9, 11.7, 5.2.
+
+### Rounds fired per life, by build (primary at death); deaths only
+
+| Build | Deaths | Median | p90 | p95 | Max | Dry at death |
+|---|---|---|---|---|---|---|
+| HESH pump (anti-armour) | 224 | 3 | 7 | **8** | 12 | 5 (**2.2%**) |
+| default build · 5.56 (rifleman) | 201 | 30 | 90 | **150** | 180 | 5 (**2.5%**) |
+| marksman build · .308 (marksman) | 112 | 8 | 17 | **29** | 35 | 0 (**0.0%**) |
+| all | 537 |  |  |  |  | 10 (1.9%) |
+
+### Region spread: 2384 unit 5.56 hits on players (bone bands, D9)
+
+| Region | head | neck | torso | arms | groin | legs |
+|---|---|---|---|---|---|---|
+| hits | 369 | 95 | 297 | 354 | 134 | 1135 |
+| share | 15.5% | 4.0% | 12.5% | 14.8% | 5.6% | 47.6% |
+| LR0 | 19.3% | 3.8% | 11.0% | 15.6% | 6.0% | 44.4% |
 

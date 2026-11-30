@@ -1187,12 +1187,24 @@ each). docs/VIEWMODELS.md §8 has the models, the rigs and how a build is put to
     a time; read by `docs/loadout-v2/lr10_measure.py`, whose output for these rounds is
     [`loadout-v2/lr10-result.md`](loadout-v2/lr10-result.md). Before LR9 is the same probe on `1a0e43f`.
 
-    | | HTN, role kits | legacy, default kits |
-    |---|---|---|
-    | Rounds, ended early on tickets | 12, 9 | 12, 7 |
-    | Minutes measured | 64.5 | 62.4 |
-    | Ground tickets lost a minute | **8.71** | **7.56** |
-    | Lives ended dry: all roles | 8.2 % | 3.4 % |
+    | | HTN, role kits: before LR9 | after | legacy, default kits: before LR9 | after |
+    |---|---|---|---|---|
+    | Rounds, ended early on tickets | 12, 11 | 12, 9 | 12, 8 | 12, 7 |
+    | Minutes measured | 63.8 | 64.5 | 59.9 | 62.4 |
+    | Ground tickets lost a minute | 9.22 | **8.71** | 8.96 | **7.56** |
+    | … change, 90 % of 4,000 bootstrap resamples of whole rounds | | −5.6 % (−16.4 to +5.4) | | −15.6 % (−36.4 to +12.3) |
+    | Default build: median · p95 rounds a life; dry | 36 · 133; 4.7 % | 30 · 108; 1.7 % | 30 · 150; 2.5 % | 28 · 145; 4.7 % |
+    | Marksman build: median · p95; dry | 10 · 27; 0 | 10 · 27; 0.8 % | 8 · 29; 0 | 9 · 37; 1.0 % |
+    | HESH pump: median · p95; dry | 4 · 8; 16.1 % | 4 · 8; 19.6 % | 3 · 8; 2.2 % | 3 · 9; 3.4 % |
+    | Lives ended dry: all roles | 8.0 % | 8.2 % | 1.9 % | 3.4 % |
+
+    Before LR9 the bots fired through their kick without pulling it down and held an automatic build's
+    trigger at any range, in the role kits LR3 mapped from the old form (the marksman without a collar,
+    anti-armour with three grenades). After it, the HTN riflemen fire fewer rounds a life — a median of
+    30 against 36, a p95 of 108 against 133 — which bursts at range would; both AIs lose tickets more
+    slowly, but by less than twelve rounds of each can tell from the spread between rounds, so LR9 is
+    not shown to change the pace of a round. The anti-armour role's dry share was 16.1 % before LR9 too:
+    its three carriers are LR3's mapping of the launcher's three pouches.
 
     **The legacy baseline is re-measured** (D70 (a), TRAINING.md §9): legacy bots in the default kit
     with their roles' builds, recoil they pull half of down, bursts at range and a finite pistol lose
