@@ -1,0 +1,62 @@
+# PHASES=menu SHOTS=<dir> GODOT=<Godot 4.6 .NET> ./scripts/loadout-screen-checks.sh: the main menu's loadout screen in a 1280 x 720 window under xvfb-run (Compatibility renderer, llvmpipe) (docs/LOADOUT_V2.md §11.12, #129).
+# The bench and the Kit tab's card draw the build from the #132 / #133 models (D57 (b)). Pictures from the same run: bench-render-rifle-godot.png, bench-render-pump-godot.png.
+[checks] loadout screen check: menu
+[checks] PASS menu: the main menu is up over a corrupt loadouts.cfg: start-up is not blocked
+[checks] PASS menu: the corrupt file is a log line and the default kit: /tmp/gdpyr-loadout-screen-checks.DAsycm/loadouts.cfg is not a kit file (line 1: a section is [name]): the default kit
+[checks] PASS menu: the current kit is the default kit
+[checks] PASS menu: the menu's Loadout opens the screen on the saved kit: SavedKit
+[checks] measured menu: window 1280 × 720, layout 1280 wide at × 1.00
+[checks] PASS menu: at 1280 × 720 the Kit tab stacks into two columns
+[checks] PASS menu: the mode's action is Save: SAVE  ⏎
+[checks] PASS menu: the mockup's kit built by keys: 5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 4 mags · 2 grenades · 2 pistol mags · standard helmet · medium vest · neck, groin
+[checks] PASS menu: the footer reads 17.7 kg
+[checks] PASS menu: and 87 %, 4.4 / 7.0 m/s, ✓ sprint fast enough to slide
+[checks] PASS menu: hits to kill 5.6 / 4.3 / 1.8 / 1.0 (§4.2's measured row; the mockup's 6.7 / 5.2 / 2.1 / 1.0 is the plan's assumed spread)
+[checks] PASS menu: D is the default kit
+[checks] PASS menu: the vest's segment and the modules' toggles by mouse: Medium, Neck, Groin
+[checks] measured menu: the carrier at (722, 111), (522, 290), the tray's grenade at (1075, 470), (169, 84)
+[checks] PASS menu: dragging a pistol magazine over a full W1: the footer previews the swap
+[checks] PASS menu: the drop swaps, and the magazine returns to the tray: W1 magazine returned to the tray (footer while dragging: 18.6 → 18.4 kg)
+[checks] PASS menu: the mockup's kit built by mouse: 5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 4 mags · 2 grenades · 2 pistol mags · standard helmet · medium vest · neck, groin
+[checks] PASS menu: dragging a magazine over W3 previews 17.7 → 18.2 kg, 87 → 86 %; W6 takes it too
+[checks] PASS menu: dropped on W3
+[checks] PASS menu: the build picker's drum converts the rig and the footer says: 1 magazine removed: drums go in chest pairs
+[checks] PASS menu: a drum over W2 is refused: drums go in chest pairs
+[checks] PASS menu: over C4 it takes C3+C4 as one
+[checks] PASS menu: two drums placed; the tray's drum card greys out
+[checks] PASS menu: Backspace reverts to the kit as opened
+[checks] PASS menu: Tab opens the bench
+[checks] PASS menu: the battle rifle reads 60, 3.0, 120 rpm, 1.60°, 400 m/s, 0.26 s, 2.76 s, 20, 5.20 kg (120 rpm: LR-D26 put the .308 at the DMR's rate; the issue's 180 predates it)
+[checks] PASS menu: and drops 1.37 m at 200 m
+[checks] PASS menu: the battle rifle is drawn from its models, not the 2D drawing
+[checks] PASS menu: its parts: receiver_308 + barrel_308_standard + stock_telescoping + optic_medium + magazine_308_extended
+[checks] PASS menu: the render is 15.3 % gun, 556 × 200 px
+[checks] PASS menu: each of 6 chips' leader lines ends on the gun
+[checks] PASS menu: the focused part (Receiver) is tinted: Receiver
+[checks] PASS menu: the Kit tab's primary card draws the same models
+[checks] PASS menu: the marksman barrel draws the muzzle further right: 462 → 513 px
+[checks] PASS menu: every rifle option picked by keys (6 parts)
+[checks] PASS menu: every rifle option picked by mouse (6 parts)
+[checks] PASS menu: the header's PUMP: 12 ga buckshot · standard barrel · full · 8-round tube
+[checks] PASS menu: the standard 12 ga's pattern panel: 9 / 5 / 3 at 10, 20, 30 m
+[checks] PASS menu: hovering the long barrel previews 216 m/s and fits nothing
+[checks] PASS menu: every pump option picked by keys (4 parts)
+[checks] PASS menu: every pump option picked by mouse (4 parts)
+[checks] PASS menu: the compact barrel's full tube cannot be fitted, and its card says why: short tube only
+[checks] PASS menu: the HESH receiver fits
+[checks] PASS menu: the short HESH pump is drawn from its models, not the 2D drawing
+[checks] PASS menu: its parts: receiver_hesh + barrel_hesh_compact + stock_pistol_grip + tube_hesh_short + forend_hesh
+[checks] PASS menu: the render is 12.4 % gun, 556 × 200 px
+[checks] PASS menu: each of 4 chips' leader lines ends on the gun
+[checks] PASS menu: the focused part (Receiver) is tinted: Receiver
+[checks] PASS menu: the Kit tab's primary card draws the same models
+[checks] PASS menu: Tab again: the Presets tab
+[checks] PASS menu: S keeps the kit as the focused preset (3)
+[checks] PASS menu: F2 opens the name field
+[checks] PASS menu: typed and Enter: preset 3 is Armoured run; the keys typed did not edit the kit
+[checks] PASS menu: Save as… keeps the kit as preset 4, Scout: Scout
+[checks] PASS menu: Enter saves the rifleman preset as the current kit: 5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 4 mags · 2 grenades · 2 pistol mags · standard helmet · medium vest · neck, groin
+[checks] PASS menu: /tmp/gdpyr-loadout-screen-checks.DAsycm/loadouts.cfg holds the current kit and the presets: Rifleman, Marksman, Armoured run, Scout
+[checks] PASS menu: Godot's ConfigFile reads it too: Ok
+[checks] PASS menu: Escape closes the screen and leaves the menu as it was
+[checks] menu: 56 of 56 facts hold

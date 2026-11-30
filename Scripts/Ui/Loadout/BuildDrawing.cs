@@ -241,10 +241,11 @@ public sealed class BuildAnchors
 }
 
 /// <summary>
-/// The primary, its items and the body as the loadout screen draws them (#129, D57 (b): 2D
-/// now, the #132 / #133 models later): a port of <c>docs/loadout-v2/mockups/art.js</c>, each
-/// drawing a function of the build it shows, so the bench, the Kit tab's weapon card and the
-/// HUD draw the same gun from the same parts. Bipods are not drawn (D4).
+/// The primary, its items and the body as the loadout screen draws them: a port of
+/// <c>docs/loadout-v2/mockups/art.js</c>, each drawing a function of the build it shows. The bench
+/// and the Kit tab's weapon card draw the gun from the #132 / #133 models (<see cref="BuildRender"/>,
+/// #129, D57 (b)) and this drawing only when those do not load; the rig, the doll, the pistol and the
+/// HUD are drawn here. Bipods are not drawn (D4).
 /// </summary>
 public static class BuildDrawing
 {

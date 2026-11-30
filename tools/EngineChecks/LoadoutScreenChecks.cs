@@ -481,6 +481,18 @@ public partial class LoadoutScreenChecks : Node
 		Fact(figures == "60, 3.0, 120 rpm, 1.60°, 400 m/s, 0.26 s, 2.76 s, 20, 5.20 kg",
 			$"the battle rifle reads {figures} (120 rpm: LR-D26 put the .308 at the DMR's rate; the issue's 180 predates it)");
 		Fact(F(screen.Bench.MarkedDrop()) == "1.37", $"and drops {F(screen.Bench.MarkedDrop())} m at 200 m");
+		foreach (bool _ in Wait(3)) yield return true;
+		foreach (bool fact in RenderFacts(screen, "the battle rifle")) yield return fact;
+
+		// A longer barrel draws longer: the frame is the platform's, not the build's (D57 (b)).
+		float muzzleBefore = MuzzleOnPicture(screen.Bench.Stage.Render);
+		screen.Act(editor.Choose(BuildPart.Barrel, PrimaryBuild.BarrelMarksman));
+		foreach (bool _ in Wait(3)) yield return true;
+		float muzzleAfter = MuzzleOnPicture(screen.Bench.Stage.Render);
+		Fact(screen.Bench.Stage.DrawnFromModels && muzzleAfter > muzzleBefore + 5f,
+			$"the marksman barrel draws the muzzle further right: {F(muzzleBefore, "0")} → {F(muzzleAfter, "0")} px");
+		screen.Act(editor.Choose(BuildPart.Barrel, PrimaryBuild.BarrelStandard));
+		foreach (bool _ in Wait(3)) yield return true;
 		foreach (bool _ in ShotAfterDraw("06-rifle-bench")) yield return true;
 
 		// Every rifle option by keys: Q / E over the parts, the arrows over the options.
@@ -531,6 +543,8 @@ public partial class LoadoutScreenChecks : Node
 		screen.Act(editor.FocusPart(BuildPart.Receiver));
 		screen.Act(editor.Choose(BuildPart.Receiver, PrimaryBuild.ReceiverHesh));
 		Fact(editor.Option(BuildPart.Receiver, PrimaryBuild.ReceiverHesh).Fitted, "the HESH receiver fits");
+		foreach (bool _ in Wait(3)) yield return true;
+		foreach (bool fact in RenderFacts(screen, "the short HESH pump")) yield return fact;
 		foreach (bool _ in ShotAfterDraw("08-pump-hesh")) yield return true;
 
 		// Presets (#130): the Presets tab by Tab, the focused row kept by S, renamed by F2 and typing.
@@ -574,6 +588,109 @@ public partial class LoadoutScreenChecks : Node
 
 		foreach (bool _ in Press(Key.Escape)) yield return true;
 		Fact(!screen.IsOpen && GetTree().CurrentScene == menu, "Escape closes the screen and leaves the menu as it was");
+	}
+
+	/// <summary>
+	/// The bench draws <paramref name="what"/> from its models (#129, D57 (b)): the parts the build
+	/// names, rendered (some of the picture is gun and most is not), every chip's leader line ending on
+	/// the gun, the focused part tinted — and the Kit tab's card draws the same models.
+	/// </summary>
+	private IEnumerable<bool> RenderFacts(LoadoutScreen screen, string what)
+	{
+		LoadoutEditor editor = screen.Editor;
+		BenchStage stage = screen.Bench.Stage;
+		BuildRender render = stage.Render;
+		PrimaryBuild build = editor.Kit.Build;
+		Fact(stage.DrawnFromModels && render.Assembly != null, $"{what} is drawn from its models, not the 2D drawing");
+		if (render.Assembly == null)
+		{
+			yield break;
+		}
+
+		var list = new List<ModelPart>();
+		WeaponModel.TryParts(build, WeaponCatalog.Parts, list);
+		string want = string.Join(" + ", list.Where(p => !p.ViewmodelOnly).Select(p => p.Node));
+		string drawn = string.Join(" + ", render.Assembly.Parts.Select(p => p.Node.Name.ToString()));
+		Fact(drawn == want, $"its parts: {drawn}");
+
+		Image picture = render.GetTexture()?.GetImage();
+		if (picture == null || picture.IsEmpty())
+		{
+			Fact(DisplayServer.GetName() == "headless", "the render has a picture");
+			yield break;
+		}
+
+		int gun = 0;
+		for (int y = 0; y < picture.GetHeight(); y += 2)
+		{
+			for (int x = 0; x < picture.GetWidth(); x += 2)
+			{
+				gun += picture.GetPixel(x, y).A > 0.5f ? 1 : 0;
+			}
+		}
+
+		float share = gun / (float)(((picture.GetWidth() + 1) / 2) * ((picture.GetHeight() + 1) / 2));
+		Fact(share > 0.04f && share < 0.6f, $"the render is {F(share * 100f, "0.0")} % gun, {picture.GetWidth()} × {picture.GetHeight()} px");
+
+		var off = new List<string>();
+		int lines = 0;
+		foreach (BuildPart part in Parts(build.Platform))
+		{
+			if (!stage.TryAnchor(part, out Vector2 at))
+			{
+				off.Add($"{part} has no line");
+				continue;
+			}
+
+			lines++;
+			Vector2 pixel = at - stage.GunRect.Position;
+			if (!OnGun(picture, pixel))
+			{
+				off.Add($"{part} at ({F(pixel.X, "0")}, {F(pixel.Y, "0")})");
+			}
+		}
+
+		Fact(off.Count == 0, $"each of {lines} chips' leader lines ends on the gun{(off.Count == 0 ? string.Empty : ": " + string.Join(", ", off))}");
+		Fact(render.Tinted == editor.FocusedPart, $"the focused part ({editor.FocusedPart}) is tinted: {render.Tinted}");
+
+		screen.SelectTab(EditorTab.Kit);
+		foreach (bool _ in Wait(4)) yield return true;
+		Fact(screen.Weapons.DrawnFromModels && screen.Weapons.Render.Assembly is { } card
+				&& string.Join(" + ", card.Parts.Select(p => p.Node.Name.ToString())) == want,
+			"the Kit tab's primary card draws the same models");
+		foreach (bool _ in ShotAfterDraw(what == "the battle rifle" ? "06b-kit-card" : "08b-kit-card")) yield return true;
+		screen.SelectTab(EditorTab.Primary);
+		foreach (bool _ in Wait(4)) yield return true;
+	}
+
+	/// <summary>Whether a pixel of the render, or one within 3 px of it, is gun.</summary>
+	private static bool OnGun(Image picture, Vector2 pixel)
+	{
+		for (int dy = -3; dy <= 3; dy++)
+		{
+			for (int dx = -3; dx <= 3; dx++)
+			{
+				int x = (int)MathF.Round(pixel.X) + dx;
+				int y = (int)MathF.Round(pixel.Y) + dy;
+				if (x >= 0 && y >= 0 && x < picture.GetWidth() && y < picture.GetHeight() && picture.GetPixel(x, y).A > 0.5f)
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>Where the render puts the muzzle across its picture, in pixels.</summary>
+	private static float MuzzleOnPicture(BuildRender render)
+	{
+		if (render.Assembly?.Muzzle is not { } muzzle || muzzle.GetParent() is not Node3D barrel)
+		{
+			return float.NaN;
+		}
+
+		return render.View.Project(barrel.Transform * muzzle.Position).X;
 	}
 
 	private IEnumerable<bool> EveryOptionByKeys(LoadoutEditor editor, Dictionary<BuildPart, HashSet<int>> reached)

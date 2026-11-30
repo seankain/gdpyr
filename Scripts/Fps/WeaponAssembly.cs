@@ -181,28 +181,9 @@ public partial class WeaponAssembly : Node3D
 	{
 		var rest = new Transform3D[list.Count];
 		var meshes = new WeaponPartLibrary.Part[list.Count];
-		for (int i = 0; i < list.Count; i++)
+		if (!TryRest(list, library, rest, meshes, out fault))
 		{
-			ModelPart part = list[i];
-			if (!library.TryGet(part.Node, out meshes[i]))
-			{
-				fault = $"no part named {part.Node}";
-				return null;
-			}
-
-			if (part.Parent < 0)
-			{
-				rest[i] = Transform3D.Identity;
-				continue;
-			}
-
-			if (part.Parent >= i || !meshes[part.Parent].Points.TryGetValue(part.Socket, out Transform3D socket))
-			{
-				fault = $"{list[part.Parent < i && part.Parent >= 0 ? part.Parent : 0].Node} has no {part.Socket} for {part.Node}";
-				return null;
-			}
-
-			rest[i] = rest[part.Parent] * socket;
+			return null;
 		}
 
 		var assembly = new WeaponAssembly { Name = "Weapon", Build = build };
@@ -256,6 +237,80 @@ public partial class WeaponAssembly : Node3D
 
 		fault = null;
 		return assembly;
+	}
+
+	/// <summary>
+	/// Where each part of <paramref name="list"/> sits at rest in the weapon's space, and its mesh: each
+	/// placed by the socket of the part it plugs into. False, with <paramref name="fault"/> saying why,
+	/// when a part or a socket is not in <paramref name="library"/>.
+	/// </summary>
+	private static bool TryRest(IReadOnlyList<ModelPart> list, WeaponPartLibrary library, Transform3D[] rest,
+		WeaponPartLibrary.Part[] meshes, out string fault)
+	{
+		for (int i = 0; i < list.Count; i++)
+		{
+			ModelPart part = list[i];
+			if (!library.TryGet(part.Node, out meshes[i]))
+			{
+				fault = $"no part named {part.Node}";
+				return false;
+			}
+
+			if (part.Parent < 0)
+			{
+				rest[i] = Transform3D.Identity;
+				continue;
+			}
+
+			if (part.Parent >= i || !meshes[part.Parent].Points.TryGetValue(part.Socket, out Transform3D socket))
+			{
+				fault = $"{list[part.Parent < i && part.Parent >= 0 ? part.Parent : 0].Node} has no {part.Socket} for {part.Node}";
+				return false;
+			}
+
+			rest[i] = rest[part.Parent] * socket;
+		}
+
+		fault = null;
+		return true;
+	}
+
+	/// <summary>
+	/// The box the world model of <paramref name="build"/> fills at rest, in the weapon's space, without
+	/// putting it together: what the loadout bench frames its platform's builds by (#129, D57 (b)).
+	/// False when the build has no model.
+	/// </summary>
+	public static bool TryRestBounds(in PrimaryBuild build, PrimaryParts parts, out Aabb bounds)
+	{
+		bounds = default;
+		var list = new List<ModelPart>();
+		WeaponPartLibrary library;
+		if (!WeaponModel.TryParts(build, parts, list) || (library = WeaponPartLibrary.Load(WeaponModel.PartsScene(build.Platform))) == null)
+		{
+			return false;
+		}
+
+		var rest = new Transform3D[list.Count];
+		var meshes = new WeaponPartLibrary.Part[list.Count];
+		if (!TryRest(list, library, rest, meshes, out _))
+		{
+			return false;
+		}
+
+		bool any = false;
+		for (int i = 0; i < list.Count; i++)
+		{
+			if (list[i].ViewmodelOnly)
+			{
+				continue;
+			}
+
+			Aabb box = rest[i] * meshes[i].Mesh.GetAabb();
+			bounds = any ? bounds.Merge(box) : box;
+			any = true;
+		}
+
+		return any;
 	}
 
 	/// <summary>
