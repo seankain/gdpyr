@@ -132,6 +132,8 @@ Receivers (rifle):
 | .308 | semi / auto | 120 rpm (30 ticks) | 60 | 3.0 | 9.5 g | 400 m/s | 1.60° | 10 / 20 / 50 | 2.1 |
 | .50 | semi / auto | 60 rpm (60 ticks) | 110 | 5.0 | 42.0 g | 450 m/s | 4.50° | 5 / 10 / 20 | 5.2 |
 
+*Design target (signed off, §3.1): the receivers' `.tres` files carry these numbers, pinned by `PrimaryCatalogTests` (LR2).*
+
 The rate is the fastest either mode fires: in semi, one round a pull, no sooner than that (LR-D26).
 
 Parts (each a modifier; aim time is additive to 0.18 s):
@@ -143,6 +145,8 @@ Parts (each a modifier; aim time is additive to 0.18 s):
 | Optic | iron / reflex / medium / sniper | 0 / 0.2 / 0.5 / 0.6 | 1.10× / 1.25× / 2.5× / 4× · aim 0 / 0 / +0.06 / +0.14 s · sniper uses today's scope overlay |
 | Magazine | standard / extended / drum | per receiver, loaded (0.5 / 1.0 / 3.3 for 5.56) | reload × 1.00 / 1.15 / 1.60 |
 
+*Design target: `Weapons/primary/parts.tres`, pinned by `PrimaryCatalogTests`.*
+
 Builds, as the model computes them:
 
 | Build | Parts | kg | Magazine | MV m/s | Kick | Aim s | Reload s |
@@ -153,6 +157,8 @@ Builds, as the model computes them:
 | Marksman (replaces the DMR) | .308 · marksman · standard stock · sniper · 10 | 5.64 | 10 | 440 | 1.25° | 0.39 | 2.40 |
 | Battle rifle | .308 · standard · telescoping stock · medium · 20 | 5.20 | 20 | 400 | 1.60° | 0.26 | 2.76 |
 | Anti-materiel | .50 · marksman · standard stock · sniper · 5 | 10.68 | 5 | 495 | 3.52° | 0.49 | 3.20 |
+
+*Computed from the parts (`PrimaryBuild.Stats`), pinned to 0.005 by `PrimaryBuildTests` (T1–T3); the battle rifle's row read back on the screen in a window (§11.7).*
 
 The marksman build fires at today's DMR's 120 rpm (LR-D26) but is not otherwise the DMR: 440 m/s
 against 400, 0.39 s to aim against 0.35, 5.64 kg against 4.4, recoil, and an auto mode. Bots'
@@ -167,6 +173,8 @@ Pump builds:
 | Long gun | 12 ga · long · full stock · full | 3.97 | 8 | 80 rpm | 216 | 2.8° |
 | HESH | 2-bore HESH · standard · full stock · full | 6.65 | 2 | 40 rpm | 150 | 7.0° |
 | HESH, short | 2-bore HESH · compact · full stock · short | 5.67 | 1 | 40 rpm | 135 | 7.7° |
+
+*Computed from the parts, pinned by `PrimaryBuildTests`; the cycles measured in play by `pump-model-checks.sh` (45 and 90 ticks, §11.9).*
 
 A pistol grip alone cannot raise sights: aiming with it narrows the cone without magnification.
 
@@ -198,6 +206,8 @@ the pose the body is in (D9, signed off as rule 1 of three):
 | groin | the hip joints (`thigh_l`, `thigh_r`) to `spine_01` |
 | legs | below the hip joints |
 
+*The rule (D9), pinned by `HitRegionTests`; regions measured in play by `armour_regions.json` (§11.5).*
+
 The joints' heights, from the mannequin as `fps_controller` draws it (fitted to the 2 m standing
 capsule), as the mean over each pose's variants — still, walking and sprinting, or still and
 moving, each with the arms down and raised to aim:
@@ -207,6 +217,8 @@ moving, each with the arms down and raised to aim:
 | standing | 1.57 m | 1.50 m | 1.08 m | 0.95 m | ±0.19 m |
 | crouched | 1.03 m | 0.99 m | 0.66 m | 0.53 m | ±0.21 m |
 | airborne | 1.65 m | 1.56 m | 1.10 m | 0.98 m | ±0.20 m |
+
+*Measured: `scripts/bone-band-checks.sh` (LR0, §11.1).*
 
 A slide and a seat are drawn as the crouch, and a ladder as standing, so they read the crouch's and
 standing's bands. The mannequin is far narrower than the 1 m capsule a round hits: a hit in the
@@ -227,6 +239,8 @@ LR-D9's factor (or the blast half), and runs today's rounding and points rule.
 | Groin plate | groin | 1 | 40 % | 20 | 0.8 |
 | Thigh guards (pair) | legs | 1 | 40 % | 40 | 2.4 |
 
+*Design target (D11), pinned by `BodyArmourTests`.*
+
 Share kept against each class:
 
 | Round (pen.) | Class 1 | Class 2 | Class 3 |
@@ -237,6 +251,8 @@ Share kept against each class:
 | .308 (3.0) | 0.20 | 0.60 | 1.00 |
 | .50 (5.0) | 0.00 | 0.00 | 0.20 |
 
+*The rule (LR-D9), computed; pinned by `BodyArmourTests`.*
+
 Torso hits to kill a still player in a full vest (LOADOUT §4.3's table; the 5.56 row is unchanged):
 
 | Round | None | Light | Medium | Heavy |
@@ -246,6 +262,8 @@ Torso hits to kill a still player in a full vest (LOADOUT §4.3's table; the 5.5
 | .300 (26) | 4 | 6 | 7 | 8 |
 | .308 (60) | 2 | 2 | 3 | 4 |
 | .50 (110) | 1 | 1 | 1 | 2 |
+
+*The rule, computed (T6), pinned by `BodyArmourTests`; the first torso hit of a .308 and of a 5.56 on a medium vest measured in play, 18 and 10 absorbed, by `penetration_vs_vest.json` (§11.5).*
 
 Expected hits to kill over **LR0's measured spread** (§11.1) — head 19.3 %, neck 3.8 %, torso
 11.0 %, arms 15.6 %, groin 6.0 %, legs 44.4 % of 4,407 unit 5.56 hits — with the head × 2.15, by
@@ -258,6 +276,8 @@ Monte Carlo (20 000 lives, seed 7); the plan's assumed spread and × 2.5 beside 
 | standard helmet · light vest | 4.4 | 5.28 | 4.08 | 1.81 | 1.00 | 6.15 |
 | standard helmet · medium vest · neck + groin | 8.8 | 5.61 | 4.33 | 1.83 | 1.00 | 6.71 |
 | heavy helmet · heavy vest · all four modules | 18.4 | 8.48 | 6.10 | 2.22 | 1.11 | 9.95 |
+
+*Computed on a measured spread, LR0's (§11.1). LR10 measured it again in bot-only rounds of the built system (§11.11).*
 
 Today every kit without a vest dies to exactly 5 rifle hits; with head × 2.15 the default kit's
 expectation is 4.95, inside LR0's 5.0 ± 0.1. **A vest is worth far less than the plan assumed:** 11 %
@@ -287,6 +307,8 @@ Rig.Counts(rig, build) -> (primaryMags, pistolMags, grenades)
 | Pistol magazine | any slot | 0.25 kg (12 rounds) | 10 |
 | Grenade | any slot | 0.4 kg | 4 |
 
+*Design target (D12), pinned by `RigTests`.*
+
 Consumption order is fixed — chest left to right, then cummerbund left to right — so the server
 and the owning client agree on which slot is spent without sending it. It changes nothing but which
 slot the HUD's rig strip shows spent: a reload takes the build's time from any slot (LR-D13).
@@ -308,6 +330,8 @@ armour pieces; `SpeedScale` is unchanged with `referenceKg` = the default kit's 
 | Automatic rifle, two drums | 24.6 | 0.73 | 3.7 / 5.9 | no | 400 |
 | Juggernaut: .308, heavy everything, six magazines | 33.8 | 0.70 | 3.5 / 5.6 | no | 120 |
 
+*Computed (T8), pinned by `LoadoutTests` and `BotKitsTests`; the stripped, default and juggernaut rows' sprints measured in play, 1.12–1.123 : 1.00 : 0.698–0.700, by `weight_speed_v2.json` (§11.4).*
+
 ### 4.5 Recoil and the cone — `Scripts/Sim/Recoil.cs` (new), `WeaponSim`, `Spread`
 
 `WeaponState` gains `KickPitch`, `KickYaw` (radians) and `LastShotTick`. `WeaponSim.Step` adds
@@ -324,6 +348,8 @@ ShotIndex)`), and then adds its own kick: the tenth round of a burst carries nin
 | Marksman | 120 rpm | 1.25° | 1.3° | 0.66 m | 0.29 s |
 | Battle rifle | 120 rpm | 1.60° | 1.6° | 0.84 m | 0.33 s |
 | Anti-materiel | 60 rpm | 3.52° | 3.5° | 1.84 m | 0.52 s |
+
+*The rule, computed (T11), pinned by `RecoilTests`; the default build measured in play: the tenth round of a held burst 1.412 m above the first at 30 m — nine kicks, 2.7° — by `scripts/kick-checks.sh` (§11.5).*
 
 The .308 and .50 builds settle before their next shot can fire, in auto as in semi, so their climb
 is one kick; auto on them saves pulling the trigger, not time.
@@ -343,6 +369,8 @@ does the rest.
 | .308 | compact / standard / marksman | 352 / 400 / 440 | 0.42 / 0.32 / 0.27 m | 1.77 / 1.37 / 1.13 m | 4.22 / 3.27 / 2.70 m |
 | .50 | compact / standard / marksman | 396 / 450 / 495 | 0.32 / 0.25 / 0.21 m | 1.33 / 1.03 / 0.85 m | 3.10 / 2.40 / 1.99 m |
 
+*Computed by the integrator every peer runs (`Ballistics.Step`), pinned by `BallisticsTests`; the .308's 1.37 m at 200 m read on the bench in a window (§11.7).*
+
 Drop below the bore line, fired level, at 60 Hz with 8 sub-steps. HESH at 150 m/s drops 0.57 m at
 50 m; today's 40 mm at 90 m/s drops 1.62 m.
 
@@ -353,6 +381,8 @@ Buckshot on a standing player (1 × 2 m hitbox, aimed at 1.3 m), the fixed patte
 | Compact | 3.0° | 13.4 m | 19.0 m | 9 | 3 | 2 | 2 |
 | Standard | 2.2° | 18.4 m | 26.0 m | 9 | 5 | 3 | 2 |
 | Long | 1.6° | 25.3 m | 35.8 m | 9 | 9 | 5 | 3 |
+
+*Computed (T10), pinned by `BuckshotTests`; the standard barrel's 9 / 5 / 3 at 10, 20 and 30 m measured in play by `pump_pattern.json` (§11.6).*
 
 ### 4.7 The pump — `WeaponSim`
 
