@@ -7,6 +7,7 @@ using Gdpyr.Fps;
 using Gdpyr.Match;
 using Gdpyr.Net;
 using Gdpyr.Sim;
+using Gdpyr.Ui;
 using Godot;
 
 namespace Gdpyr.EngineChecks;
@@ -474,6 +475,110 @@ public abstract partial class WeaponModelChecks : Node
 		{
 			foreach (bool _ in PlayRifle(local, view)) yield return true;
 		}
+
+		foreach (bool _ in Optics(local, camera)) yield return true;
+	}
+
+	/// <summary>
+	/// Each optic at its magnification and aim time in play (docs/LOADOUT_V2.md §6.3, #123, D41, D42):
+	/// from the hip to full aim with the aim held, the ticks the sights take against the build's aim
+	/// time, the camera's field of view against the hip's as a magnification against the optic's, and
+	/// what is drawn over the view — the scope for the sniper sight, the ring for the medium one,
+	/// neither for irons and the reflex, and for a pistol-grip pump the hip reticle, nothing magnified.
+	/// </summary>
+	private IEnumerable<bool> Optics(PlayerCombat local, Camera3D camera)
+	{
+		var builds = new List<(string Name, PrimaryBuild Build)>();
+		if (Platform == Platform.Rifle)
+		{
+			foreach (byte optic in new[] { PrimaryBuild.OpticIron, PrimaryBuild.OpticReflex, PrimaryBuild.OpticMedium, PrimaryBuild.OpticSniper })
+			{
+				builds.Add(($"5.56 with the {WeaponCatalog.Parts.Optics[optic].Name} sight", PrimaryBuild.Rifle(PrimaryBuild.Receiver556,
+					PrimaryBuild.BarrelStandard, PrimaryBuild.StockTelescoping, optic, PrimaryBuild.MagazineStandard)));
+			}
+
+			builds.Add(("the marksman build", PrimaryBuild.Marksman));
+		}
+		else
+		{
+			builds.Add(("the default pump", PrimaryBuild.DefaultPump));
+			builds.Add(("a pistol-grip pump", PrimaryBuild.Pump(PrimaryBuild.Receiver12Gauge, PrimaryBuild.BarrelCompact,
+				PrimaryBuild.StockPistolGrip, PrimaryBuild.TubeShort)));
+		}
+
+		Input.ActionRelease("aim");
+		foreach ((string name, PrimaryBuild build) in builds)
+		{
+			foreach (bool _ in Take(local, build)) yield return true;
+			foreach (bool _ in Until(() => LocalAim.Progress <= 0f, 2 * Second)) yield return true;
+			foreach (bool _ in Wait(3)) yield return true;
+			float hip = camera.Fov;
+			PrimaryStats stats = PrimaryBuild.Stats(build, WeaponCatalog.Parts);
+			int want = WeaponStats.SecondsToTicks(stats.AimSeconds);
+
+			Input.ActionPress("aim");
+			int ticks = 0;
+			foreach (bool _ in Until(() =>
+					{
+						ticks++;
+						return LocalAim.Progress >= 1f;
+					}, 2 * Second))
+			{
+				yield return true;
+			}
+
+			bool raised = !_timedOut;
+			foreach (bool _ in Wait(3)) yield return true;
+			float fov = camera.Fov;
+			float magnification = Mathf.Tan(Mathf.DegToRad(hip) * 0.5f) / Mathf.Tan(Mathf.DegToRad(fov) * 0.5f);
+			Node root = GetTree().Root;
+			ScopeOverlay scope = Find<ScopeOverlay>(root);
+			SightRing ring = Find<SightRing>(root);
+			Reticle reticle = Find<Reticle>(root);
+			string drawn = string.Join(" + ", new[]
+			{
+				scope?.Visible == true ? "scope" : null,
+				ring?.Visible == true ? "ring" : null,
+				reticle?.Visible == true ? "hip reticle" : null,
+			}.Where(s => s != null).DefaultIfEmpty("nothing"));
+			string expected = stats.Aim.Sight switch
+			{
+				AimSight.Scope => "scope",
+				AimSight.Ring => "ring",
+				AimSight.Unsighted => "hip reticle",
+				_ => "nothing",
+			};
+			bool overlays = scope != null && ring != null && reticle != null;
+			Fact(raised && Math.Abs(ticks - want) <= 1 && Math.Abs(magnification - stats.Magnification) < 0.01f
+					&& (!overlays || drawn == expected),
+				$"{name} aims at {F(magnification, "0.00")}× (the optic's {F(stats.Magnification, "0.00")}×) in {ticks} ticks "
+				+ $"({F(ticks / (float)SimConfig.TickRate, "0.00")} s; the build's {F(stats.AimSeconds, "0.00")} s, {want} ticks); "
+				+ $"field of view {F(hip, "0.0")}° → {F(fov, "0.0")}°; over the view: {drawn}{(overlays ? string.Empty : " (no HUD)")}");
+			Shot($"{Platform.ToString().ToLowerInvariant()}-optic-{WeaponModel.Slug(name)}");
+
+			Input.ActionRelease("aim");
+			foreach (bool _ in Until(() => LocalAim.Progress <= 0f, 2 * Second)) yield return true;
+			foreach (bool _ in Wait(3)) yield return true;
+			Fact(!_timedOut && Mathf.IsEqualApprox(camera.Fov, hip), $"and back at the hip, {F(camera.Fov, "0.0")}°");
+		}
+	}
+
+	private static T Find<T>(Node root) where T : Node
+	{
+		if (root is T found)
+		{
+			return found;
+		}
+
+		foreach (Node child in root.GetChildren())
+		{
+			if (Find<T>(child) is { } inside)
+			{
+				return inside;
+			}
+		}
+
+		return null;
 	}
 
 	private IEnumerable<bool> PlayRifle(PlayerCombat local, WeaponInit view)

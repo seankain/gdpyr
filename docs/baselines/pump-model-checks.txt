@@ -1,5 +1,6 @@
 # GODOT=<Godot 4.6 .NET> ./scripts/pump-model-checks.sh: a headless listen host on Test.tscn at --fixed-fps 60 (docs/VIEWMODELS.md §8, docs/LOADOUT_V2.md §11.9).
 # Run on the branch that adds it, on top of 8fab534. Pictures from the same check with SHOTS on xvfb-run (Compatibility renderer, llvmpipe, 1280 x 720): pump-model-godot.png.
+# Re-run after LR10 with the optics pass (#123, docs/LOADOUT_V2.md §11.12).
 [checks] pump model check: listen
 [checks] PASS listen: the parts scene loads (res://Models/Weapons/pump/pump_parts.glb: 18 parts)
 [checks] measured listen: part barrel_12ga_compact: 144 triangles, points muzzle sight_front socket_tube_short
@@ -47,4 +48,8 @@
 [checks] PASS listen: the HESH build is drawn by its own rig and parts (receiver_hesh + barrel_hesh_standard + stock_full + tube_hesh_full + forend_hesh)
 [checks] PASS listen: its cycle runs its own 90 ticks (92 drawn)
 [checks] PASS listen: with the sights up (aim, 1.00) its sights are on the line of sight: rear (0.000, 0.000, -0.220), front (0.000, 0.000, -0.728), 0.0000° off
-[checks] listen: 22 of 22 facts hold
+[checks] PASS listen: the default pump aims at 1.10× (the optic's 1.10×) in 19 ticks (0.32 s; the build's 0.30 s, 18 ticks); field of view 75.0° → 69.8°; over the view: nothing
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] PASS listen: a pistol-grip pump aims at 1.00× (the optic's 1.00×) in 14 ticks (0.23 s; the build's 0.22 s, 13 ticks); field of view 75.0° → 75.0°; over the view: hip reticle
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] listen: 26 of 26 facts hold
