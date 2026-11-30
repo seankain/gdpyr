@@ -294,6 +294,14 @@ A remote player's body (`HumanoidRig.Wear`, docs/LOADOUT_V2.md §11.9) carries i
 in the right hand while its large slot is up, and slung across the back otherwise; full parts for every
 player (D64 (a)).
 
+The loadout screen's bench and the Kit tab's primary card draw the same world model
+(`Scripts/Ui/Loadout/BuildRender.cs`, docs/LOADOUT_V2.md §11.12, D57 (b)): the parts at rest in a
+`SubViewport` of their own, seen square on from the right under an orthographic camera, muzzle to the
+right, framed once per platform by the box every build of it fills (`Scripts/Sim/BenchView.cs`) so a
+longer barrel draws longer. The focused part is tinted, and each chip's leader line ends on the middle
+of the parts it chooses. A build whose parts do not load is drawn by `BuildDrawing`, the 2D port of the
+mockups.
+
 ### 8.6 Triangles
 
 Per assembled build, the weapon alone, against a budget of 2,000 (D64 (a): the launcher's 1,234 is the
@@ -324,8 +332,11 @@ line of sight (the worst 0.0000°). Then in play, as the authority hands a kit o
 and parts, not the mesh, every surface at 55° without a shadow; the shot or the cycle (the forend
 back 70 mm over the action's 45 ticks), the reload (the magazine out and swapped unseen; a clip a
 shell, stopped by a pull after the shell in hand), the sights in play, a pistol grip braced and not
-raised, another build's rig after the locker. 22 of 22 facts each: `docs/baselines/rifle-model-checks.txt`,
-`pump-model-checks.txt`.
+raised, another build's rig after the locker. Last, each optic in play (#123): from the hip to full aim,
+the ticks the sights take against the build's aim time, the field of view as a magnification against
+the optic's, and what is drawn over the view — the scope for the sniper sight, the ring for the medium,
+the hip reticle for a pistol-grip pump. 32 of 32 facts for the rifle, 26 of 26 for the pump:
+`docs/baselines/rifle-model-checks.txt`, `pump-model-checks.txt`.
 
 ![In the game: the default build held, its reload, its reflex; the .50 with a drum and the medium optic held and through it](baselines/rifle-model-godot.png)
 

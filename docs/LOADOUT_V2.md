@@ -2,9 +2,11 @@
 
 Status: **built and measured: signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3
 built (§11.3, §11.4), LR4 and LR5 built (§11.5, §11.6), LR6 and LR7 built (§11.7, §11.8), LR8 built
-(§11.9), LR9 built (§11.10), LR10 measured (§11.11) — with two of D73's thresholds missed and left for
-a decision: the marksman build's time to kill, 16.6 % under the DMR's, and the anti-armour role's dry
-share, 19.6 %.** Every table in §4 is marked measured or a design target. Planned from the code at
+(§11.9), LR9 built (§11.10), LR10 measured (§11.11), with two of D73's thresholds missed and both
+misses accepted as they stand (2026-11-30): the marksman build's time to kill, 16.6 % under the DMR's,
+and the anti-armour role's dry share, 19.6 %. After LR10 (§11.12): the bench draws the build from its
+models (#129, D57 (b)), each optic is measured in play (#123), and `htn_locker_runner_kit` passes
+(#135).** Every table in §4 is marked measured or a design target. Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -927,6 +929,14 @@ per armour piece** (D43–D48 at their defaults, (a) each).
     `locker_resupply_under_fire` stands where the locker was, as on `3471851`, and here also its
     infantry kills the seat through regions and its medium vest is rarely hit; it is not migrated —
     its claim needs a seat at the locker inside the bunker that survives a rifleman outside the door.
+    Tried after LR10 (§11.12) and not found: the locker stands on the axis of the pillbox's doorway
+    (local +X, 8.4 m in; the opening 3.2 m wide from the floor up), so a rifleman 25 m out along it
+    sees the whole body, and it killed a seat at the racks with five or six hits, mostly to the legs,
+    on all eight seeds before the seat fired more than two rounds. Behind a spawned sandbag wall 2 or
+    3 m towards the door, standing exposed head, neck, torso and arms as intended, but the 5.56 and
+    the marksman build both lost the duel on six of eight seeds; crouched behind it, head hits went
+    on and the rifleman's grenades killed the seat on five of eight. The lockout it claims stays
+    pinned by `LockerSupplyTests` and the pacing by `locker_resupply.json`.
   - `htn_squad_retreats`, which LR3 found failing on both, passes here.
 
 ### 11.7 LR6 — result (#126–#130)
@@ -959,7 +969,7 @@ presets in `user://loadouts.cfg`** (D49–D61 at their defaults, (a) each).
   click and Del, the arrows and `1`/`2`/`3`, and the quick fills (D56). A click on a tray card puts one
   in the focused slot.
 - **The bench (#129).** `PrimaryBench` and `BuildDrawing`, a port of `mockups/art.js` drawn in code
-  (D57 (b): 2D until #132 / #133): the parts with chips and leader lines, the picker of option cards
+  (D57 (b): 2D until #132 / #133; since LR8 the models, §11.12): the parts with chips and leader lines, the picker of option cards
   (the figures each option changes; a refused one badged with its reason, `short tube only`),
   hovering previewing it in the stats and the footer, and the stats column against the kit as opened
   (D58) with the drop curve from `Ballistics.Step` against the 5.56 default and torso hits to kill by
@@ -1113,8 +1123,7 @@ each). docs/VIEWMODELS.md §8 has the models, the rigs and how a build is put to
   - *`Scenes/humanoid.tscn`* is unchanged: the pieces are made in `HumanoidRig`, placed from the
     mannequin's bone rests.
 - **Not done:**
-  - The bench still draws the gun in 2D: D57 (b) replaces it with a 3D render of these models, which
-    is #129's to do.
+  - ~~The bench still draws the gun in 2D~~: done after LR10, §11.12.
   - Modelled armour pieces (D67's later half), and armour drawn worn down (§13).
   - Sounds for the reload's and the cycle's beats; the pistol's, the hammer's and the grenade's models.
 
@@ -1227,9 +1236,10 @@ each). docs/VIEWMODELS.md §8 has the models, the rigs and how a build is put to
 ### 11.11 LR10 — result (#137)
 
 **Done: the built system is measured in bot-only rounds, the .50 stays at 110, and every table in §4
-is marked measured or a design target. Two of D73's three thresholds are missed and left for a
-decision: the marksman build kills 16.6 % faster than the DMR did, and the anti-armour role ends
-19.6 % of its lives dry** (D73 at its default, (a)).
+is marked measured or a design target. Two of D73's three thresholds are missed: the marksman build
+kills 16.6 % faster than the DMR did, and the anti-armour role ends 19.6 % of its lives dry** (D73 at
+its default, (a)). **Both misses are accepted as they stand (2026-11-30):** the .308's damage, the
+standard helmet's class and the anti-armour kit's three carriers (D68 (a)) are unchanged.
 
 - **The rounds** are §11.10's: twelve with the HTN bots in their role kits and twelve with legacy
   bots, `docs/loadout-v2/lr10_measure.py` over their hit logs, its output
@@ -1274,8 +1284,8 @@ decision: the marksman build kills 16.6 % faster than the DMR did, and the anti-
   | Threshold | Before v2 | Built | | |
   |---|---|---|---|---|
   | The default kit's time to kill, ±10 % | rifle 5 hits · 0.40 s | default build 4.96 · 0.396 s | −1.0 % | **met** |
-  | The marksman build's against today's DMR, ±15 % | DMR 2 hits · 0.50 s | 1.83 · 0.417 s | −16.6 % | **missed** |
-  | Each role's dry share, ≤ 5 % (L7) | — | rifleman 1.7 %, marksman 0.8 %, anti-armour 19.6 % | | **missed by anti-armour** |
+  | The marksman build's against today's DMR, ±15 % | DMR 2 hits · 0.50 s | 1.83 · 0.417 s | −16.6 % | **missed; accepted** |
+  | Each role's dry share, ≤ 5 % (L7) | — | rifleman 1.7 %, marksman 0.8 %, anti-armour 19.6 % | | **missed by anti-armour; accepted** |
 
   - *The marksman build* is faster than the DMR for the head: a .308 head hit (60 × 2.15 = 129, of
     which a standard helmet keeps 20 % of its 50 % share against penetration 3) kills, and 16.8 % of
@@ -1311,6 +1321,76 @@ decision: the marksman build kills 16.6 % faster than the DMR did, and the anti-
   penalty (D13). The pump bench drew nothing that changed.
 - **Not measured:** time to kill in a fight — with misses, recoil and cones — for any build: the agent
   stream carries no shot that missed, and bots fight units, not players; anything with people in it.
+
+### 11.12 After LR10 — the bench's models, the optics in play, the locker runner (#129, #123, #135)
+
+**Done: the bench draws the build from the LR8 models (D57 (b)); each optic is measured at its
+magnification and aim time on a listen host; `htn_locker_runner_kit` passes. D73's two misses are
+accepted as they stand (§11.11).**
+
+- **The bench's models (#129, D57 (b)).** `Scripts/Ui/Loadout/BuildRender.cs` puts the build together
+  from the #132 / #133 parts at rest (`WeaponAssembly.Assemble`, the world model a body carries) in a
+  `SubViewport` with a world of its own: an orthographic camera square on to the weapon's right side,
+  the muzzle to the right, a key and a fill light, and a transparent background. The bench's stage and
+  the Kit tab's primary card draw its texture where the 2D drawing was. A platform is framed once, by
+  the box every build of it fills (`WeaponAssembly.TryRestBounds` over `WeaponModel.Every`), so a longer
+  barrel or a drum draws longer or deeper and the camera does not zoom to each build. The focused part is
+  tinted in the accent colour, and each chip's leader line ends on the middle of the parts it chooses;
+  the fire mode's ends on the selector over the grip. The framing, the projection and which bench part
+  a model part belongs to are engine-free (`Scripts/Sim/BenchView.cs`, `BenchViewTests`). A build whose
+  parts do not load is drawn by `BuildDrawing`, as before. Verified by `scripts/loadout-screen-checks.sh`'s
+  `menu` phase under xvfb, 56 of 56 facts (`docs/baselines/bench-render-checks.txt`):
+
+  | Claim | Measured |
+  |---|---|
+  | The battle rifle is drawn from its parts | `receiver_308 + barrel_308_standard + stock_telescoping + optic_medium + magazine_308_extended`; 15.3 % of a 556 × 200 px picture is gun |
+  | Every chip's leader line ends on the gun | 6 of 6 for the rifle, 4 of 4 for the short HESH pump |
+  | The focused part is tinted | the receiver, both platforms |
+  | A longer barrel draws longer | the marksman barrel puts the muzzle 51 px further right (462 → 513) |
+  | The Kit tab's card draws the same models | the same five parts; the HESH pump's five |
+
+  ![The bench: the battle rifle from its parts, the receiver focused](baselines/bench-render-rifle-godot.png)
+
+  ![The bench: the short HESH pump from its parts](baselines/bench-render-pump-godot.png)
+
+- **Each optic in play (#123).** The rifle and pump model checks end with an optics pass on the listen
+  host (`WeaponModelChecks.Optics`): from the hip to full aim with the aim held, the ticks the sights
+  take, the camera's field of view as a magnification, and what is drawn over the view. Each is a tick
+  over its aim time — the press is read the tick after it is made — and every magnification is the
+  optic's to 0.01:
+
+  | Build | Magnification | Aim | Field of view (hip 75.0°) | Over the view |
+  |---|---|---|---|---|
+  | 5.56, iron sight | 1.10× | 12 ticks (0.18 s: 11) | 69.8° | nothing (the sights are the picture) |
+  | 5.56, reflex | 1.25× | 12 (11) | 63.1° | nothing |
+  | 5.56, medium | 2.50× | 15 (14) | 34.1° | the ring (D41) |
+  | 5.56, sniper | 4.00× | 20 (19) | 21.7° | the scope |
+  | The marksman build | 4.00× | 24 (23) | 21.7° | the scope, as the DMR's |
+  | The default pump | 1.10× | 19 (18) | 69.8° | nothing |
+  | A pistol-grip pump | 1.00× | 14 (13) | 75.0° | the hip reticle (D42) |
+
+  Rifle 32 of 32 facts, pump 26 of 26 (`docs/baselines/rifle-model-checks.txt`, `pump-model-checks.txt`).
+
+- **`htn_locker_runner_kit` (#135).** It did not fail for where the locker stands. Its runner takes the
+  job and runs to the locker in the bunker, but with the scenario's roster — the idle seat and two HTN
+  bots in role kits, a marksman and an anti-armour bot — the only bot without a round that goes off is
+  the team's denier (one in three, `GroundCoordinatorTraits.DenierShare`), and a denier is never free to
+  run: the job is handed out only in the gaps when the denier dies, and whether the trip then ends
+  inside the window changed from run to run (CONTROL_POINTS §5.5 saw the same). With one bot more
+  (`roster.ground` 4) a second marksman is free; and the kit is the HESH pump, id 25, not the
+  launcher's 4. No bot's behaviour changed. Where the tank stands was measured too:
+
+  | Tank | Window | Seed-runs with the kit | Kit taken at (ticks after the round's start) |
+  |---|---|---|---|
+  | (8, −35.5), on the node, as written | 5,160 | 14 of 15 (five runs of seeds 1–3) | 2,114–2,755; the miss: the free marksman walked into the tank's reach twice and died without a shot |
+  | (8, −35.5) | 7,200 | 6 of 6 (seeds 1–6) | 2,195–3,051 |
+  | **(−40, 10), where the bots leave the base** | **5,160** | **9 of 9 (seeds 1–3, then 1–6)** | **1,089–1,722** |
+
+  The scenario stands the tank at (−40, 10), where the bots meet it on the way out of the base, 90 m
+  from the locker: the kit comes in half the time, with 3,400 ticks of the window to spare.
+- **`locker_resupply_under_fire`** is not migrated: §11.6 records what was tried and why it does not
+  hold.
+- **Verified.** `dotnet test`: 4,577 pass (LR10's 4,559 and `BenchViewTests`' 18 more).
 
 ## 12. Risks
 
