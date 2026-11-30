@@ -12,7 +12,7 @@
 
   "spawns": [
     { "peer": "idle", "at": [110, 1, 110], "look": [0, 0] },
-    { "unit": "tank", "team": "strategist", "at": [8, 1, -35.5], "order": "none" }
+    { "unit": "tank", "team": "strategist", "at": [-40, 1, 10], "order": "none" }
   ],
 
   "assert": [
