@@ -3,6 +3,9 @@
 hit logs scripts/lr0-probe.sh writes for bot-only rounds of the built system.
 
   python3 docs/loadout-v2/lr10_measure.py build/lr10 build/lr10-legacy
+  python3 docs/loadout-v2/lr10_measure.py --rounds-only build/pre-lr9 build/pre-lr9-legacy
+
+--rounds-only prints the sets alone, for the same rounds on another commit (LR9's before and after).
 
 The first directory is the HTN bots in their role kits (LR9: a rifleman, a marksman and an
 anti-armour bot in every three); the second, legacy bots in the default kit with their role's
@@ -198,6 +201,8 @@ def report_ttk(spread: dict):
 
 
 def main(argv: list):
+    rounds_only = "--rounds-only" in argv
+    argv = [a for a in argv if a != "--rounds-only"]
     sets = [(argv[0] if argv else "build/lr10", "HTN bots, role kits (LR9)")]
     if len(argv) > 1:
         sets.append((argv[1], "legacy bots, default kits (the training baseline)"))
@@ -205,6 +210,8 @@ def main(argv: list):
     pooled = []
     for out_dir, name in sets:
         pooled += report_set(name, read_set(out_dir))
+    if rounds_only:
+        return
     spread, _, total = lr0.shares(pooled, lr0.region_bones)
     print(f"Pooled: {total} unit 5.56 hits.\n")
     report_ttk(spread)

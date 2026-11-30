@@ -45,7 +45,8 @@ dedicated-server authoritative.
   of each out on a respawn timer; 200 rifle hits destroy the 4x4, one direct hit from a tank either;
   either kills a strategist's unit on foot that it strikes at 8 m/s or more; HTN bots ride along
   with a person; and what is left for a person at the controls to check
-- [`docs/LOADOUT.md`](docs/LOADOUT.md) — the ground force's loadout: a locker panel for
+- [`docs/LOADOUT.md`](docs/LOADOUT.md) — superseded by LOADOUT_V2 below, kept as the record of
+  L0–L8: the ground force's loadout: a locker panel for
   the primary, spare magazines or grenades and body armour, weight that sets movement speed, and
   resupply at the locker; L0–L8, all built — how much bots fire in a life,
   which raised the default kit to five spare magazines; the kit itself: finite primary
@@ -56,16 +57,18 @@ dedicated-server authoritative.
   `E`, which is also the death screen's editor of the next spawn's kit; bots that rearm at the
   locker when they run dry, in kits for their roles; and the kit in the agent observation's
   vector, `gdpyr-agent-obs-4`
-- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — LR0–LR8 built: the rules, the receivers and parts as
+- [`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) — LR0–LR10 built and measured: the rules, the receivers and parts as
   catalog resources, the player record v3 with the whole kit, demo format 8; hit regions,
   penetration, recoil, select fire and optics in play; the pump's pellets and HESH; the loadout
   screen — one screen from the main menu, the pause menu, `L`, the death screen and the locker,
   with the armour on a paper doll, a ten-slot chest rig filled by drag and drop, the rifle and pump
   benches, and presets kept in `user://loadouts.cfg`; and the HUD's armour doll, rig strip and
   ammunition corner; the rifle and the pump modelled as parts that every build is put together from,
-  held by arms with their own clips, and every player's armour, rig and build drawn on their body.
-  LR9–LR10 (bots and agents, measurement) planned; mockups in
-  `docs/loadout-v2/`
+  held by arms with their own clips, and every player's armour, rig and build drawn on their body;
+  bots in their roles' builds who pull down against their own kick and fire bursts at range, and the
+  agent observation `gdpyr-agent-obs-5`; and LR10's measurement of it all in bot-only rounds — rounds
+  per life by build, time to kill per armour kit on the re-measured hit spread, the marksman build
+  against the DMR and the .50's lethality. Mockups in `docs/loadout-v2/`
 - [`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md) — what the resource nodes do besides pay:
   a node the strategist holds is a door for its barracks (forward deployment, which the computer
   strategist uses), and a node can carry a perk for the ground force — the FPV drone, flown by

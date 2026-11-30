@@ -1,7 +1,10 @@
 # Ground-force loadout v2: the loadout screen, primary builds, armour by region, the chest rig — design plan
 
-Status: **signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3 built (§11.3,
-§11.4), LR4 and LR5 built (§11.5, §11.6), LR6 and LR7 built (§11.7, §11.8), LR8 built (§11.9); LR9 onward not built.** Planned from the code at
+Status: **built and measured: signed off (#111), LR0 measured (§11.1), LR1 built (§11.2), LR2 and LR3
+built (§11.3, §11.4), LR4 and LR5 built (§11.5, §11.6), LR6 and LR7 built (§11.7, §11.8), LR8 built
+(§11.9), LR9 built (§11.10), LR10 measured (§11.11) — with two of D73's thresholds missed and left for
+a decision: the marksman build's time to kill, 16.6 % under the DMR's, and the anti-armour role's dry
+share, 19.6 %.** Every table in §4 is marked measured or a design target. Planned from the code at
 `68c4a54`, on top of [`LOADOUT.md`](LOADOUT.md) (L0–L8, built). Decisions LR-D1 to LR-D26 (§3) are
 signed off: the ten flagged in #111 were accepted or replaced as §3.1 records. Every number in §4 comes
 from [`loadout-v2/kit_model.py`](loadout-v2/kit_model.py), which mirrors the engine-free rules it
@@ -162,7 +165,7 @@ Builds, as the model computes them:
 
 The marksman build fires at today's DMR's 120 rpm (LR-D26) but is not otherwise the DMR: 440 m/s
 against 400, 0.39 s to aim against 0.35, 5.64 kg against 4.4, recoil, and an auto mode. Bots'
-marksman role is re-measured (LR10).
+marksman role is re-measured (LR10): §11.11 — 1.83 expected hits on the default kit against the DMR's 2.
 
 Pump builds:
 
@@ -269,15 +272,15 @@ Expected hits to kill over **LR0's measured spread** (§11.1) — head 19.3 %, n
 11.0 %, arms 15.6 %, groin 6.0 %, legs 44.4 % of 4,407 unit 5.56 hits — with the head × 2.15, by
 Monte Carlo (20 000 lives, seed 7); the plan's assumed spread and × 2.5 beside the 5.56 column:
 
-| Armour | kg | 5.56 | .300 | .308 | .50 | 5.56, assumed spread (plan) |
-|---|---|---|---|---|---|---|
-| none | 0.0 | 4.32 | 3.48 | 1.81 | 1.00 | 4.68 |
-| **standard helmet (default kit)** | 1.4 | **4.95** | 3.90 | 1.81 | 1.00 | 4.96 |
-| standard helmet · light vest | 4.4 | 5.28 | 4.08 | 1.81 | 1.00 | 6.15 |
-| standard helmet · medium vest · neck + groin | 8.8 | 5.61 | 4.33 | 1.83 | 1.00 | 6.71 |
-| heavy helmet · heavy vest · all four modules | 18.4 | 8.48 | 6.10 | 2.22 | 1.11 | 9.95 |
+| Armour | kg | 5.56 | .300 | .308 | .50 | 5.56, assumed spread (plan) | 5.56, LR10's spread |
+|---|---|---|---|---|---|---|---|
+| none | 0.0 | 4.32 | 3.48 | 1.81 | 1.00 | 4.68 | 4.39 |
+| **standard helmet (default kit)** | 1.4 | **4.95** | 3.90 | 1.81 | 1.00 | 4.96 | **4.96** |
+| standard helmet · light vest | 4.4 | 5.28 | 4.08 | 1.81 | 1.00 | 6.15 | 5.30 |
+| standard helmet · medium vest · neck + groin | 8.8 | 5.61 | 4.33 | 1.83 | 1.00 | 6.71 | 5.66 |
+| heavy helmet · heavy vest · all four modules | 18.4 | 8.48 | 6.10 | 2.22 | 1.11 | 9.95 | 8.57 |
 
-*Computed on a measured spread, LR0's (§11.1). LR10 measured it again in bot-only rounds of the built system (§11.11).*
+*Computed on a measured spread, LR0's (§11.1), which the game's screen reads (`HitRegions.MeasuredSpread`). LR10 measured it again in 24 bot-only rounds of the built system — head 16.8 %, neck 4.3 %, torso 11.0 %, arms 14.1 %, groin 6.4 %, legs 47.4 % of 4,370 unit 5.56 hits (§11.11) — and on that spread, the last column, the default kit reads 4.96, still inside D2's 5.0 ± 0.1: the head multiplier and the game's spread stand, and no cell moves by more than 0.09.*
 
 Today every kit without a vest dies to exactly 5 rifle hits; with head × 2.15 the default kit's
 expectation is 4.95, inside LR0's 5.0 ± 0.1. **A vest is worth far less than the plan assumed:** 11 %
@@ -1115,15 +1118,197 @@ each). docs/VIEWMODELS.md §8 has the models, the rigs and how a build is put to
   - Modelled armour pieces (D67's later half), and armour drawn worn down (§13).
   - Sounds for the reload's and the cycle's beats; the pistol's, the hammer's and the grenade's models.
 
+### 11.10 LR9 — result (#135, #136)
+
+**Done: bots carry their roles' builds and pull down against their kick; the agent observation is
+`gdpyr-agent-obs-5`** (D68–D72 at their defaults, (a) each).
+
+- **Role builds (#135).** `BotKitNames.RoleOf` gives each roster slot a role, two of each in six —
+  rifleman, marksman, anti-armour — where the rifle, the DMR and the launcher were handed out, and
+  `BotKitNames.KitFor` its kit as a v2 kit: the rifleman the default build, 4 magazines, 2 grenades,
+  2 pistol magazines, a standard helmet and a light vest (13.30 kg); the marksman the marksman build,
+  5 magazines, a grenade, 2 pistol magazines, a standard helmet and a neck collar (13.54 kg); anti-armour
+  the HESH pump, 3 shell carriers, 2 grenades, 2 pistol magazines, a standard helmet and a medium vest
+  (20.35 kg) — §4.4's rows, which print one decimal. Under `--bot-kits default`, and so for every
+  legacy bot (D70 (a)), the default kit with the role's build, its spares converted where they sit:
+  exactly what the old form gave them before (`BotKitsTests`). The locker runner asks for the
+  anti-armour kit, for that life.
+- **Recoil (#135).** `BotTraits.RecoilSkill`, 0.5 in the shipped profile: the brain aims at the target
+  turned down and back by half the kick the next round leaves with (`BotBrain.Compensate`), and tests
+  its trigger against that aim, so a long burst's pull-down does not stop it firing. Each round leaves
+  `kick × (1 − skill)` off for every kick before it: held at 20 m, the default build's tenth round
+  leaves 1.35° high, against 2.70° with no skill and 0 with all of it (`BotBrainTests`). Past 30 m an
+  automatic build fires bursts of `ceil(1.5° / kick)` rounds — 5 of the default build, 6 of the drum,
+  3 of the CQB carbine — counted from when the kick was last fully back, and lets go until it is back
+  again (`BotBrain.BurstHolds`, `BotSituation.BurstPause`): at 40 m, bursts of 5 with a gap of at least
+  the 23 ticks five kicks take to come back. The marksman fires semi and the pump has no selector, so
+  neither bursts. The pilot now reads the selector's mode (`WeaponSim.ModeOf`), not the build's start,
+  for whether to let go between rounds.
+- **Targets and ammunition (#135).** `GroundSensor` already keyed on whether the round in the hands
+  goes off, which the HESH round does: nothing to change but its comment. New: a bot whose primary
+  *and* finite pistol are both empty is `AmmoBand.Spent`, and the HTN's `rearm, nothing left` runs it
+  to the locker whatever is in sight and keeps it there until the kit is full or the stay is up —
+  before, it stood in the fight pulling an empty trigger. `Rearm` reads the rig's counts and the
+  pistol's through `LockerSupply.NeedsAnything`, as LR5 left it.
+- **The debugger (#135).** The inspect panel's kit line is the build, the rig's items, the armour set
+  and what is left of each: `kit .308 · marksman · standard stock · sniper · 10 · 5 mags · 1 grenade ·
+  2 pistol mags · standard helmet · no vest · neck collar · rounds 10 + 50 · pistol 24 · grenades 1 ·
+  helmet 30 · neck collar 20`, from six new values (`AiValueKey.KitBuild` … `ModulePoints`); the four v1
+  keys keep their numbers and are no longer published.
+- **obs-5 (#136).** The ground vector's kit block is the eleven floats of §9 in place of obs-4's five —
+  156 floats; every offset before the block stands. The kick is the one the next round leaves with
+  (the climb the camera draws), held at 1 past 5°. The extras gain the pistol's rounds and their full,
+  `weapon.kick` and `weapon.kick_per_shot` in degrees, and every piece's tier, points and full
+  (`self.armour.vest.points`, …), so a binary observation carries them too; the extras' grenades are
+  held to the rig's four, not the old three. A JSON observation names `self.build`, as a v2 kit spells
+  it, and `self.rig`, ten item names. The server, the .NET client and the Python client name
+  `gdpyr-agent-obs-5` (`AgentInteropTests`).
+- **The `loadout` op, events and harness (#136)** were LR3's and LR4's, and are as §9 asks: the op takes
+  `{build, armour, rig}` and maps the old form (`dmr` the marksman build, `launcher` the HESH pump,
+  magazines and grenades onto the default rig's layout); refusals are the validator's codes,
+  `bad_build` and `rig_full` among them; `damage` carries `region` and `penetration`; a seat's `kit` and a
+  step's `loadout` take the v2 form, sent as written. Old-form requests in the scenarios still apply
+  (`locker_launcher_vs_tank`, `locker_kit_refused`, `no_primary_pistol` and the rest pass).
+- **Verified.** `dotnet test`: 4,559 pass, 33 more than LR8's 4,526 (`BotKitsTests` rewritten,
+  `BotBrainTests`' recoil and bursts, `GroundHtnTests`' spent rearm, `AgentObservationTests`' obs-5,
+  `AiDebugTextTests`' kit line). `GroundCoordinatorTests.Assigning_AllocatesNothing` and
+  `SquadBoardTests.OrdersAndDeaths_AllocateNothing` fail now and then on a loaded machine, on `1a0e43f`
+  as here (1 run in 4 there). The engine side, Godot 4.6 .NET, headless:
+  - **The scenarios.** All 77, three runners at a time, each on its seeds: **70 pass**. The seven that
+    fail are §11.6's seven and fail on `1a0e43f`, the commit before LR9, on the same assertions —
+    several at the same tick: `htn_commander_trains` (a sniper tower on ground too steep),
+    `htn_locker_runner_kit` (no kit: it walks to where the locker was), `htn_strategist_digs_in`,
+    `tactics_move_to_node`, `operative_covering_fire`, `vehicle_4x4_small_arms` (58 hull hits of 60)
+    and `locker_resupply_under_fire`. Of the twelve `htn_*`, nine pass under the role kits and the three
+    that fail are on that list; no scenario's claims or times were changed for LR9. The agent suite passes against obs-5.
+  - **The PPO smoke run** (`scripts/train.sh`, against legacy bots): attached with 156 floats, trained
+    1,200 steps over four episodes, truncated, and logged as TRAINING.md §3 describes.
+  - **Bot-only rounds**, LR0's probe (`scripts/lr0-probe.sh`) on seeds 1–12 for each AI, two servers at
+    a time; read by `docs/loadout-v2/lr10_measure.py`, whose output for these rounds is
+    [`loadout-v2/lr10-result.md`](loadout-v2/lr10-result.md). Before LR9 is the same probe on `1a0e43f`.
+
+    | | HTN, role kits | legacy, default kits |
+    |---|---|---|
+    | Rounds, ended early on tickets | 12, 9 | 12, 7 |
+    | Minutes measured | 64.5 | 62.4 |
+    | Ground tickets lost a minute | **8.71** | **7.56** |
+    | Lives ended dry: all roles | 8.2 % | 3.4 % |
+
+    **The legacy baseline is re-measured** (D70 (a), TRAINING.md §9): legacy bots in the default kit
+    with their roles' builds, recoil they pull half of down, bursts at range and a finite pistol lose
+    the ground force's tickets at 7.56 a minute. The last legacy numbers, LOADOUT L0's, were taken
+    before finite ammunition, builds, regions and recoil — 12.5 deaths in a six-minute round, about 2.1
+    a minute, with no round ending early — so they stand beside these only as a different game.
+  - **The bots' dry share per life** (LOADOUT L7's measure): of HTN lives ended by a death, the
+    rifleman's 1.7 % and the marksman's 0.8 % ended dry, the anti-armour role's **19.6 %**: its p90, p95
+    and longest life are all 8 rounds, the kit's every one. Under legacy, whose anti-armour
+    bots carry the default kit's five carriers (12 rounds) and never rearm, 3.4 %. L7's aim, and D73's,
+    is 5 % for each role; the anti-armour kit misses it (§11.11).
+- **Where this departs from the issues as written:**
+  - *The role kits' pistol magazines*: two each, as `kit_model.py`'s T8 has them; the issue lists them
+    for the rifleman only.
+  - *The spent rearm* is beyond the issue's words ("`Rearm` works with … the finite pistol"): with the
+    pistol finite, a bot with nothing left would otherwise never leave a fight it cannot shoot in.
+  - *`self.armour` per piece* is flat extras (`self.armour.helmet.tier`, …) rather than a nested object:
+    the extras are how the observation names its raw fields, and the binary lane can carry them.
+
+### 11.11 LR10 — result (#137)
+
+**Done: the built system is measured in bot-only rounds, the .50 stays at 110, and every table in §4
+is marked measured or a design target. Two of D73's three thresholds are missed and left for a
+decision: the marksman build kills 16.6 % faster than the DMR did, and the anti-armour role ends
+19.6 % of its lives dry** (D73 at its default, (a)).
+
+- **The rounds** are §11.10's: twelve with the HTN bots in their role kits and twelve with legacy
+  bots, `docs/loadout-v2/lr10_measure.py` over their hit logs, its output
+  [`loadout-v2/lr10-result.md`](loadout-v2/lr10-result.md).
+- **Rounds fired per life, by build** (nearest rank; deaths only; "dry" is a death with nothing left
+  for the primary). No bot carries the carbine, the drum, the battle rifle, the anti-materiel build or
+  the 12 ga, so theirs are not measured; their rows in §4 are the rules'.
+
+  | Build · AI | Deaths | Median | p90 | **p95** | Max | Dry at death | The kit holds |
+  |---|---|---|---|---|---|---|---|
+  | default build · `htn` (rifleman) | 229 | 30 | 74 | **108** | 205 | 1.7 % | 30 + 120 |
+  | marksman build · `htn` | 124 | 10 | 21 | **27** | 60 | 0.8 % | 10 + 50 |
+  | HESH pump · `htn` (anti-armour) | 209 | 4 | 8 | **8** | 8 | **19.6 %** | 2 + 6 |
+  | default build · `legacy` | 171 | 28 | 94 | **145** | 180 | 4.7 % | 30 + 150 |
+  | marksman build · `legacy` | 98 | 9 | 23 | **37** | 60 | 1.0 % | 10 + 50 |
+  | HESH pump · `legacy` | 203 | 3 | 7 | **9** | 12 | 3.4 % | 2 + 10 |
+
+  An HTN life can fire more than its kit holds by rearming at the locker; a legacy one cannot. The
+  default build's p95 of 108 (HTN) and 145 (legacy) are inside its 150 and 180, as LOADOUT L0 sized
+  them; the marksman build's 27 and 37 inside its 60.
+- **The spread** (§4.2): head 16.8 %, neck 4.3 %, torso 11.0 %, arms 14.1 %, groin 6.4 %, legs 47.4 %
+  of 4,370 unit 5.56 hits, against LR0's 19.3, 3.8, 11.0, 15.6, 6.0 and 44.4 % of 4,407 — fewer heads
+  and more legs than LR0's 90 % ranges. With head × 2.15 the default kit takes 4.96 expected rifle hits
+  on it, inside D2's 5.0 ± 0.1, so the multiplier is not re-solved and the game keeps LR0's spread
+  for the screen's figures (`HitRegions.MeasuredSpread`); T7 prints the 5.56 column on LR10's beside it.
+- **Time to kill per armour kit**, on the pooled spread: expected hits, and the time they take with every
+  round a hit — (hits − 1) × the build's cycle, the rules' figure (D73), not a fight's.
+
+  | Armour | 5.56 (0.10 s) | .300 (0.117 s) | .308 (0.50 s) | .50 at 110 (1.0 s) | .50 at 95 |
+  |---|---|---|---|---|---|
+  | none | 4.39 · 0.34 s | 3.54 · 0.30 s | 1.83 · 0.42 s | 1.00 · 0 s | 1.79 · 0.79 s |
+  | **default kit** (standard helmet) | **4.96 · 0.40 s** | 3.92 · 0.34 s | **1.83 · 0.42 s** | 1.00 · 0 s | 1.79 · 0.79 s |
+  | rifleman (+ light vest) | 5.30 · 0.43 s | 4.11 · 0.36 s | 1.83 · 0.42 s | 1.00 · 0 s | 1.79 · 0.79 s |
+  | marksman (+ neck collar) | 5.14 · 0.41 s | 3.92 · 0.34 s | 1.83 · 0.42 s | 1.00 · 0 s | 1.79 · 0.79 s |
+  | anti-armour (+ medium vest) | 5.31 · 0.43 s | 4.24 · 0.38 s | 1.85 · 0.42 s | 1.00 · 0 s | 1.79 · 0.79 s |
+  | medium vest, neck and groin | 5.66 · 0.47 s | 4.37 · 0.39 s | 1.86 · 0.43 s | 1.00 · 0 s | 1.79 · 0.79 s |
+  | heavy everything | 8.57 · 0.76 s | 6.17 · 0.60 s | 2.22 · 0.61 s | 1.11 · 0.11 s | 1.79 · 0.79 s |
+
+- **D73's thresholds**, against the game before v2 (LOADOUT §4.3: every hit alike, the rifle 5 hits on a
+  kit with no vest, the DMR 2):
+
+  | Threshold | Before v2 | Built | | |
+  |---|---|---|---|---|
+  | The default kit's time to kill, ±10 % | rifle 5 hits · 0.40 s | default build 4.96 · 0.396 s | −1.0 % | **met** |
+  | The marksman build's against today's DMR, ±15 % | DMR 2 hits · 0.50 s | 1.83 · 0.417 s | −16.6 % | **missed** |
+  | Each role's dry share, ≤ 5 % (L7) | — | rifleman 1.7 %, marksman 0.8 %, anti-armour 19.6 % | | **missed by anti-armour** |
+
+  - *The marksman build* is faster than the DMR for the head: a .308 head hit (60 × 2.15 = 129, of
+    which a standard helmet keeps 20 % of its 50 % share against penetration 3) kills, and 16.8 % of
+    hits are heads, where before v2 no single DMR hit killed. To be within 15 % it needs 1.85
+    expected hits on the default kit, 0.02 more than it takes. What would move it, each a decision this
+    phase does not take: the .308's damage (at 51 or less a head hit through a standard helmet does not
+    kill — 2.00 hits, 0 % — but the battle rifle and every vest row of §4.2 move with it), the standard
+    helmet's class against the .308, or the threshold.
+  - *The anti-armour role* fires every round its kit holds in 10 % or more of its lives; its p90, p95 and
+    maximum are all 8. Legacy anti-armour bots, in the default kit's five carriers (12 rounds), ended
+    3.4 % of their lives dry without ever rearming. Five carriers in the role kit (D68 sets three)
+    would weigh 22.35 kg, a speed of 0.78 against 0.82, and fit the rig (5 + 2 + 2 of 10 slots). Not
+    changed here: D68 (a) accepted three.
+- **The .50 stays at 110** (D30 (a), §12's knob not turned). On the pooled spread one hit of it kills on
+  every kit but heavy armour everywhere (89 %), where one .308 hit kills 16.8 % of the time. The knob has
+  no middle: through every piece but a heavy vest a body hit of 100 or more kills a 100-point player in
+  one, and anything less in two, so 95 is the only other setting, and at 95 a hit kills only on the head
+  or neck (21.1 %) and the build takes 1.79 expected hits — at half the marksman build's rate, so 0.79 s
+  to kill against the marksman build's 0.42 s on every kit, heavy armour included (0.79 against 0.61).
+  At 95 the anti-materiel build would be the marksman build's worse against every kit for 5 kg more,
+  3.5° of kick and five-round magazines; at 110 it buys one-hit kills with them, which is the trade §12
+  names. No bot carries it, so how it plays in a fight is not measured.
+- **Documents.** This file's status; the marker under every table in §4 — design target, computed and
+  pinned, or measured, and where; T7's LR10 column; `kit_model.py`'s LR10 spread (`P_HIT_LR10`); README's
+  player-facing paragraphs on the primary built from parts, recoil and select fire, the pump, the rig,
+  armour by region, optics, resupply, weight, other players' kits and the bots; LOADOUT.md's pointer
+  turned to "superseded"; NETCODE §10.6 and HTN_BOTS §5.1 on the bots' kits; AGENT_API, TRAINING and
+  RL_ARCHITECTURE on obs-5.
+- **Mockups re-rendered** where a figure changed since they were drawn, to what the built screen reads
+  (§11.7): the Kit tab's hits to kill (5.6 / 4.3 / 1.8 / 1.0 against no armour's 4.3 / 3.5 / 1.8 / 1.0, not
+  6.7 / 5.2 / 2.1 / 1.0) and coverage (40 % on the measured spread, not 58 % on the assumed); the rifle bench's
+  .308 at 120 rpm in either mode and no bipod chip; the rig's and the HUD's reload with no cummerbund
+  penalty (D13). The pump bench drew nothing that changed.
+- **Not measured:** time to kill in a fight — with misses, recoil and cones — for any build: the agent
+  stream carries no shot that missed, and bots fight units, not players; anything with people in it.
+
 ## 12. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Regions change every TTK a player suffers, including from units. | LR0 measured it (§11.1): head × 2.15 holds the default kit at 4.95 rifle hits; units' rounds keep penetration 1.0 (§4.6). |
 | Vests cover 11 % of hits, not the 42 % the plan assumed (§4.2), because a round is tested against a capsule twice as wide as the body. | D11 (#114) weighs the piece numbers against the measured spread before LR1 pins them. |
-| Recoil lowers everyone's hit rate; bot scenarios slow down. | The default build's kick is small (3° over ten rounds); bots compensate; changed scenario times are recorded, not hidden. |
+| Recoil lowers everyone's hit rate; bot scenarios slow down. | The default build's kick is small (3° over ten rounds); bots take out half of theirs and fire bursts at range (§11.10); no scenario's claims or times changed for LR9, and LR4's five migrated scenarios are recorded in §11.6. |
 | Kick not on the record: a correction can shift a few shots. | Measured in LR4 (§11.5): 0 of 180 shots apart behind 40 ± 10 ms with 2 % of datagrams dropped each way, against the 1 % that would add 2 B of kick to the record. |
-| The .50 one-shots any unarmoured hit and passes all but a heavy plate. | It costs 11 kg, 60 rpm, 3.5° a shot and 5-round magazines; LR10 measures, and damage 110 → 95 is the knob. |
+| The .50 one-shots any unarmoured hit and passes all but a heavy plate. | It costs 11 kg, 60 rpm, 3.5° a shot and 5-round magazines; LR10 measured it (§11.11): one hit kills on every kit but heavy armour everywhere (89 %), and at 95 it would kill only on the head or neck (21 %) and be the marksman build's worse on every kit. It stays at 110. |
 | Heavy kits all sit on the 0.70 floor from 26.2 kg. | Accepted for this plan; a lower floor or stamina is §13. |
 | Art: six receivers × three barrels × four optics as models. | Parts are separate meshes on sockets (LR8); the greybox until then is enough to play. |
 | The screen is much larger than the panel it replaces. | The engine-free `LoadoutEditor` holds every rule; the widgets only draw it, so tests cover behaviour without a window; `scripts/loadout-screen-checks.sh` drives the widgets by keys and mouse in a window (§11.7). |

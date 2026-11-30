@@ -448,10 +448,13 @@ five spare magazines, three grenades, no vest, and the primary of their roster
 slot — and a dry primary is put away for the pistol; they never rearm at the
 locker and never take a role's kit, which are HTN's. What they decide is otherwise
 legacy's, but a win rate against them from before L1 was won against bots that
-reloaded forever, and is a different number. In twenty bot-only rounds before L1,
-reloading forever, none of their rifle lives fired more than five pouches hold,
-and 4.2 % of their launcher lives did (LOADOUT.md §10, L0). L8's re-measure of them, in rounds and against a checkpoint,
-is in LOADOUT.md §10 L8, with what of it was taken.
+reloaded forever, and is a different number. In twenty bot-only rounds before L1, reloading forever, none of their rifle lives fired more than five pouches hold,
+and 4.2 % of their launcher lives did (LOADOUT.md §10, L0). **It moved again with loadout v2**
+([`LOADOUT_V2.md`](LOADOUT_V2.md) §8, D70 (a)): each carries its role's build — the default
+rifle, the marksman's .308 or the HESH pump — in the default kit, its pistol's rounds are finite, its
+weapon kicks, and it pulls half of that down and fires bursts past 30 m. LR9 re-measured them in
+twelve bot-only rounds (LOADOUT_V2.md §11.10): the ground force loses 7.56 tickets a minute
+against a computer strategist. No checkpoint has been evaluated against them since.
 
 Five rules, argued in [`RL_ARCHITECTURE.md`](RL_ARCHITECTURE.md) §6: a truncated
 episode has no outcome and is in neither column; claims about this environment are
