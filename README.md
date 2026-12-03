@@ -23,6 +23,11 @@ dedicated-server authoritative.
   behind cover, a move to a control point that fights its way there, units holding ground covering
   an exposed builder while it builds, and a per-unit switch the strategist turns it off with; T0–T9
   are built, on by default since T8, with what bot-only rounds measured on and off
+- [`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md) — engagement pacing, planned: why a handful of units is
+  a wall of fire today (full-auto triggers, every unit on one player, one crowd on one wall), and
+  the plan — bursts, at most two units aiming to hit one player while the rest put rounds round
+  them, fire teams on separate axes, spacing, a crouch between bursts, fewer rounds — with the
+  numbers from a model script
 - [`docs/AI_DEBUG.md`](docs/AI_DEBUG.md) — spectating, and the AI debugger: every bot's, unit's
   and commander squad's HTN with the running, planned and paused tasks marked on it, as text, a
   graph and lines in the world
