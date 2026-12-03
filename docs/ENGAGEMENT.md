@@ -1,8 +1,8 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E2 built (§5): the `--unit-pacing` switch, the counters and the baseline at
-`df5a6a6`; fire discipline and reaction time, and hit tokens, the miss ring and the settle, under
-`--unit-pacing on`.** Planned from the code at
+Status: **E0–E3 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+`df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, and grenade
+rationing, under `--unit-pacing on`.** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -627,6 +627,86 @@ threefold, and no tick has more than *K* units holding a token on one player.
 
 §4.6's grenade row. Done when `pacing_squad_vs_stationary` has no grenade volley, and
 `tactics_grenade_behind_wall` still kills the hider in every seed.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4592 passed, 0 failed (4587 at E2; 5 new: 4 in `GrenadeTests`, 1 in
+    `SquadBoardTests`). `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors. Of five full runs in
+    this tree, one failed `HtnDebugTests.PlanningWithHistory_AllocatesNothingOnTheTick` (8,104
+    bytes, in the ground bots' planner, which E3 does not touch); it passed alone three times out of three and
+    in the other four runs.
+  - **What is built.**
+    - `GrenadeSim.RationedIntervalTicks`: a unit's wait after a throw, uniform over 4–8 s with
+      both ends drawn, seeded by the unit and how many grenades it has thrown this life
+      (`GrenadeState.Thrown`); and an `AiReady` that takes the wait.
+    - `SquadBoard.MayThrowGrenade` and `NoteGrenade`: a board squad's last throw. A squad opens
+      and closes with none noted, so a new squad in a recycled slot may throw at once.
+    - `UnitPlanTraits`: `SquadGrenadeTicks` (8 s), `GrenadeIntervalTicks` (6 s) and
+      `GrenadeIntervalSpreadTicks` (2 s).
+    - The engine half, `UnitManager.Grenades.cs`. `RationsGrenades` is true for a planning unit
+      under the switch. `ServerThrow`, the reflex throw, keys its target as `ThrowAtHidden`'s
+      candidates are: the player by `GrenadeCandidate.Contact`, a point it is suppressing by
+      `GrenadeCandidate.Fired`'s 3 m cell. It refuses a throw at a key another unit of its side
+      claimed within 4 s (`GrenadeClaims`), or one its board squad's interval holds, and claims
+      and notes after it throws. `ThrowAtHidden` and `SenseGrenade` hold to the squad's interval
+      and the unit's seeded wait as well.
+  - **The tests test something.** Eighteen rules were removed one at a time: the squad's
+    interval, its bound, a unit in no squad, the throw and its tick noted, and a squad not on
+    the board; the wait's spread, its seeding by unit and by throw, its top end and its clamp;
+    `AiReady`'s wait, its hand and its old form; the contact's key and the claim's 4 s; and the
+    three traits. Each failed one or two of the 112 tests of `GrenadeTests`, `SquadBoardTests`
+    and `ThrowGrenadeTests` (`docs/engagement/e3-mutations.txt`). The first run left one passing:
+    `MayThrowGrenade` checked that the squad was on the board, which cannot matter, since a
+    squad closes to its default with no throw noted. That check was removed, and a test was added
+    for the same check in `NoteGrenade`, which can matter.
+  - **Decisions settled.**
+    - *E-D1*: rationing applies with micro-autonomy off. `RationsGrenades` reads the switch and
+      whether the unit plans, not its autonomy. Legacy units do not plan and are unchanged.
+    - *`SquadGrenadeSeconds`*: 8 s, `SquadGrenadeTicks`.
+    - *A unit's interval*: 6 s ± 2 s, uniform, seeded per unit and throw index, as recommended.
+    - *Which squad*: the board squad (`SquadBoard.SquadOf`). A unit in no squad is held only by
+      its own wait and the side's claims.
+    - *A refused throw* spends nothing and starts no wait. The unit fires on and asks again on
+      its next scan (`UnitTargetRefreshTicks`).
+  - **Scenarios**, seeds 1–3 each. `pacing_grenade_rationing` is new: `pacing_squad_vs_stationary`
+    with `unit_pacing` on and E3's claims (no `grenade_volley`; a unit grenade, and the seat
+    killed, in every seed). The E0 scenario stays E0's baseline, run off. The columns are from one
+    build.
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_grenade_rationing`: unit grenades a seed | 1 | 6, within 0.15 s |
+    | … grenade volley records · most grenades in one | 0 · 0 | 5 · 6, every seed |
+    | … the seat's death after the round starts, s · by | 4.0–4.05 · the grenade (108–135) | 3.70–3.77 · rifle fire (20–43 a hit) |
+    | `tactics_grenade_behind_wall`: throws at the hidden player a seed · the hider killed | 1 · 3 of 3, at 12.47–12.53 s | 1 · 3 of 3, on the same ticks |
+    | `pacing_hit_tokens`: unit grenades a seed · volley records · shortest gap, s | 2 · 0 · 8.0 | — |
+
+    `pacing_grenade_rationing` passes on and fails off on the volley alone. Under E2 the node
+    scenario threw 10 grenades a seed, with five-grenade volleys, and each of the six seats
+    died to a blast. Under E3 one rifleman threw two a seed, 8.0 s apart: the board squad's
+    interval. Five of the six seats died to a blast (97–135); the sixth survived a blast of 94 and
+    died to a rifle hit 3.35 s later. E2's claims there still pass: hits per round at most 0.009 against the claim's
+    0.055, at most 2 holders, no tokenless hit.
+    `pacing_fire_discipline`, which throws nothing (35 m), failed E2's near-miss claim in seed 1
+    at this build: 5 hits and 37 near misses in 117 rounds before the seat died at 17.5 s, 0.135
+    against 0.071. An E2 run before E2's commit, `e2_on2`, failed with the same numbers, tick
+    for tick. E3 changes nothing in a fight without a throw: every check it adds returns the
+    pre-E3 value until a unit has thrown. Repeat runs at E2's and E3's commits are recorded
+    below.
+  - **Off is unchanged.** With the switch off `RationsGrenades` is false: `GrenadeReady` is the
+    old `AiReady`, the squad holds nothing, and `ServerThrow` neither checks nor writes a claim.
+    `ThrowAtHidden` claimed before E3 and still does. Off, `pacing_grenade_rationing` is E0's
+    stationary fight: six grenades within 0.15 s of the first sight, and the seat killed by rifle
+    fire 2.70–2.77 s after it (E0: 2.7–2.8 s). `tactics_grenade_behind_wall` is the same on and off,
+    tick for tick. The suite under off at this commit is recorded with E1's and E2's.
+  - **Left open.** Under on, a unit throws on the first scan that sees the seat, before E1's
+    reaction time lets a round go: the reaction time holds the trigger only. At 25 m that one
+    grenade kills the seat 3 s later in every seed. §4.6 lists first fire and grenades
+    separately and asks nothing of the throw's timing. Whether the reaction holds the throw as
+    well is for E8's playtests.
+  - **Differences from the plan above.** The claim is in a scenario of its own,
+    `pacing_grenade_rationing`, as E2's are, rather than in the E0 scenario, which stays the
+    baseline. `GrenadeSim.ShouldThrow` is unchanged: the rationing sits around it, in
+    `AiReady`'s wait, the claims and the board.
 
 ### E4 — Spacing (1.5 days)
 
