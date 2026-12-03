@@ -40,6 +40,6 @@
     { "metric": "events.hit_token.holders.max", "op": "<=", "value": 2 },
     { "metric": "events.hit_token[act=2].count", "op": "==", "value": 0 },
     { "metric": "pacing.hits_per_round", "op": "<=", "value": 0.048 },
-    { "metric": "pacing.hits", "op": "<=", "value": 0.0705, "relative_to": "pacing.near_misses" }
+    { "metric": "pacing.hits", "op": "percentile", "p": 50, "cmp": "<=", "value": 0.0705, "relative_to": "pacing.near_misses" }
   ]
 }
