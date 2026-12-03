@@ -1,0 +1,344 @@
+# Engagement pacing — evaluation and implementation plan
+
+Status: **planned, not built.** Planned from the code at `715beb5`. Extends the unit HTN of
+[`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
+[`COVER.md`](COVER.md). Every number in §2 and §4 comes from
+[`engagement/fire_model.py`](engagement/fire_model.py), which mirrors the engine rules it models
+(`Spread.Apply`, `UnitManager.ServerFire`, the rifle's cadence, the player's capsule, LR0's hits to
+kill) and prints each table: `python3 docs/engagement/fire_model.py`.
+
+Scope: the strategist's units on foot as enemies of the ground force. They gather into large groups,
+and every member of a group fires, throws and moves on the same beat, so a handful of units is a
+wall of fire. Three changes are proposed:
+
+1. Infantry spend more time in cover and fire short bursts at ground players; they carry fewer
+   rounds and do not go looking for resupply when they run low.
+2. Accuracy is tuned so that units feel dangerous — rounds land around the player — while landing
+   fewer hits.
+3. Units advance in smaller groups and spread out among cover points rather than arriving as one
+   crowd next to the player.
+
+This plan evaluates each against the code (§2), states a verdict (§1), designs the change (§4) and
+phases it (§5). It adds a fourth item that the three need and do not name: **desynchronising**
+what units in one group do (§4.6).
+
+---
+
+## 1. Verdict
+
+| Proposal | Feasible | Verdict |
+|---|---|---|
+| 1a. Short bursts | Yes; engine half only | **The largest single lever.** A rifleman holds the trigger down for as long as it sees a target: 5.88 rounds/s sustained. Bursts of 4 with a 1 s mean pause are 2.51 rounds/s, 43 % of it, for every unit and at every range. No domain change. |
+| 1b. More time in cover | Yes, with one known risk | Crouching behind a low wall between bursts uses the posture of TACTICS T3; units then show themselves for about 38 % of the time they fight from such a wall, not all of it. The risk is the one T4 hit with the sniper: a crouched eye loses its target, and the plan oscillates (§4.3). |
+| 1c. Fewer rounds, no resupply trips | Yes, but weak alone | A load caps how long a unit can fire, not how hard: today's 210 rounds last 36 s of full-auto fire, and a cut to 150 or 120 leaves the first 26 or 20 s of contact — the part that kills players — exactly as it is. With bursts, 210 rounds last 84 s, so the cut has to follow 1a to mean anything. A unit that runs dry today stands in the open aiming and firing nothing; it needs a behaviour, and the commander needs to know its squad is dry (§4.4). |
+| 2. Dangerous but fewer hits | Yes; engine half only | **A cone alone cannot do both.** What kills a player is the number of units with a line to them times each unit's hit rate (§2.2). Any per-unit setting that makes six units fair makes one unit harmless. The proposal: at most *K* units (2) may aim to hit one player at a time — *hit tokens* — and the rest aim at a ring 0.7–1.6 m round the player, so their rounds crack past and strike beside them; a token holder's aim settles over 1.5 s (§4.2). |
+| 3. Smaller groups, spread among cover | Yes; commander and engine half | The crowd is built in three places: the commander's combined assaults are one order, so one board squad that stages within 12 m of one point; five unit operators steer every member to one shared point; and cover claims let squad-mates take slots 1.3 m apart on one wall. Each has a direct fix (§4.5). The trade-off: H6 found squads that arrived one at a time lost; teams on separate axes that strike on the same decision keep the arrival together and the bodies apart. |
+| 4. Desynchronise (not proposed; needed) | Yes | The reflex grenade (`ServerThrow`) ignores the side's grenade claims; near misses reach every unit within 1.5 m of a round at once; the drill's holders all fire at the threat point on the same phase. Seeded per-unit latencies, claims on the reflex path and a squad grenade interval break the beat (§4.6). |
+
+All of it fits the existing rules: legacy is untouched (D5), planning stays deterministic and
+allocation-free, and nothing needs a new ray or a byte on the wire (§3). The order of work puts
+measurement first and the engine-only fire changes next, because they are the cheapest and act on
+the complaint directly (§5).
+
+---
+
+## 2. What the code does today
+
+### 2.1 Where each part of the complaint comes from
+
+| Complaint | Cause | Where |
+|---|---|---|
+| Withering fire | A unit with a visible target holds the trigger every tick it is standing and Engaging. The rifle is full auto at 600 rpm, 30 rounds, 2.2 s reload: 5.88 rounds/s sustained. Firing back at a place (`FireAtPlace`: React, the drill's base and holders, an escort) goes through the same trigger. Only the heavy gunner's `SuppressPoint` bursts (1 s on, 1 s off). | `UnitManager.ServerFire`, `UnitManager.cs:808`; `Weapons/rifle/rifle.tres`; `UnitDomain.cs:1738` |
+| Every unit on the same player | Acquisition tries, in order: the target an order named, whoever last fired at the unit, whoever fired at the builder it escorts, the squad's focus, then the nearest. Every member of a squad with a line to the focus takes it. | `UnitManager.AcquireTarget`, `UnitManager.cs:921`–`1037` |
+| Accuracy | A direction uniform over a 2.5° cap round the target's chest (`Hitbox.Center`), led. Table below. | `Spread.Apply`; `Units/infantry.tres` |
+| Grenades together | The reflex `ServerThrow` throws at the unit's current target whenever it is 6–28 m off and in cover *or moving under 2.5 m/s* — a player standing or crouched — on the unit's scan, every 6 s. It does not consult `GrenadeClaims`; only §5.4's `ThrowAtHidden` does. Six units engaging a player who stands still, each with a grenade ready, all pass the test within the same 10 ticks. | `UnitManager.cs:864`; `UnitManager.Grenades.cs:121`–`140`; `GrenadeSim.ShouldThrow`, `Grenades.cs:197` |
+| Same action, same moment | Drill phases are the squad's: every member goes to ground on one decision, and every holder fires at the one threat point while an element bounds (`DrillHold` → `FireAtThreat`, continuous). A round's near miss reaches every unit within 1.5 m of its chord, so a tight group reacts to fire on one tick. Scans are spread over 10 ticks (0.17 s), which a person does not see as a stagger. | `UnitDomain.cs:1771`–`1783`, `1844`; `NearMiss.Meters`; `SimConfig.UnitTargetRefreshTicks` |
+| Large groups | A combined assault (HTN_BOTS.md §5.3) gives two or more commander squads one order, so on the `SquadBoard` they are one squad; it stages until 80 % are within 12 m of one point. In the unit domain `Advance`, `Support`, `EngageFocus`, `TakePoint` and `WaitForSquad` steer every member to one shared point: the order's target, the focus's last position or the engaged centroid. | `CommanderDomain.cs:222`–`246`; `UnitDomain.cs:1601`–`1625`, `AdvancePoint` at `:1262`; `UnitManager.cs:1340`–`1362` |
+| Packed on one wall | Cover slots are 1.3 m apart on a face, and a claim excludes only 1.1 m, so a squad lines a wall shoulder to shoulder. The drill's open-ground bound points are 3 m apart. | `Cover.cs:232`, `:241`; `DrillDomain.cs:365` |
+| Ammunition | 210 rounds a rifleman. Under a quarter, `Wounded` goes true and a unit under a computer strategist's order walks to a supply source within 60 m when out of contact. A unit with none stands, aims, and fires nothing. | `Units/infantry.tres`; `UnitDomain.cs:1415`–`1417`, `:2479`; `ServerFire`'s summary |
+
+What the rounds already say: in LR0's twenty bot-only rounds, 4,801 of 4,897 hits on players were
+units' (`loadout-v2/lr0-result.md`); in T8's nine rounds with micro-autonomy on, the strategist's
+units killed a mean of 44.9 ground players in six minutes against five bots (TACTICS.md §6, T8).
+
+### 2.2 The numbers
+
+P(hit) for one round at a standing player, aimed at the chest:
+
+| Cone (half-angle) | 10 m | 15 m | 20 m | 30 m | 40 m |
+|---|---|---|---|---|---|
+| **2.5° (today)** | 1.00 | 0.87 | 0.68 | 0.33 | 0.19 |
+| 3.0° | 0.99 | 0.75 | 0.52 | 0.23 | 0.13 |
+| 4.0° | 0.82 | 0.51 | 0.29 | 0.13 | 0.07 |
+| 5.0° | 0.68 | 0.33 | 0.19 | 0.08 | 0.05 |
+
+Seconds of exposure to kill a standing player (4.954 hits), by how many units have a line to them:
+
+| Model | 20 m ×1 | 20 m ×3 | 20 m ×6 | 30 m ×1 | 30 m ×3 | 30 m ×6 |
+|---|---|---|---|---|---|---|
+| **Today: full auto, 2.5°** | 1.24 | 0.41 | **0.21** | 2.55 | 0.85 | **0.43** |
+| Bursts, 2.5° | 2.91 | 0.97 | 0.49 | 5.99 | 2.00 | 1.00 |
+| Bursts, 4° | 6.80 | 2.27 | 1.13 | 15.17 | 5.06 | 2.53 |
+| Bursts, 2.5°, 2 hit tokens | 2.91 | 1.46 | 1.46 | 5.99 | 2.99 | 2.99 |
+| Bursts, 2.5°, 1 hit token | 2.91 | 2.91 | 2.91 | 5.99 | 5.99 | 5.99 |
+
+Read down a column: every model but the token ones scales with the number of shooters. Bursts at 4°
+still let six units at 30 m kill in 2.5 s, while one unit at 30 m needs fifteen seconds — a unit
+alone stops mattering. With two tokens, one unit is exactly as dangerous as it is with bursts
+alone, and six are no worse than two. The figures are for a player standing still in the open; a
+moving player, cover, and the settle of §4.2 all lengthen them.
+
+---
+
+## 3. Rules
+
+[`HTN_BOTS.md`](HTN_BOTS.md) §4.2 and [`TACTICS.md`](TACTICS.md) §2 hold. Added:
+
+1. **Legacy does not change** (D5, the RL baseline). Every change is under `--bot-ai htn`: the
+   engine half tests `unit.Plan != null`, as `AimsHigh` does.
+2. **How a unit fires is not a tactic.** Bursts, hit tokens, the miss ring, reaction latency and
+   grenade rationing apply to every planning unit, micro-autonomy on or off: they are the trigger
+   and the hand, as the cone is. Spacing, teams and the cover rhythm are tactics, and need
+   micro-autonomy on (TACTICS.md rule 2). E-D1.
+3. **Seeded, not random.** Burst lengths, pauses, latencies and miss offsets are drawn from
+   `Spread.Seed` with salts of their own over (unit, burst index) or (unit, tick of the event), so a
+   scenario replays the same and the debugger can show why a unit paused.
+4. **No new rays.** The guard that keeps a miss off its target is `HitCapsule.SegmentIntersects`
+   against that one capsule (TACTICS.md rule 6). Spacing and team axes are `CoverBoard` and
+   arithmetic.
+5. **Nothing on the wire.** A unit round's direction is on its spawn record (`ProjectileCodec`), so
+   where a unit chooses to aim needs nothing new for clients or demos.
+6. **No status on people** (NETCODE.md §10.8). Tokens change where rounds go, never a player's
+   state; a person feels only rounds.
+7. **The unit domain is near its debugger limit**: 217 of 255 conditions (AI_DEBUG.md §3.1). This
+   plan adds one fact, one method and at most six conditions (§4.4); everything else is the engine
+   half and pure functions in `Scripts/Sim/`.
+8. **Every number is a trait** with a default, on `UnitDefinition` (per unit kind) or on
+   `UnitPlanTraits`/`CommanderTraits`, so tuning is a data change.
+
+---
+
+## 4. Design
+
+### 4.1 Fire discipline — proposal 1a
+
+| | |
+|---|---|
+| Data | `UnitDefinition`: `BurstRoundsMin`/`Max`, `BurstPauseSecondsMin`/`Max`, `ReactionSecondsMin`/`Max`. Zero bursts is today's trigger, which is what a file that says nothing gets. Rifleman 3–5 rounds, 0.7–1.3 s; heavy gunner at a target it sees 6–10 rounds, 0.8–1.5 s (its `SuppressPoint` rhythm at places is the planner's and stays); sniper, operative and vehicles 0. |
+| Pure half | `Scripts/Sim/FireDiscipline.cs`: a state per unit (phase ready · burst · pause, rounds left in the burst, the tick the pause ends, burst index) and `Step(ref state, traits, seed, tick, wantsFire, fired)` → whether to pull the trigger. A burst ends at its count or when the target goes; the pause starts when the burst ends; a reload falls inside a pause when it can. `FireDisciplineTests` in `Tests/`. |
+| Engine half | `ServerFire`: `pullingTrigger &= discipline` for a planning unit. Applies to a target and to a place alike, so React, the drill's base and holders and an escort's covering fire all burst — except a place under the gunner's `SuppressPoint`, which the planner already paces (1 s on, 1 s off). |
+| Reaction | A new target — `TargetOwnerId` changing to a player — starts a pause of the seeded reaction time (0.3–1.0 s) before the first burst: a unit that sees a player is seen to notice them, and six units that see one player at once open fire over most of a second rather than on one tick. |
+| Effect | 5.88 → 2.51 rounds/s a rifleman (bursts of 4, 1.0 s mean). Time to kill, row 2 of §2.2. |
+
+### 4.2 Hit tokens and the miss ring — proposal 2
+
+| | |
+|---|---|
+| Tokens | Per ground player, at most `HitTokensPerTarget` (*K*, 2) units hold a hit token. Assigned once a tick in `UnitManager.AssignHitTokens`, after `AssignEscorts` and before any unit moves, from last tick's targets: candidates are planning units whose target is that player, Engaging and with rounds, standing or crouched by their own discipline between bursts (§4.3) — so the cover rhythm does not pass a token on at every pause. A holder keeps its token for `TokenHoldSeconds` (3 s) while it is still a candidate; then, if another candidate is waiting, the token passes to the one that has had the player longest, then the nearest, then the lowest id. Hits therefore come from one or two directions at a time and change direction, as a squad's would. Pure half: `HitTokens.Assign` in `Scripts/Sim/HitTokens.cs`, fixed arrays, as `EscortPlan.Assign` is. |
+| Holder | Aims as today — the chest, or the head over a wall (`AimsHigh`), led — with its cone scaled by `ColdConeScale` (2.0) on the first round at a new target, falling to 1 over `SettleSeconds` (1.5 s) on that target, and by `MovingConeScale` (2.0) on any tick it walks. Today a unit firing on the walk is as accurate as one standing still. |
+| Not a holder | Aims at the chest moved by a seeded offset on a ring 0.7–1.6 m across the line of fire, never below 0.4 m off the ground; drawn once a burst, with a small per-round drift so a burst walks; then the cone; then the guard: if the round's segment from the muzzle to 1 m past the target crosses the target's capsule (`HitCapsule.SegmentIntersects`), it is turned about the line of aim until it passes 0.2 m outside it. Another player who stands in its way is hit as any other: they were not its target. |
+| Where rounds go | Table below. |
+| Marksmen | Outside the scheme: a sniper's two shots a peek (TACTICS.md §5.3) are its own rhythm and its own exposure. E-D3. |
+| Bots | A ring round near-misses a ground bot (`NearMiss.Meters`, 1.5 m) and sets `GroundFact.Suppressed` (TACTICS.md §5.7): bots will duck more. Bot-only rounds after this phase are not comparable with T8's on bot behaviour alone (§8). |
+| Close range | *K* holds at every range. If six units are then too easy to rush, *K* rises inside `TokenCloseMeters` (12 m) — a trait, decided on measurement (E-D2). |
+
+Shares of all rounds fired by one unit (`fire_model.py`). A near miss passes within 1.5 m of the
+capsule's axis; heard is within the 4 m a bullet's flyby is heard at (`Flyby.RadiusOf`); short met
+the ground before the player's distance.
+
+| Range | Shot | Hit | Near miss | Heard | Short |
+|---|---|---|---|---|---|
+| 15 m | today: 2.5° at the chest | 0.87 | 0.13 | 0.13 | 0.00 |
+| 15 m | ring 0.7–1.6 m, floor 0.4 m, 2.5°, no guard | 0.19 | 0.66 | 0.76 | 0.05 |
+| 15 m | **ring, guarded** | **0.00** | **0.84** | **0.95** | 0.05 |
+| 30 m | today: 2.5° at the chest | 0.33 | 0.60 | 0.60 | 0.07 |
+| 30 m | ring 0.7–1.6 m, floor 0.4 m, 2.5°, no guard | 0.19 | 0.44 | 0.67 | 0.14 |
+| 30 m | **ring, guarded** | **0.00** | **0.63** | **0.86** | 0.14 |
+
+Without the guard the cone carries a fifth of the ring's rounds back onto the body at both ranges;
+with it, none, and most of what a unit without a token fires is heard going past or seen striking
+beside the player. The guard is what lets the ring stay tight enough to sound dangerous.
+
+### 4.3 The cover rhythm — proposal 1b
+
+| | |
+|---|---|
+| What | A unit in a spot behind a low wall (`CoverSpot.Low`) under `HoldCover`, `HoldPointCover`, `ReturnFire`, `DrillHold` or `DrillFirePosition` crouches through its discipline's pause and stands `RiseSeconds` (0.3 s) before its next burst. `GuardBuilder` does not: an escort stands watch by design (TACTICS.md §5.10). The planner's own `Intent.Crouch` still wins. Engine half: `crouch = plan.Intent.Crouch || (discipline.Down && unit in a low spot)`. |
+| Exposure | A 1.0 s mean pause crouched, a 0.3 s rise, a burst of 4 at 600 rpm (0.3 s): shown 0.6 s in 1.6 s, 38 %. Today 100 %. The player gets windows to shoot back in, and sees each unit come up before it fires. The rise lengthens the cycle, so a unit in the rhythm fires 2.11 rounds/s rather than §4.1's 2.51. |
+| Risk | A crouched eye (0.85 m) does not see over the wall it hides behind, so a scan during the pause finds no target, Contact goes from own, and the plan leaves "engage from cover" — the loop T4 found with the sniper (TACTICS.md §5.3, "React to fire"). Fix: `AcquireTarget` keeps the target it has, without a ray, while the unit's crouch is the discipline's and the pause has not ended, and measures from the standing eye when it does look — as `UnitCoverQuery` fires from the standing eye already (TACTICS.md §5.8). A domain test and a scenario check the loop does not start. |
+| Seeking cover first | Under micro-autonomy, a rifleman under an attack, a defend or no order whose target is beyond `CoverFirstMeters` (20 m) and who has a cover spot in reach (`Cover` ≠ none) fires one burst and goes to it, rather than standing in the open between bursts — today "engage from cover" walks there firing, which §4.1 and the walking cone of §4.2 already make less dangerous. A change to `HoldCover`'s operator, no new condition. Whether `UnitCoverSearchMeters` (10 m) should grow is decided on E0's measure of time spent in cover. |
+
+### 4.4 Ammunition — proposal 1c
+
+Read as: units carry fewer rounds, and running low does not send a unit off to resupply.
+
+| MaxRounds | Seconds of fire, full auto | Seconds of fire, bursts of 4 / 1.0 s |
+|---|---|---|
+| 210 (today) | 36 | 84 |
+| 150 | 26 | 60 |
+| 120 | 20 | 48 |
+| 90 | 15 | 36 |
+
+| | |
+|---|---|
+| Order | After §4.1: with bursts, today's load lasts 2.3 times as long, so the number is set on E0's measure of rounds fired per unit life, which nothing records yet. 90 rounds keeps today's 36 s of fire exactly; 120 gives 48 s and 150 gives 60 s, each second carrying 43 % of today's rounds. The starting point is 120. E-D5. |
+| No trips | Under htn, `AmmoLow` leaves the rule that sets `Wounded` (`UnitDomain.cs:1415`–`1417`): health still sends a unit for resupply; rounds alone do not. Rearming inside a source's reach stays as it is (`ServerResupply`): it is a rule of the game, not a decision. |
+| Dry | A unit with no rounds and not reloading is *dry*: `UnitFact.Dry`, the one fact this plan adds. Under micro-autonomy: `AcquireTarget` gives a dry unit no target, so it never stands in the open to fight with nothing to fire and keeps to its order's movement with its squad; a "dry" method below Retreat — [MicroAutonomy=on ∧ Doctrine≠none ∧ Dry ∧ Cover≠none] `TakeCover` {Dry}, crouched once in its spot — takes it behind cover when there is some in reach; and the engine half leaves it out of the members it hands `DrillRoles.Assign`, so a drill never makes a dry unit its base. Off, it does as today. About six conditions with the executing ones. |
+| The squad | `ForceRatio.Strength` counts a dry unit at `DryStrengthShare` (0.25) of itself. A squad that has fired its load then looks depleted to the commander, whose existing Resupply/Refill (HTN_BOTS.md §5.3, H5) pulls it back to a truck or home as a squad. That is the only way back to rounds, and it gives the ground force a lull between pushes. E-D4. |
+| Both strategists | `UnitDefinition` is shared: a person's riflemen carry the same load, and a person playing the strategist has to bring them back to a truck. A balance change for that seat as well as for the ground force. E-D7. |
+
+### 4.5 Smaller groups, spread among cover — proposal 3
+
+**The commander** (`Commander.cs`, `CommanderDomain.cs`):
+
+| | |
+|---|---|
+| Teams | `MaxTeamSize` (4 on foot; a gunner counts, a tank does not). A combined assault — or any assault squad — larger than that is sent as teams of at most that size. |
+| Separate orders | Each team gets its own order and staging point. Staging points sit on an arc round the target at `AxisSpreadDegrees` (30°) apart, at least 20 m from each other; each team's attack point is the node's centre moved a third of its capture radius towards its own axis — still on the node, and more than `SquadBoard.MergeRadiusMeters` (2 m) from its neighbour's, so the board keeps them as separate squads with separate drills, threat points and focuses. |
+| Together in time | `Assembled` still counts every team, so they strike on the same decision (H6's lesson: squads striking a decision apart arrive a squad at a time). They arrive together from different directions, not as one crowd. `TeamStaggerSeconds` (0) makes the second team a following wave instead if playtests want one. E-D6. |
+| Staging | Units wait on posts round their staging point `StagingPostMeters` (5 m) apart — `DefendPosts`, as a defended ring's — not on the point itself. Posts 5 m apart put 15 units on a ring of 11.9 m, so `AssembleMeters` (12 m) still counts them assembled. |
+
+**The units** (engine half and `Scripts/Sim/`):
+
+| | |
+|---|---|
+| Formation | `Formation.Offset(rank, count, from, to, spacing)`: a line across the axis from the unit to the shared point, `FormationMeters` (5 m) apart, in rank order (`SquadCensus.Rank`), so no two cross. Added to the shared point of `Advance`, `Support`, `TakePoint` before it is near its post, `WaitForSquad` without staging, and `EngageFocus`'s walk towards its target. Dropped when it falls inside a cover box or outside the leash; `ObjectivePost` and defend posts are rings already. Pure, tested. |
+| Cover spacing | `CoverQuery.SquadSeparationMeters` (4 m): another member of the same board squad's claimed spot excludes 4 m; anyone else's still 1.1 m. At most `SquadPerBox` (2) members of one squad on one box (`CoverSpot.Object`). Ground bots' queries pass neither and are unchanged. |
+| The drill | `OpenRankMeters` 3 → 5; the drill's ground and bound spots take the squad separation. |
+| Side effect | A round's near miss reaches units within 1.5 m of it: units 4–5 m apart are reacting to their own rounds, not their neighbour's, which is part of §4.6. |
+
+### 4.6 Desynchronising
+
+| | |
+|---|---|
+| Reaction to fire | `plan.SenseFire` sees a near miss or a hit from the round's tick plus a seeded `FireReactionSeconds` (0.15–0.6 s) per unit and window, not on the tick: units flinch one after another. |
+| First fire | §4.1's reaction time. |
+| Grenades | Under htn, `ServerThrow` checks and writes `GrenadeClaims` as `ThrowAtHidden` does: one grenade per player per 4 s, side-wide. `SquadGrenadeSeconds` (8 s): one throw per board squad in that time, whichever path throws. A unit's own interval is 6 s ± 2 s, seeded, not 6 s flat. Legacy is unchanged. |
+| The drill's holders | In bound, grenades and the rush, a holder fires only in its own bursts (§4.1), and only the half of the holders whose parity matches the bound's serial (`DrillIntent.BoundSerial`): half the holders cover one bound, the other half the next. |
+| Focus | Kept: it is what makes a squad's fire coherent, and with tokens a focus is no longer a death sentence. Teams (§4.5) each pick their own. |
+
+---
+
+## 5. Phases
+
+Estimates in solo-dev days, as TACTICS.md §6. Each phase behind one switch so a scenario can run
+with it and without it, as `--unit-autonomy` was for T0–T8: `--unit-pacing on|off`, a game mode's
+`UnitPacing`, a scenario's `"unit_pacing"`. Off is `715beb5`'s behaviour; the default flips in E8.
+
+### E0 — Measure first (1 day)
+
+- **Counters and events**, server-side, `htn` only: per ground player life, unit rounds that hit
+  them, that near-missed them (the near-miss pass of `CombatManager.FiredUpon.cs`, counted for every
+  player and not only bots that perceive fire — counting changes nothing a person feels), and the
+  seconds from first being seen to first hit; the most units with a line to one player on any
+  tick; grenade volleys (two or more unit grenades coming to rest within 6 m of one player within
+  2 s); per squad at its first contact, the largest group of members within 5 m of each other, and
+  the mean distance to the nearest squad-mate while engaged; rounds fired per unit life, units dry
+  at death, ammunition-only resupply trips.
+- **Scenarios**: `pacing_squad_vs_stationary` — six riflemen 25 m from one ground seat that holds
+  still behind a sandbag wall and peeks on a script; `pacing_squad_takes_node` — a combined assault
+  of eight riflemen and a gunner against two scripted seats on a node.
+- **Baseline**: both scenarios, seeds 1–3; and nine bot-only rounds as T8's (five HTN bots and the
+  idle seat against one HTN commander, 6 min), with every T8 measure and the new ones.
+- Done when the numbers are recorded here and the suite passes unchanged.
+
+### E1 — Fire discipline and reaction time (1.5 days)
+
+§4.1. `FireDiscipline` and its tests (a burst's length and pause within the trait's range, seeded
+the same twice; a burst ends with its target; a reload inside a pause). Done when, in
+`pacing_squad_vs_stationary`, a rifleman's mean rate over the fight is 2.3–2.7 rounds/s, and the
+first unit round comes at least 0.3 s after the first unit sees the seat.
+
+### E2 — Hit tokens, the miss ring, the settle (2 days)
+
+§4.2. `HitTokens.Assign` tests: never more than *K* holders a player; a holder keeps its token for
+the hold time; the token passes to the longest-waiting; deterministic. Miss-ring tests: the guard
+leaves no round crossing the target's capsule over 10,000 seeds at 5–45 m; the share passing within
+1.5 m of the axis matches `fire_model.py` within 0.03. Done when, in both scenarios, unit hits per
+unit round fired at the seat fall by at least half from E0, near misses per hit rise at least
+threefold, and no tick has more than *K* units holding a token on one player.
+
+### E3 — Grenade rationing (0.5 day)
+
+§4.6's grenade row. Done when `pacing_squad_vs_stationary` has no grenade volley, and
+`tactics_grenade_behind_wall` still kills the hider in every seed.
+
+### E4 — Spacing (1.5 days)
+
+§4.5's units table. `Formation.Offset` tests; cover separation and per-box tests in `CoverTests`.
+Done when, in `pacing_squad_takes_node`, the largest group within 5 m at first contact is at most 3,
+the mean distance to the nearest squad-mate while engaged is at least 4 m, and
+`tactics_move_to_node` still captures in every seed.
+
+### E5 — Fire teams on separate axes (2 days)
+
+§4.5's commander table. `CommanderHtnTests`: an assault over `MaxTeamSize` is two board squads;
+their staging points are at least 20 m apart and their attack points more than 2 m apart; they
+strike on one decision. Done when the bot-only rounds show strikes from two axes wherever two teams
+went, and captures, node-time and ground players killed per unit lost are within T8's spread
+(a permutation test over the nine rounds, as T8's), so the commander is not crippled.
+
+### E6 — The cover rhythm (1.5 days)
+
+§4.3. Done when, in `pacing_squad_vs_stationary`, riflemen behind a low wall are crouched for
+50–70 % of the fight, the plan does not leave "engage from cover" during a pause (a test and the
+event stream), and `tactics_react_to_fire` and `sandbag_cover` pass.
+
+### E7 — Ammunition and the dry unit (1 day)
+
+§4.4, with `MaxRounds` set from E0–E6's rounds fired per life. Done when no unit walks for
+resupply on rounds alone, a dry unit is never a drill's base, and a squad that has fired its load is
+pulled back by the commander in the bot-only rounds.
+
+### E8 — Measure, switch on, document (1–2 days, then ongoing)
+
+Nine bot-only rounds `--unit-pacing on` against `off`, every E0 measure. Flip the default if the
+ground force's deaths per round fall and the strategist's captures and node-time stay within the
+spread of `off`; the suite passes under both. A round with people on the ground side — the only test
+of "feels dangerous" — with the questions in §6. Update HTN_BOTS.md §5.2–§5.3, TACTICS.md §5,
+COVER.md §6, README.
+
+---
+
+## 6. Verification
+
+- `dotnet test`: the new pure halves (`FireDiscipline`, `HitTokens`, the miss ring and its guard,
+  `Formation`, cover separation) and the domain and commander tests above, each checked to fail
+  with its rule removed, as T8's were.
+- `./scripts/playtest.sh Tests/Scenarios/*.json`: the suite under `--unit-pacing on` and `off`; the
+  two `pacing_*` scenarios pass on and fail off on the claims that separate them.
+- Bot-only rounds as T8's, on against off.
+- `python3 docs/engagement/fire_model.py` prints the tables of §2.2 and §4.2; a change to a rule it
+  mirrors changes the script in the same commit.
+- People: does fire from a group feel dangerous; can a player tell where it comes from; do they
+  get windows to return fire; does the strategist side still take ground; is "two of them aim"
+  noticeable. A playtest with people is the only check on feel; every other check is on numbers.
+
+---
+
+## 7. Decisions
+
+| # | Question | Recommended |
+|---|---|---|
+| E-D1 | Do bursts, tokens, the ring, latencies and grenade rationing apply with micro-autonomy off? | Yes: they are how a unit fires, as the cone is (§3 rule 2). Spacing, teams, the cover rhythm and the dry behaviour need it on. |
+| E-D2 | *K*, hit tokens per player. | 2; raised inside 12 m only if E8 finds units too easy to rush. |
+| E-D3 | Snipers in the token scheme? | No. Their peek rhythm is their limit. |
+| E-D4 | Dry units: no trip on rounds alone; the commander counts a dry unit at a quarter of itself, so a squad that has fired its load withdraws as a squad. | As written. The alternative — dry units stay and do nothing — leaves targets in the open and squads attacking with nothing. |
+| E-D5 | `MaxRounds` for a rifleman. | Start at 120; set between 90 and 150 after E1–E6 from rounds fired per life. |
+| E-D6 | Teams: one strike decision on separate axes, or waves? | Separate axes, `TeamStaggerSeconds` 0; waves are one trait away if playtests want them. |
+| E-D7 | A person's units too? | Yes: this is how units fire and carry, whoever orders them. |
+| E-D8 | Pillbox and barracks guns, the technical's HMG, the tank: in scope? | Not now. LR0 counted 364 of 4,801 unit hits from mounted 12.7 mm guns; tokens can take them in later with a candidate kind of their own. |
+
+---
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| The strategist side becomes too weak: units that lose fights lose nodes, earn less and field less, and the ground force has less to fight. | E5 and E8 gate on captures and node-time staying within `off`'s spread; *K*, burst lengths and the settle are traits. Units also live longer in the cover rhythm. |
+| Players notice that only two units shoot well. | Tokens rotate every 3 s and pass to the unit that has waited longest, so hits come from changing directions; the settle makes a holder's first rounds miss as well. A people playtest asks (§6). |
+| Crouching between bursts loses the target (T4's loop). | §4.3's retention rule; a domain test that fails without it; the event stream in E6. |
+| Formation offsets put units in walls or off the point. | Offsets inside a box or outside the leash are dropped; units steer on the navigation mesh (`Unit.Steer` → `NextPathPosition`), which already finds the nearest reachable point. |
+| Bot-only metrics shift for reasons other than the units' fire: ground bots perceive near misses (TACTICS.md §5.7) and will duck more under the ring. | Report bot ducking time (`GroundFact.Suppressed`) beside the kill counts; the scenarios with scripted seats do not perceive fire and isolate the units. |
+| The debugger's condition byte. | About six conditions in all (§3 rule 7): 223 of 255. |
+| Cost. | Token assignment is one pass over the units a tick; the guard is one capsule test a round. T8 measured the unit pass at 2.09 ms a tick at 50–57 units; E8 measures it again. |
