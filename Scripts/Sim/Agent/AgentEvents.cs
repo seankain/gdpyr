@@ -173,6 +173,15 @@ public enum AgentEventKind : byte
 	/// unit. <c>--bot-ai htn</c> only.
 	/// </summary>
 	FireFelt = 38,
+
+	/// <summary>
+	/// A unit took a hit token on a player, gave one up, or hit them without one
+	/// (docs/ENGAGEMENT.md §4.2): its rounds may hit a player while it holds a token on them; a
+	/// unit without one aims on the miss ring, so the last should not happen. How many hold one
+	/// on that player after it, so a claim can bound them. Under <c>--unit-pacing on</c>,
+	/// <c>--bot-ai htn</c> only.
+	/// </summary>
+	HitToken = 39,
 }
 
 /// <summary>
@@ -364,6 +373,12 @@ public static class AgentEventSchema
 		// The unit, its catalog id, the worst fire in the window when it felt it (1 a near
 		// miss, 2 a hit), the seconds from the window's first round, and where it stood.
 		new[] { "unit", "tier", "fire", "delay", "x", "z" },                                    // FireFelt
+		// The unit, its catalog id, the player as a peer id, how many units hold a token on
+		// that player now, its own included if it took one, how far it is from them (-1 for one
+		// given up), the seconds it waited for a token it took (0 otherwise), and what it did:
+		// 1 took a token, 0 gave one up, 2 hit the player with a bullet while it held no token
+		// on them.
+		new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act", "" },             // HitToken
 	};
 
 	private static readonly string[] Kinds =
@@ -374,7 +389,7 @@ public static class AgentEventSchema
 		"grenade_thrown", "unit_task", "squad_drill", "kit", "resupply",
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
-		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt",
+		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>

@@ -1,5 +1,5 @@
 {
-  "name": "six riflemen 35 m from a player who peeks over a sandbag wall, out of a grenade's reach: they fire in bursts, and notice the player before the first",
+  "name": "six riflemen 35 m from a player who peeks over a sandbag wall, out of a grenade's reach: they fire in bursts, and notice the player before the first; two at a time may hit them",
   "bot_ai": "htn",
   "unit_pacing": "on",
   "seeds": [1, 2, 3],
@@ -34,6 +34,12 @@
     { "metric": "pacing.rounds_at", "op": ">=", "value": 1 },
     { "metric": "pacing.fire_rate", "op": ">=", "value": 1.5 },
     { "metric": "pacing.fire_rate", "op": "<=", "value": 3.0 },
-    { "metric": "pacing.seen_to_round.min", "op": ">=", "value": 0.3 }
+    { "metric": "pacing.seen_to_round.min", "op": ">=", "value": 0.3 },
+
+    { "metric": "events.hit_token[act=1].count", "op": ">=", "value": 1 },
+    { "metric": "events.hit_token.holders.max", "op": "<=", "value": 2 },
+    { "metric": "events.hit_token[act=2].count", "op": "==", "value": 0 },
+    { "metric": "pacing.hits_per_round", "op": "<=", "value": 0.048 },
+    { "metric": "pacing.hits", "op": "<=", "value": 0.0705, "relative_to": "pacing.near_misses" }
   ]
 }

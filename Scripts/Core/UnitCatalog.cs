@@ -116,6 +116,9 @@ public static class UnitCatalog
 	/// <summary>How each unit paces its trigger (docs/ENGAGEMENT.md §4.1), parallel to <see cref="Definitions"/>.</summary>
 	public static FireDisciplineTraits[] Discipline { get; private set; } = System.Array.Empty<FireDisciplineTraits>();
 
+	/// <summary>How each unit aims under hit tokens (docs/ENGAGEMENT.md §4.2), parallel to <see cref="Definitions"/>.</summary>
+	public static TokenAimTraits[] TokenAim { get; private set; } = System.Array.Empty<TokenAimTraits>();
+
 	public static bool IsLoaded { get; private set; }
 
 	public static int Count => Definitions.Length;
@@ -136,6 +139,7 @@ public static class UnitCatalog
 		var traits = new UnitTraits[Paths.Length];
 		var flight = new FlightTraits[Paths.Length];
 		var discipline = new FireDisciplineTraits[Paths.Length];
+		var tokenAim = new TokenAimTraits[Paths.Length];
 
 		for (int i = 0; i < Paths.Length; i++)
 		{
@@ -153,12 +157,14 @@ public static class UnitCatalog
 			traits[i] = definition.ToTraits();
 			flight[i] = definition.ToFlightTraits();
 			discipline[i] = definition.ToFireDiscipline();
+			tokenAim[i] = definition.ToTokenAim();
 		}
 
 		Definitions = definitions;
 		Traits = traits;
 		FlightTraits = flight;
 		Discipline = discipline;
+		TokenAim = tokenAim;
 		IsLoaded = true;
 	}
 
@@ -169,6 +175,8 @@ public static class UnitCatalog
 	public static FlightTraits FlightTraitsFor(byte id) => id < FlightTraits.Length ? FlightTraits[id] : default;
 
 	public static FireDisciplineTraits DisciplineFor(byte id) => id < Discipline.Length ? Discipline[id] : default;
+
+	public static TokenAimTraits TokenAimFor(byte id) => id < TokenAim.Length ? TokenAim[id] : TokenAimTraits.None;
 
 	public static string NameOf(byte id) => Definition(id)?.Name.ToString() ?? $"#{id}";
 

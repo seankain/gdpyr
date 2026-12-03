@@ -114,6 +114,18 @@ public struct FireDisciplineState
 
 	/// <summary>Whether it has had a player to fire at this life, so <see cref="LastPlayerTick"/> means something.</summary>
 	public bool HasPlayer;
+
+	/// <summary>The tick it noticed <see cref="LastPlayerOwnerId"/> afresh: how long it has had them (§4.2's tokens).</summary>
+	public uint NoticedTick;
+
+	/// <summary>
+	/// It has noticed a player afresh and fired no round at them yet: the next is its first,
+	/// at the cold cone (docs/ENGAGEMENT.md §4.2's settle).
+	/// </summary>
+	public bool AwaitingFirstRound;
+
+	/// <summary>The tick of its first round at the player it last noticed afresh, which the settle runs from.</summary>
+	public uint FirstRoundTick;
 }
 
 /// <summary>
@@ -194,11 +206,19 @@ public static class FireDiscipline
 	/// <summary>
 	/// A round left the muzzle. The burst ends at its count, or with the magazine
 	/// (<paramref name="magazineAfter"/>, what is left in it): an empty one is reloaded in
-	/// the pause, not mid-burst.
+	/// the pause, not mid-burst. The first round at a player newly noticed starts the settle
+	/// (<see cref="FireDisciplineState.FirstRoundTick"/>).
 	/// </summary>
 	public static void Shot(ref FireDisciplineState state, in FireDisciplineTraits traits, int ownerId, uint tick,
 		int magazineAfter)
 	{
+		// The settle runs from the first round at a player newly noticed (§4.2).
+		if (state.AwaitingFirstRound && OwnerId.IsPeer(state.TargetOwnerId))
+		{
+			state.AwaitingFirstRound = false;
+			state.FirstRoundTick = tick;
+		}
+
 		if (state.Phase != FirePhase.Burst)
 		{
 			return;
@@ -262,6 +282,12 @@ public static class FireDiscipline
 		state.HasPlayer = true;
 		state.LastPlayerOwnerId = targetOwnerId;
 		state.LastPlayerTick = tick;
+		if (!noticed)
+		{
+			state.NoticedTick = tick;
+			state.AwaitingFirstRound = true;
+		}
+
 		if (noticed || !traits.Reacts)
 		{
 			return;

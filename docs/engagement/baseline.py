@@ -120,6 +120,8 @@ def pacing_measures(events):
     first_nearest = [e["nearest"] for e in first if e["nearest"] >= 0]
     engaged = sum(u["engaged_seconds"] for u in riflemen)
     volleys = [e for e in events if e["event"] == "grenade_volley"]
+    tokens = [e for e in events if e["event"] == "hit_token"]
+    given = [e for e in tokens if e["act"] == 1]
     return {
         "lives under unit fire": len(lives),
         "unit hits": hits,
@@ -127,6 +129,11 @@ def pacing_measures(events):
         "unit rounds fired at them": rounds_at,
         "hits per round at them": ratio(hits, rounds_at),
         "near misses per hit": ratio(near, hits),
+        "hit tokens given (E2)": len(given),
+        "most units holding a token on one player (E2)": max((e["holders"] for e in tokens), default=0),
+        "wait before a token, mean s (E2)": statistics.mean(e["waited"] for e in given) if given else None,
+        "bullet hits from a unit without a token on the player (E2)": (sum(1 for e in tokens if e["act"] == 2)
+                                                                        if tokens else None),
         "most units with a line to one player": max((l["most_lines"] for l in lives), default=0),
         "seen to first round, median s": statistics.median(to_round) if to_round else None,
         "seen to first round, min s": min(to_round) if to_round else None,

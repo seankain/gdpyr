@@ -345,6 +345,31 @@ public class AiDebugTextTests
 	}
 
 	[Fact]
+	public void AUnitHoldingAHitToken_SaysOnWhom_AndOneWithout_SaysNothing()
+	{
+		// docs/ENGAGEMENT.md §4.2: a field on the unit's row, not a domain condition. Appended.
+		Assert.Equal(37, (int)AiValueKey.HitToken);
+		int player = BotRoster.PeerIdFor(2);
+		AiInspect Unit(bool holds)
+		{
+			var inspect = new AiInspect { Ref = AiEntityRef.Unit(7), Planning = true };
+			inspect.Add(AiValueKey.Order, (int)OrderKind.Defend);
+			inspect.Add(AiValueKey.Health, 100);
+			inspect.Add(AiValueKey.Target, player);
+			if (holds)
+			{
+				inspect.Add(AiValueKey.HitToken, player);
+			}
+
+			return inspect;
+		}
+
+		string holder = AiDebugText.Header(Unit(true), new AiDebugFrame(), HtnTextStyle.Plain);
+		Assert.Contains("shooting bot 3 · hit token on bot 3", holder);
+		Assert.DoesNotContain("hit token", AiDebugText.Header(Unit(false), new AiDebugFrame(), HtnTextStyle.Plain));
+	}
+
+	[Fact]
 	public void TheVehicleKeys_AreAppended()
 	{
 		// Byte enums on the debug wire: appended, so a key never changes its meaning.

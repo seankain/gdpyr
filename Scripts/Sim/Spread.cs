@@ -92,6 +92,27 @@ public static class Spread
 	}
 
 	/// <summary>
+	/// An offset uniformly over the annulus between <paramref name="inner"/> and
+	/// <paramref name="outer"/>, as (across, up): where a unit without a hit token aims beside
+	/// its target (docs/ENGAGEMENT.md §4.2). Uniform over the area, as <see cref="Disc"/> is.
+	/// </summary>
+	public static Vector2 Ring(float inner, float outer, uint seed)
+	{
+		outer = MathF.Max(outer, 0f);
+		inner = Math.Clamp(inner, 0f, outer);
+		if (outer <= 0f)
+		{
+			return Vector2.Zero;
+		}
+
+		uint a = Mix(seed);
+		uint b = Mix(a ^ 0x85EB_CA6Bu);
+		float r = MathF.Sqrt((inner * inner) + ((a >> 8) * UnitScale * ((outer * outer) - (inner * inner))));
+		float phi = (b >> 8) * UnitScale * Quantize.TwoPi;
+		return new Vector2(r * MathF.Cos(phi), r * MathF.Sin(phi));
+	}
+
+	/// <summary>
 	/// A number uniformly in [-1, 1), seeded as the cone is: for an error that is a
 	/// scale along a line rather than a direction off it — how far away a unit
 	/// reckons a shot came from (docs/TACTICS.md §4.1).

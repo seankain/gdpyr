@@ -88,6 +88,10 @@ public partial class CombatManager
 			if (player == victim)
 			{
 				units.CountUnitHit(player.PeerId, tick);
+				if (blastRadius <= 0f)
+				{
+					units.NoteTokenlessHit(ownerId, player, tick);
+				}
 			}
 			else if (player.History.TrySample(tick, out HitCapsule body)
 				&& (NearMiss.InReach(body, to, blastRadius) || NearMiss.Passes(body, from, to)))

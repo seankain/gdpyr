@@ -317,6 +317,7 @@ public partial class UnitManager : Node
 			CountSquads();
 			RunDrills(tick);
 			AssignEscorts(tick);
+			AssignHitTokens(tick);
 		}
 
 		UnitsResupplied = 0;
@@ -722,7 +723,7 @@ public partial class UnitManager : Node
 		bool paced = PacesFire && plan != null
 			&& !(firingAtPlace && plan.Intent.Goal == UnitGoal.SuppressPoint);
 		ServerFire(unit, tick, hasTarget && !holdFire, targetPoint, targetVelocity, plan is { Intent.Reload: true },
-			paced);
+			paced, tokens: PacesFire && plan != null);
 		ServerThrow(unit, tick, hasTarget && !firingAtPlace && !holdFire, targetPoint, targetVelocity);
 		if (plan is { Intent.ThrowAt: true })
 		{
@@ -808,10 +809,13 @@ public partial class UnitManager : Node
 	///
 	/// A <paramref name="paced"/> unit pulls it only when its discipline says
 	/// (<see cref="FireDiscipline"/>): in bursts, after a reaction to a player it has newly
-	/// seen, and reloading inside a pause when the magazine is short of a burst.
+	/// seen, and reloading inside a pause when the magazine is short of a burst. A unit under
+	/// the hit <paramref name="tokens"/> aims as they say (docs/ENGAGEMENT.md §4.2) — every
+	/// planning unit under the switch, the gunner's <c>SuppressPoint</c> too, which its
+	/// discipline leaves to the plan's own rhythm.
 	/// </summary>
 	private void ServerFire(Unit unit, uint tick, bool hasTarget, Vector3 targetPoint, Vector3 targetVelocity,
-		bool reload = false, bool paced = false)
+		bool reload = false, bool paced = false, bool tokens = false)
 	{
 		CombatManager combat = CombatManager.Instance;
 		if (combat == null)
@@ -856,10 +860,6 @@ public partial class UnitManager : Node
 		}
 
 		CountRoundFired(unit, tick);
-		if (paced)
-		{
-			FireDiscipline.Shot(ref unit.Discipline, unit.DisciplineTraits, owner, tick, unit.Weapon.Ammo);
-		}
 
 		// Fire an operative can move under (docs/OUTPOST.md §4.5).
 		if (unit.Definition is { GivesCoveringFire: true })
@@ -878,11 +878,25 @@ public partial class UnitManager : Node
 		// The unit's own cone, not the weapon's: the same rifle in a rifleman's hands
 		// and a tank's should not shoot the same (docs/IMPLEMENTATION_PLAN.md §M3).
 		float cone = unit.Definition?.AccuracyConeRadians ?? 0f;
-		Vector3 direction = Spread.Apply(aim, cone,
-			Spread.Seed(owner, unit.Weapon.DefinitionId, unit.Weapon.ShotIndex));
+		uint coneSeed = Spread.Seed(owner, unit.Weapon.DefinitionId, unit.Weapon.ShotIndex);
+
+		// Under the tokens, at a player: a hit token's holder settles its cone, any other aims
+		// on the miss ring; at a place, guarded off the players it would hit (docs/ENGAGEMENT.md
+		// §4.2).
+		Vector3? tokenAim = tokens
+			? TokenAimOf(unit, combat, tick, owner, muzzle, aim, lead, targetPoint, projectile, cone, coneSeed)
+			: null;
+		Vector3 direction = tokenAim ?? Spread.Apply(aim, cone, coneSeed);
 
 		// No lag compensation: a unit has no client and therefore no latency to owe.
 		combat.SpawnProjectile(tick, owner, unit.Weapon.DefinitionId, muzzle, direction, catchUpTicks: 0);
+
+		// After the aim, which reads the burst this round belongs to and whether it is the
+		// first at its player.
+		if (paced)
+		{
+			FireDiscipline.Shot(ref unit.Discipline, unit.DisciplineTraits, owner, tick, unit.Weapon.Ammo);
+		}
 	}
 
 	/// <summary>

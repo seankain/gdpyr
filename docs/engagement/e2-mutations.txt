@@ -1,0 +1,38 @@
+# ENGAGEMENT E2 (docs/ENGAGEMENT.md §5): each rule of Scripts/Sim/HitTokens.cs, the settle in
+# Scripts/Sim/FireDiscipline.cs, the guard in Scripts/Sim/Hitbox.cs and the ring in Scripts/Sim/Spread.cs
+# removed in turn, then dotnet test --filter
+# 'FullyQualifiedName~HitTokensTests|FullyQualifiedName~SpreadTests|FullyQualifiedName~FireDisciplineTests',
+# the source restored after each. A line: the rule removed, how many tests failed, which.
+# The first 23 ran against those 63 tests; the last seven — the fall and the guard of fire at a
+# place — against 64, after ThePlaceGuard_AllowsForTheFall_WhereItIsMoreThanTheClearance and two
+# assertions were added for the two of them the 63 left passing (place: no fall, no height test).
+K cap removed: 7 failed :: AHolderThatIsNoLongerACandidate_LosesItsToken_ToTheNextAtOnce, AHolder_KeepsItsTokenForTheHoldTime_ThenItPassesToTheLongestWaiting, BetweenTheEquallyWaiting_TheNearest_ThenTheLowestId, InsideTheCloseRange_TheCloseCountHolds_AndOutside_TheNewestGiveTheirsUp, NeverMoreThanKHolders_APlayer_AndEveryFreeTokenTaken, TheHolders_AreTheSame_WhateverOrderTheCandidatesComeIn, TwoHoldsEndingOnOneTick_WithOneWaiting_OnePasses_AndTheOtherKeeps
+free tokens not filled: 8 failed :: AHolderAlone_KeepsItsTokenPastTheHoldTime, AHolderThatIsNoLongerACandidate_LosesItsToken_ToTheNextAtOnce, AHolder_KeepsItsTokenForTheHoldTime_ThenItPassesToTheLongestWaiting, BetweenTheEquallyWaiting_TheNearest_ThenTheLowestId, InsideTheCloseRange_TheCloseCountHolds_AndOutside_TheNewestGiveTheirsUp, NeverMoreThanKHolders_APlayer_AndEveryFreeTokenTaken, TheHolders_AreTheSame_WhateverOrderTheCandidatesComeIn, TwoHoldsEndingOnOneTick_WithOneWaiting_OnePasses_AndTheOtherKeeps
+no hold time: 3 failed :: AHolderThatIsNoLongerACandidate_LosesItsToken_ToTheNextAtOnce, AHolder_KeepsItsTokenForTheHoldTime_ThenItPassesToTheLongestWaiting, InsideTheCloseRange_TheCloseCountHolds_AndOutside_TheNewestGiveTheirsUp
+no pass: 2 failed :: AHolder_KeepsItsTokenForTheHoldTime_ThenItPassesToTheLongestWaiting, TwoHoldsEndingOnOneTick_WithOneWaiting_OnePasses_AndTheOtherKeeps
+wait not ordered: 3 failed :: AHolder_KeepsItsTokenForTheHoldTime_ThenItPassesToTheLongestWaiting, BetweenTheEquallyWaiting_TheNearest_ThenTheLowestId, InsideTheCloseRange_TheCloseCountHolds_AndOutside_TheNewestGiveTheirsUp
+nearest not ordered: 1 failed :: BetweenTheEquallyWaiting_TheNearest_ThenTheLowestId
+id not ordered: 1 failed :: BetweenTheEquallyWaiting_TheNearest_ThenTheLowestId
+gave not excluded: 1 failed :: TwoHoldsEndingOnOneTick_WithOneWaiting_OnePasses_AndTheOtherKeeps
+no trim: 2 failed :: InsideTheCloseRange_TheCloseCountHolds_AndOutside_TheNewestGiveTheirsUp, NeverMoreThanKHolders_APlayer_AndEveryFreeTokenTaken
+close K ignored: 1 failed :: InsideTheCloseRange_TheCloseCountHolds_AndOutside_TheNewestGiveTheirsUp
+no cold first round: 1 failed :: AHoldersCone_IsDoubleOnItsFirstRound_AndSettlesToItsOwnOverASecondAndAHalf
+settle a step: 1 failed :: AHoldersCone_IsDoubleOnItsFirstRound_AndSettlesToItsOwnOverASecondAndAHalf
+walking ignored: 1 failed :: AHoldersCone_IsDoubleOnItsFirstRound_AndSettlesToItsOwnOverASecondAndAHalf
+first round not recorded: 1 failed :: TheSettle_RunsFromTheFirstRoundAtAPlayerNoticedAfresh_AsTheReactionDoes
+notice not settling: 1 failed :: TheSettle_RunsFromTheFirstRoundAtAPlayerNoticedAfresh_AsTheReactionDoes
+a place settles: 1 failed :: TheSettle_RunsFromTheFirstRoundAtAPlayerNoticedAfresh_AsTheReactionDoes
+no guard: 3 failed :: TheGuard_LeavesNoRoundCrossingItsTargetsCapsule_Over10000Seeds_At5To45m, TheGuard_LeavesNoRoundStrikingItsTarget_FlownAsItFalls_Over10000Seeds_At5To45m, TheShareOfRingRoundsPassingWithinNearMissOfTheAxis_MatchesTheModel
+guard not grown: 1 failed :: TheGuard_LeavesNoRoundCrossingItsTargetsCapsule_Over10000Seeds_At5To45m
+guard to the far side: 1 failed :: TheGuard_LeavesARoundThatMisses_Alone_AndTurnsOneThatHits_ToItsSide
+no drift (redrawn every round): 1 failed :: TheOffset_IsDrawnOnceABurst_AndWalksAtMostTheDrift_InsideTheRing
+drift unbounded: 1 failed :: TheOffset_IsDrawnOnceABurst_AndWalksAtMostTheDrift_InsideTheRing
+no floor: 3 failed :: TheAimPoint_IsTheChestMovedAcrossTheLineOfFireAndUp_NeverBelowTheFloor, TheGuard_LeavesNoRoundCrossingItsTargetsCapsule_Over10000Seeds_At5To45m, TheShareOfRingRoundsPassingWithinNearMissOfTheAxis_MatchesTheModel
+ring uniform in radius: 1 failed :: TheRing_IsUniformOverTheAnnulus
+guard not raised for the fall: 2 failed :: TheGuard_LeavesNoRoundStrikingItsTarget_FlownAsItFalls_Over10000Seeds_At5To45m, TheRoundsDrop_IsTheIntegratorsByTheCapsulesFarSide_AndNoneForOneThatDoesNotGetThere
+fall at the centre, not the far side: 1 failed :: TheRoundsDrop_IsTheIntegratorsByTheCapsulesFarSide_AndNoneForOneThatDoesNotGetThere
+place: no guard: 3 failed :: ThePlaceGuard_AllowsForTheFall_WhereItIsMoreThanTheClearance, ThePlaceGuard_LeavesARoundPassingWellClear_Alone_AndGuardsNobodyItIsNotGiven, ThePlaceGuard_LeavesNoRoundStrikingAPlayer_AtAPlaceMisjudgedAlongTheLineToThem_Over10000Seeds
+place: one body at a time (runs not joined): 1 failed :: ThePlaceGuard_LeavesNoRoundStrikingAPlayer_AtAPlaceMisjudgedAlongTheLineToThem_Over10000Seeds
+place: turned to the far end: 1 failed :: ThePlaceGuard_LeavesARoundPassingWellClear_Alone_AndGuardsNobodyItIsNotGiven
+place: no fall: 1 failed :: ThePlaceGuard_AllowsForTheFall_WhereItIsMoreThanTheClearance
+place: no height test: 1 failed :: ThePlaceGuard_LeavesARoundPassingWellClear_Alone_AndGuardsNobodyItIsNotGiven

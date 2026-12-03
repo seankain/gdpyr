@@ -426,7 +426,7 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.FireFelt, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.HitToken, AgentEventSchema.Last);
 	}
 
 	[Fact]
@@ -438,6 +438,20 @@ public class AgentEventTests
 		Assert.Equal(new[] { "unit", "tier", "fire", "delay", "x", "z" },
 			AgentEventSchema.FieldsOf(AgentEventKind.FireFelt).ToArray());
 		Assert.Equal("delay", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("fire_felt"));
+	}
+
+	[Fact]
+	public void HitToken_IsAppendedAs39_AfterFireFelt()
+	{
+		// docs/ENGAGEMENT.md §5 E2.
+		Assert.Equal(39, (int)AgentEventKind.HitToken);
+		Assert.Equal("hit_token", AgentEventSchema.NameOf(AgentEventKind.HitToken));
+		Assert.Equal(new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act", "" },
+			AgentEventSchema.FieldsOf(AgentEventKind.HitToken).ToArray());
+		Assert.Equal("holders", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("hit_token"));
+		Assert.Contains("hit_token", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.HitToken).ToArray()[..7],
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["hit_token"]);
 	}
 
 	[Fact]

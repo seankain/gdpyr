@@ -257,6 +257,53 @@ public partial class UnitDefinition : Resource
 	[Export]
 	public float TargetLostSeconds = 2f;
 
+	/// <summary>
+	/// Hit tokens and the miss ring (docs/ENGAGEMENT.md §4.2), under <c>--unit-pacing on</c> and
+	/// <c>--bot-ai htn</c>: a holder's cone on its first round at a player newly noticed, as a
+	/// multiple of <see cref="AccuracyConeDegrees"/>, falling to 1 over
+	/// <see cref="SettleSeconds"/>. One, the default, is today's cone.
+	/// </summary>
+	[Export]
+	public float ColdConeScale = 1f;
+
+	/// <inheritdoc cref="ColdConeScale"/>
+	[Export]
+	public float SettleSeconds;
+
+	/// <summary>A holder's cone on a tick it walks, as a multiple (§4.2). One is today's.</summary>
+	[Export]
+	public float MovingConeScale = 1f;
+
+	/// <summary>
+	/// The ring a unit without a hit token aims on, across the line of fire from the chest [m]
+	/// (§4.2). Zero, what a file that says nothing gets, is outside the token scheme: the
+	/// sniper and the vehicles aim as they did (E-D3, E-D8).
+	/// </summary>
+	[Export]
+	public float MissRingInnerMeters;
+
+	/// <inheritdoc cref="MissRingInnerMeters"/>
+	[Export]
+	public float MissRingOuterMeters;
+
+	/// <summary>How far above the target's feet a ring aim point stays at least [m] (§4.2).</summary>
+	[Export]
+	public float MissRingFloorMeters;
+
+	/// <summary>How far the ring offset walks at most from one round of a burst to the next [m] (§4.2).</summary>
+	[Export]
+	public float MissRingDriftMeters;
+
+	/// <summary>The token scheme's view of this unit (<see cref="TokenAimTraits"/>).</summary>
+	public TokenAimTraits ToTokenAim() => new(
+		ColdConeScale,
+		WeaponStats.SecondsToTicks(SettleSeconds),
+		MovingConeScale,
+		MissRingInnerMeters,
+		MissRingOuterMeters,
+		MissRingFloorMeters,
+		MissRingDriftMeters);
+
 	/// <summary>The discipline's view of this unit (<see cref="FireDiscipline"/>).</summary>
 	public FireDisciplineTraits ToFireDiscipline() => new(
 		BurstRoundsMin,

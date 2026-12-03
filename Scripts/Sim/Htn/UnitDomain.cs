@@ -556,6 +556,22 @@ public readonly struct UnitPlanTraits
 	/// </summary>
 	public readonly float AmmoLowFraction;
 
+	/// <summary>
+	/// Hit tokens (docs/ENGAGEMENT.md §4.2, E-D2): at most this many units a player whose rounds
+	/// may hit them, and that many again inside <see cref="TokenCloseMeters"/>
+	/// (<see cref="HitTokensClose"/>, equal by default, so that raising it is a data change).
+	/// </summary>
+	public readonly int HitTokensPerTarget;
+
+	/// <inheritdoc cref="HitTokensPerTarget"/>
+	public readonly int HitTokensClose;
+
+	/// <inheritdoc cref="HitTokensPerTarget"/>
+	public readonly float TokenCloseMeters;
+
+	/// <summary>How long a holder keeps its token before a waiting unit may take it.</summary>
+	public readonly int TokenHoldTicks;
+
 	public UnitPlanTraits(float healthOkFraction, float healthCriticalFraction, float healthHysteresis,
 		float engagedFriendMeters, float paceAheadMeters, float paceResumeMeters, int paceMaxWaitTicks,
 		float postSpacingMeters, float postMinRadiusMeters, float postLeashShare, int underFireTicks,
@@ -570,7 +586,8 @@ public readonly struct UnitPlanTraits
 		int suppressBurstTicks = SimConfig.TickRate, int suppressCycleTicks = SimConfig.TickRate * 2,
 		int beltReserveRounds = 30, int suppressMaxTicks = SimConfig.TickRate * 8,
 		int suppressRetryTicks = SimConfig.TickRate * 8, int guardWalkMaxTicks = SimConfig.TickRate * 12,
-		float ammoLowFraction = 0.25f)
+		float ammoLowFraction = 0.25f, int hitTokensPerTarget = 2, int hitTokensClose = 2, float tokenCloseMeters = 12f,
+		int tokenHoldTicks = SimConfig.TickRate * 3)
 	{
 		HealthOkFraction = healthOkFraction;
 		HealthCriticalFraction = healthCriticalFraction;
@@ -614,7 +631,14 @@ public readonly struct UnitPlanTraits
 		SuppressRetryTicks = Math.Max(suppressRetryTicks, 0);
 		GuardWalkMaxTicks = Math.Max(guardWalkMaxTicks, 1);
 		AmmoLowFraction = Math.Clamp(ammoLowFraction, 0f, 1f);
+		HitTokensPerTarget = Math.Max(hitTokensPerTarget, 0);
+		HitTokensClose = Math.Max(hitTokensClose, 0);
+		TokenCloseMeters = MathF.Max(tokenCloseMeters, 0f);
+		TokenHoldTicks = Math.Max(tokenHoldTicks, 0);
 	}
+
+	/// <summary>The token rules, for <see cref="HitTokens.Assign"/>.</summary>
+	public HitTokenTraits Tokens => new(HitTokensPerTarget, HitTokensClose, TokenCloseMeters, TokenHoldTicks);
 
 	/// <summary>
 	/// §5.2's numbers. The health bands are the ground bot's. A unit more than 8 m
@@ -636,6 +660,8 @@ public readonly struct UnitPlanTraits
 	/// rounds of its belt for what it sees, and under an order that goes somewhere
 	/// suppresses for 8 s and then carries the order out for 8 s (§5.2). An escort walks to
 	/// its spot by a builder for 12 s at most before it covers it from where it stands (§5.10).
+	/// Two units a player hold hit tokens, at every range, for 3 s at a time
+	/// (docs/ENGAGEMENT.md §4.2).
 	/// </summary>
 	public static UnitPlanTraits Default => new(
 		healthOkFraction: 0.6f,

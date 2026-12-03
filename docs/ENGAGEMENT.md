@@ -1,7 +1,8 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E1 built (§5): the `--unit-pacing` switch, the counters and the baseline at
-`df5a6a6`; fire discipline and reaction time under `--unit-pacing on`.** Planned from the code at
+Status: **E0–E2 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+`df5a6a6`; fire discipline and reaction time, and hit tokens, the miss ring and the settle, under
+`--unit-pacing on`.** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -157,9 +158,11 @@ the ground before the player's distance.
 | 15 m | today: 2.5° at the chest | 0.87 | 0.13 | 0.13 | 0.00 |
 | 15 m | ring 0.7–1.6 m, floor 0.4 m, 2.5°, no guard | 0.19 | 0.66 | 0.76 | 0.05 |
 | 15 m | **ring, guarded** | **0.00** | **0.84** | **0.95** | 0.05 |
+| 15 m | ring, guarded, bursts of 3–5 walking ≤ 0.15 m a round (E2) | 0.00 | 0.84 | 0.95 | 0.05 |
 | 30 m | today: 2.5° at the chest | 0.33 | 0.60 | 0.60 | 0.07 |
 | 30 m | ring 0.7–1.6 m, floor 0.4 m, 2.5°, no guard | 0.19 | 0.44 | 0.67 | 0.14 |
 | 30 m | **ring, guarded** | **0.00** | **0.63** | **0.86** | 0.14 |
+| 30 m | ring, guarded, bursts of 3–5 walking ≤ 0.15 m a round (E2) | 0.00 | 0.63 | 0.87 | 0.13 |
 
 Without the guard the cone carries a fifth of the ring's rounds back onto the body at both ranges;
 with it, none, and most of what a unit without a token fires is heard going past or seen striking
@@ -474,6 +477,139 @@ leaves no round crossing the target's capsule over 10,000 seeds at 5–45 m; the
 1.5 m of the axis matches `fire_model.py` within 0.03. Done when, in both scenarios, unit hits per
 unit round fired at the seat fall by at least half from E0, near misses per hit rise at least
 threefold, and no tick has more than *K* units holding a token on one player.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4587 passed, 0 failed (4562 at E1; 25 new: 12 in `HitTokensTests`, 11 in
+    `SpreadTests`, one each in `AgentEventTests` and `AiDebugTextTests`). `dotnet build
+    Gdpyr.csproj`: 0 warnings, 0 errors. The allocation tests passed in each of this tree's full
+    runs.
+  - **What is built.** `Scripts/Sim/HitTokens.cs`: `HitTokens.Assign` over fixed arrays (at most
+    256 candidates a tick); `TokenAim.ConeScale`, the settle; `MissRing` — the offset
+    (`Next`), the aim (`Aim`, `Point`), the guard's fall (`DropOver`, `Guarded`) and the guard
+    for fire at a place (`GuardPlace`). `Spread.Ring` draws the offset uniformly over the
+    annulus; `Hitbox.Deflect` is the guard. `UnitManager.AssignHitTokens` runs once a tick after
+    `AssignEscorts`, on last tick's targets, and `ServerFire` asks `TokenAimOf` where each round
+    goes. The traits: *K*, its close-range value, the close range and the hold on
+    `UnitPlanTraits`; the cone scales and the ring on `UnitDefinition`, set in
+    `Units/infantry.tres` and `Units/heavy_gunner.tres` and in no other unit's file, so every
+    other kind is outside the scheme and fires as before.
+  - **The tests test something.** Thirty rules removed one at a time — each of `Assign`'s
+    (the cap, filling free tokens, the hold, the pass, the three orderings, the unit that gave
+    one up this tick, the trim, the close count), the settle's six, the ring's guard and its
+    growth and side, the drift and its bound, the floor, the ring's area, the fall and where it
+    is taken, and the place guard's five — each failed between one and eight of the 64 tests
+    of `HitTokensTests`, `SpreadTests` and `FireDisciplineTests`
+    (`docs/engagement/e2-mutations.txt`). The first run left two of the place guard's rules
+    passing — its allowance for the fall, and its test of a line passing over a head — and a
+    test and two assertions were added for them.
+  - **Decisions settled.**
+    - *E-D2*: *K* = 2 at every range. `HitTokensClose` (2) and `TokenCloseMeters` (12 m) are
+      built as traits, so E8 can raise the close value as a data change.
+    - *E-D3*: snipers are outside the scheme. The marksman's file sets no ring, so it aims as
+      before (`TheRiflemanAndTheGunner_AreInTheScheme_AndNothingElseIs`).
+    - *E-D8*: mounted guns, the technical's HMG and the tank are outside it too: no ring in their
+      files. A candidate kind of their own can take them in later.
+    - *Which targets take tokens*: ground players, people and bots alike. Fire at units,
+      vehicles and structures is unchanged.
+    - *The ring*: 0.7–1.6 m, floor 0.4 m, as recommended.
+    - *Per-round drift*: at most 0.15 m a round, put back onto the ring along its bearing when
+      it leaves it. `fire_model.py`'s row for it: near misses 0.843 and 0.633 of rounds at 15
+      and 30 m, against 0.842 and 0.632 without it; the test of the engine's shares holds them
+      to the model within 0.03, with no hit.
+    - *The settle*: `ColdConeScale` 2.0 on the first round at a player noticed afresh, falling
+      linearly to 1 over `SettleSeconds` 1.5 s; `MovingConeScale` 2.0 on any tick the unit moves
+      faster than 0.5 m/s. "Noticed afresh" is E1's: another player, or the same one after more
+      than 2 s without them. The settle runs from the first round, not from the notice.
+    - *Hold and handover*: 3 s (`TokenHoldTicks`); then to the candidate that has had the player
+      longest (since it noticed them, or since it last gave up a token on them), then the
+      nearest, then the lowest id. A unit that gives a token up on a tick does not take it back
+      on that tick.
+    - *Where the traits live*: as recommended.
+    - *The debugger*: the unit's row ends "· hit token on *player*" while it holds one
+      (`AiDebugFrame.HitToken`). It is a field, not a domain condition, so the condition budget is
+      unchanged.
+    - *Ground bots will duck more*: accepted. It is not measured here: bot-only rounds, and the
+      ducking time beside the kill counts, are E8's (§6).
+  - **Scenarios**, seeds 1–3 each, on and off from the same build:
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_fire_discipline`: unit hits per unit round at the seat | 0.0155 (0.0052–0.026) | 0.0967 (0.069–0.119) |
+    | … near misses per hit | 41.9 (16.6–89) | 4.73 (3.2–7) |
+    | … rounds at the seat · hits · near misses | 192–197 · 1–5 · 60–89 | 42–58 · 4–5 · 16–28 |
+    | … tokens taken · most units holding one on the seat · bullet hits without one | 24–36 · 2 · 0 | 0 · 0 · 0 |
+    | … the seat's first hit after it was first seen, least, s | 3.6–7.4 | 2.6–2.75 |
+    | `pacing_hit_tokens`: unit hits per unit round at the seats | 0.0086 (0.0081–0.0089) | 0.111 (0.092–0.123) |
+    | … near misses per hit | 91 (73–104) | 4.36 (3.4–4.88) |
+    | … rounds at the seats · hits · near misses | 112–124 · 1 · 73–104 | 81–87 · 8–10 · 34–48 |
+    | … tokens taken · most units holding one on a seat · bullet hits without one | 18–26 · 2 · 0 | 0 · 0 · 0 |
+    | … a rifleman's rate over the fight, rounds/s | 2.74–2.96 | 7.29–7.37 |
+    | … unit grenades thrown | 10 a seed | 0 |
+
+    Against the claims: at the 35 m seat hits per round fall 84 % (to at most 0.026 in a seed,
+    under the claim's 0.048, half of off's mean) and near misses per hit rise 8.9-fold (at least
+    16.6 in a seed, over the claim's 14.2, three times off's 4.73); at the node they fall 92 %
+    from E0's 0.111 and rise 20-fold from E0's 4.46 (claims 0.055 and 13.4). No tick has more than
+    two units holding a token on one player. Both scenarios pass on and fail off on the tokens
+    taken, hits per round and hits per near miss; `pacing_fire_discipline` fails off on E1's
+    two claims as well. The seats live longer on, so the units put more rounds at them. Off,
+    rifle fire kills every seat (blows of 20–43), about 4 s into the fight at 35 m and 8–9 s
+    in at the node. On, one of the three seats at 35 m dies, 28 s in; at the node all six
+    still die, 12–19 s in, each to one grenade's blast (96–136). Unit grenades at the node:
+    none a seed off (E0's as well), 3–4 under E1, 10 under E2. They are outside the token
+    scheme, and E3's to ration.
+  - **Two faults the scenarios found, and fixed before the numbers above.** The first on run
+    had bullet hits from units without a token (`hit_token` act 2): three in the 35 m scenario
+    (seed 1 ticks 764 and 769, seed 2 tick 2133) and one at the node (seed 2, tick 6326).
+    - *The fall.* The three at 35 m were all head hits from ring rounds. A rifle round falls
+      about 7 cm below its line by 39 m (`rifle_556`: 340 m/s, with drag), and the guard tested
+      a straight line, so a round aimed just over the head dropped onto it. The guard now tests
+      the capsule with its top raised by the round's fall at its far side (`MissRing.Guarded`,
+      `DropOver`, from `KitReadouts.DropAt`'s integration). Flown tick by tick through the
+      integrator, 40 of 10,000 ring rounds guarded as a straight line strike; guarded for the
+      fall, none does.
+    - *Fire at a place.* The hit at the node came from a rifleman in `DrillHold` firing at a
+      place, 19 m from the player it hit, while nobody held a token on them. The first guard of
+      place fire turned a round only off a player within 2 m of the place. A place is a guess at
+      a player, often their position misjudged along the line to them (TACTICS.md §4.1), so a
+      round at it goes on into them. Place fire is now turned off every living ground player
+      whose token the unit does not hold. Each body rules out a run of headings, and the round is
+      turned to the nearer end of the run it is in: turning it off one body at a time sent it
+      back and forth between two players standing side by side. With the place at half to one
+      and a half times a player's range, up to 1 m off the line, and a second player 2–8 m from
+      the first, 3,323 of 10,000 rounds strike one of them unguarded and none guarded.
+  - **Off is unchanged.** With the switch off, `paced` and `tokens` are false, so `ServerFire`
+    aims as before; `AssignHitTokens` and `NoteTokenlessHit` return at once. Off, the 35 m
+    scenario's rounds, hits and near misses equal E1's off run's in every seed, and the node's
+    hits per round are E0's (0.111, 0.092–0.123); its near misses per hit are 4.36
+    (3.4–4.88) against E0's 4.46 (3.70–4.88). The suite under off at this commit is still to be
+    run; it is recorded with E0's and E1's.
+  - **Cost.** One pass over the units a tick for the tokens. Each ring round makes one capsule
+    test, plus the fall's integration to the target (about 60 steps at 39 m). A round at a place
+    makes one height test a ground player, and works out the fall only for a player whose head
+    its line passes over by at most 2 m at their range. (The scenario runs above predate that
+    last restriction, which reorders two tests and changes no result: the fall is never
+    negative.)
+  - **Differences from the plan above.**
+    - *Candidates stand.* A unit crouched by its discipline between bursts is not one yet: there
+      is no crouch between bursts until the cover rhythm, and E6 adds it.
+    - *The guard turns a round horizontally across the line of fire*, keeping its height, rather
+      than about the line of aim: a body's axis is upright. It tests the capsule where the lead
+      puts it, grown by the lead's length, so the round clears where the player is now as well.
+      It also allows for the round's fall (above).
+    - *Fire at a place is in the scheme*, guarded off players (above). The gunner's
+      `SuppressPoint`, which the discipline leaves to its own rhythm, is guarded as well: the
+      tokens apply to every planning unit under the switch.
+    - *The scenarios.* `pacing_fire_discipline` stands in for `pacing_squad_vs_stationary`, which
+      the riflemen's grenades decide (E1, above). `pacing_hit_tokens` is
+      `pacing_squad_takes_node` with `unit_pacing` on and E2's claims; the E0 scenario stays
+      E0's baseline, run off.
+    - *New on the stream*: `hit_token` (39) — unit, tier, player, holders, meters, waited, act.
+      Act 2 is a bullet hit from a unit holding no token on the player: a hit within 10 ticks of
+      giving one up counts as the holder's, for a round already in the air, and a grenade's
+      damage is not counted (blast damage, outside the scheme).
+    - *The settle's state is on `FireDisciplineState`* (`NoticedTick`, `AwaitingFirstRound`,
+      `FirstRoundTick`), next to E1's notion of noticing afresh, which it shares.
 
 ### E3 — Grenade rationing (0.5 day)
 

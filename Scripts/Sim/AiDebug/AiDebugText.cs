@@ -181,6 +181,12 @@ public static class AiDebugText
 			text.Append(" · shooting ").Append(Owner(target));
 		}
 
+		// docs/ENGAGEMENT.md §4.2: its rounds may hit that player; without one it aims beside them.
+		if (inspect.TryValue(AiValueKey.HitToken, out int token) && token != 0)
+		{
+			text.Append(" · hit token on ").Append(Owner(token));
+		}
+
 		if (inspect.TryValue(AiValueKey.Focus, out int focus) && focus != 0)
 		{
 			text.Append(" · focus ").Append(Owner(focus));
