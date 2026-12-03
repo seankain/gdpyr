@@ -240,14 +240,17 @@ with it and without it, as `--unit-autonomy` was for T0–T8: `--unit-pacing on|
   of eight riflemen and a gunner against two scripted seats on a node.
 - **Baseline**: both scenarios, seeds 1–3; and nine bot-only rounds as T8's (five HTN bots and the
   idle seat against one HTN commander, 6 min), with every T8 measure and the new ones.
+- **The switch**: `--unit-pacing on|off`, `GameModeDefinition.UnitPacing` (off) and a scenario's
+  `"unit_pacing"`, passed by the harness as `--unit-autonomy` is; nothing reads it yet.
 - Done when the numbers are recorded here and the suite passes unchanged.
 
 ### E1 — Fire discipline and reaction time (1.5 days)
 
-§4.1. `FireDiscipline` and its tests (a burst's length and pause within the trait's range, seeded
-the same twice; a burst ends with its target; a reload inside a pause). Done when, in
-`pacing_squad_vs_stationary`, a rifleman's mean rate over the fight is 2.3–2.7 rounds/s, and the
-first unit round comes at least 0.3 s after the first unit sees the seat.
+§4.1, and §4.6's reaction to fire. `FireDiscipline` and its tests (a burst's length and pause
+within the trait's range, seeded the same twice; a burst ends with its target; a reload inside a
+pause). Done when, in `pacing_squad_vs_stationary`, a rifleman's mean rate over the fight is
+2.3–2.7 rounds/s, the first unit round comes at least 0.3 s after the first unit sees the seat, and
+units near-missed by one round start reacting on different ticks.
 
 ### E2 — Hit tokens, the miss ring, the settle (2 days)
 
@@ -265,10 +268,11 @@ threefold, and no tick has more than *K* units holding a token on one player.
 
 ### E4 — Spacing (1.5 days)
 
-§4.5's units table. `Formation.Offset` tests; cover separation and per-box tests in `CoverTests`.
-Done when, in `pacing_squad_takes_node`, the largest group within 5 m at first contact is at most 3,
-the mean distance to the nearest squad-mate while engaged is at least 4 m, and
-`tactics_move_to_node` still captures in every seed.
+§4.5's units table, and §4.6's drill holders. `Formation.Offset` tests; cover separation and
+per-box tests in `CoverTests`; the holders' parity in `SquadDrillTests`. Done when, in
+`pacing_squad_takes_node`, the largest group within 5 m at first contact is at most 3, the mean
+distance to the nearest squad-mate while engaged is at least 4 m, at most half the holders fire in
+any one bound, and `tactics_move_to_node` still captures in every seed.
 
 ### E5 — Fire teams on separate axes (2 days)
 
