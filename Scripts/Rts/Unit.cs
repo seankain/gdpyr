@@ -93,6 +93,24 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	/// </summary>
 	public UnitFireTally FireTally;
 
+	/// <summary>
+	/// Server-side, under <c>--unit-pacing on</c> and <c>--bot-ai htn</c>: where it is in
+	/// its bursts and pauses (docs/ENGAGEMENT.md §4.1). Never replicated.
+	/// </summary>
+	public FireDisciplineState Discipline;
+
+	/// <summary>How its kind paces its trigger (<see cref="UnitDefinition.ToFireDiscipline"/>).</summary>
+	public FireDisciplineTraits DisciplineTraits { get; private set; }
+
+	/// <summary>
+	/// Server-side: the first tick of the last window of fire its plan felt
+	/// (<see cref="FireMemory.FirstTick"/>), so each is reported once (docs/ENGAGEMENT.md §4.6).
+	/// </summary>
+	public uint FeltWindowTick;
+
+	/// <inheritdoc cref="FeltWindowTick"/>
+	public bool HasFeltFire;
+
 	/// <summary>Dry (docs/ENGAGEMENT.md §4.4): no rounds left, and none coming from a reload. Server-side.</summary>
 	public bool IsDry => !HasRounds && !Weapon.IsReloading;
 
@@ -438,6 +456,7 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 		Definition ??= UnitCatalog.Definition(DefinitionId);
 		Traits = UnitCatalog.TraitsFor(DefinitionId);
 		FlightTraits = UnitCatalog.FlightTraitsFor(DefinitionId);
+		DisciplineTraits = UnitCatalog.DisciplineFor(DefinitionId);
 		Health = Definition?.MaxHealth ?? 100f;
 
 		byte weaponId = Definition?.WeaponDefinitionId ?? WeaponCatalog.Rifle;

@@ -426,7 +426,18 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.AmmoTrip, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.FireFelt, AgentEventSchema.Last);
+	}
+
+	[Fact]
+	public void FireFelt_IsAppendedAs38_AfterE0sKinds()
+	{
+		// docs/ENGAGEMENT.md §5 E1.
+		Assert.Equal(38, (int)AgentEventKind.FireFelt);
+		Assert.Equal("fire_felt", AgentEventSchema.NameOf(AgentEventKind.FireFelt));
+		Assert.Equal(new[] { "unit", "tier", "fire", "delay", "x", "z" },
+			AgentEventSchema.FieldsOf(AgentEventKind.FireFelt).ToArray());
+		Assert.Equal("delay", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("fire_felt"));
 	}
 
 	[Fact]

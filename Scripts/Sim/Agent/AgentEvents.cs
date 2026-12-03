@@ -165,6 +165,14 @@ public enum AgentEventKind : byte
 	/// (docs/ENGAGEMENT.md §5 E0, §4.4). <c>--bot-ai htn</c> only.
 	/// </summary>
 	AmmoTrip = 37,
+
+	/// <summary>
+	/// A unit's plan first felt a window of fire (docs/ENGAGEMENT.md §4.6): how long after
+	/// the window's first round. Under <c>--unit-pacing on</c> a seeded delay, so units
+	/// near-missed by one round start reacting on different ticks; off, 0. Once a window per
+	/// unit. <c>--bot-ai htn</c> only.
+	/// </summary>
+	FireFelt = 38,
 }
 
 /// <summary>
@@ -353,6 +361,9 @@ public static class AgentEventSchema
 			"cover_seconds" },                                                                 // UnitFire
 		// The unit, its catalog id, the rounds it had left, and where it was.
 		new[] { "unit", "tier", "rounds", "x", "z", "" },                                      // AmmoTrip
+		// The unit, its catalog id, the worst fire in the window when it felt it (1 a near
+		// miss, 2 a hit), the seconds from the window's first round, and where it stood.
+		new[] { "unit", "tier", "fire", "delay", "x", "z" },                                    // FireFelt
 	};
 
 	private static readonly string[] Kinds =
@@ -363,7 +374,7 @@ public static class AgentEventSchema
 		"grenade_thrown", "unit_task", "squad_drill", "kit", "resupply",
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
-		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip",
+		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>

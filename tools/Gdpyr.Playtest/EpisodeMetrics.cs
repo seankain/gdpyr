@@ -186,6 +186,7 @@ public sealed class EpisodeMetrics
 		"squad_spacing" => "largest_group",
 		"unit_fire" => "rounds_fired",
 		"ammo_trip" => "rounds",
+		"fire_felt" => "delay",
 		_ => null,
 	};
 
@@ -323,6 +324,11 @@ public sealed class EpisodeMetrics
 		if (!IsAggregate(aggregate))
 		{
 			return false;
+		}
+
+		if (aggregate == "distinct")
+		{
+			return TryDistinct(name, out value, out tick);
 		}
 
 		if (TryRead(name, aggregate, out value, out tick))
@@ -507,8 +513,51 @@ public sealed class EpisodeMetrics
 		}
 	}
 
+	/// <summary>
+	/// <c>events.&lt;kind&gt;[.&lt;field&gt;].distinct</c>: how many different values the field
+	/// took over every record of the kind; the kind's own field when none is named. Nothing
+	/// recorded reads zero, as a count does; a kind or field nothing answers to fails, and so
+	/// does any name that is not an event's.
+	/// </summary>
+	private bool TryDistinct(string name, out double value, out uint tick)
+	{
+		value = 0d;
+		tick = EndTick;
+		if (!name.StartsWith("events.", StringComparison.Ordinal))
+		{
+			return false;
+		}
+
+		string rest = name[7..];
+		int split = rest.IndexOf('.');
+		string kind = split < 0 ? rest : rest[..split];
+		string field = split < 0 ? DefaultFieldOf(kind) : rest[(split + 1)..];
+		if (field == null || !AgentEventFields.TryGetValue(kind, out string[] known) || Array.IndexOf(known, field) < 0)
+		{
+			return false;
+		}
+
+		var seen = new HashSet<double>();
+		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
+		{
+			if (record.Kind == kind && record.Fields != null && record.Fields.TryGetValue(field, out double sample))
+			{
+				seen.Add(sample);
+				tick = record.Tick;
+			}
+		}
+
+		value = seen.Count;
+		return true;
+	}
+
+	/// <summary>
+	/// The aggregates a metric can end in. <c>distinct</c> — how many different values a field
+	/// took, so "units near-missed by one round start reacting on different ticks" can be
+	/// said (docs/ENGAGEMENT.md §5 E1) — is the events' only: an observation series fails it.
+	/// </summary>
 	private static bool IsAggregate(string name) =>
-		name is "count" or "sum" or "mean" or "min" or "max" or "last" or "first";
+		name is "count" or "sum" or "mean" or "min" or "max" or "last" or "first" or "distinct";
 
 	/// <summary>
 	/// Every event kind the game emits (docs/AGENT_API.md §8), so that
@@ -523,7 +572,7 @@ public sealed class EpisodeMetrics
 		"grenade_thrown", "unit_task", "squad_drill", "kit", "resupply",
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
-		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip",
+		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt",
 	};
 
 	/// <summary>
@@ -576,6 +625,7 @@ public sealed class EpisodeMetrics
 			"cover_seconds",
 		},
 		["ammo_trip"] = new[] { "unit", "tier", "rounds", "x", "z" },
+		["fire_felt"] = new[] { "unit", "tier", "fire", "delay", "x", "z" },
 	};
 
 	/// <summary>
@@ -649,6 +699,7 @@ public sealed class EpisodeMetrics
 		}
 
 		var series = new Series();
+		HashSet<double> distinct = aggregate == "distinct" ? new HashSet<double>() : null;
 		int matched = 0;
 		uint matchedTick = EndTick;
 		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
@@ -663,6 +714,7 @@ public sealed class EpisodeMetrics
 			if (field != null && record.Fields != null && record.Fields.TryGetValue(field, out double sample))
 			{
 				series.Add(sample, record.Tick);
+				distinct?.Add(sample);
 			}
 		}
 
@@ -686,6 +738,7 @@ public sealed class EpisodeMetrics
 			"min" => series.Min,
 			"max" => series.Max,
 			"first" => series.First,
+			"distinct" => distinct.Count,
 			_ => series.Last,
 		};
 		tick = aggregate switch
@@ -807,6 +860,10 @@ public sealed class EpisodeMetrics
 				value = series.First;
 				tick = series.FirstTick;
 				return true;
+
+			case "distinct":
+				// The events' only (IsAggregate).
+				return false;
 
 			default:
 				value = series.Last;

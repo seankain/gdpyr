@@ -825,6 +825,31 @@ public class ScenarioTests
 		Value(metrics, "pacing.dry_at_death", 1d);
 	}
 
+	[Fact]
+	public void Distinct_CountsTheDifferentValuesOfAField_FilteredOrNot_AndOnlyForEvents()
+	{
+		// docs/ENGAGEMENT.md §5 E1: "units near-missed by one round start reacting on different ticks".
+		var metrics = new EpisodeMetrics(7) { StartTick = 0, EndTick = 3000 };
+		Value(metrics, "events.fire_felt.delay.distinct", 0d);
+
+		metrics.Event("fire_felt", 100, Fields(("unit", 1), ("tier", 0), ("fire", 1), ("delay", 0.25), ("x", 0), ("z", 0)));
+		metrics.Event("fire_felt", 102, Fields(("unit", 2), ("tier", 0), ("fire", 1), ("delay", 0.5), ("x", 0), ("z", 0)));
+		metrics.Event("fire_felt", 400, Fields(("unit", 1), ("tier", 0), ("fire", 2), ("delay", 0.25), ("x", 0), ("z", 0)));
+
+		Value(metrics, "events.fire_felt.delay.distinct", 2d);
+		Value(metrics, "events.fire_felt.distinct", 2d);
+		Value(metrics, "events.fire_felt.unit.distinct", 2d);
+		Value(metrics, "events.fire_felt[fire=1].delay.distinct", 2d);
+		Value(metrics, "events.fire_felt[fire=2].delay.distinct", 1d);
+
+		Assert.False(metrics.TryValue("events.fire_felt.nothing.distinct", out _, out _));
+		Assert.False(metrics.TryValue("events.no_such_kind.distinct", out _, out _));
+
+		metrics.Sample("self.alive", 100, 1d);
+		metrics.Sample("self.alive", 200, 0d);
+		Assert.False(metrics.TryValue("observation.self.alive.distinct", out _, out _));
+	}
+
 	private static void Value(EpisodeMetrics metrics, string metric, double expected)
 	{
 		Assert.True(metrics.TryValue(metric, out double value, out _), metric);

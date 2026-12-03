@@ -98,6 +98,12 @@ public static class Spread
 	/// </summary>
 	public static float Signed(uint seed) => ((Mix(seed) >> 8) * UnitScale * 2f) - 1f;
 
+	/// <summary>
+	/// A number uniformly in [0, 1), seeded as the cone is: for a draw from a range — a
+	/// unit's burst length, its pause, its reaction time (docs/ENGAGEMENT.md §3 rule 3).
+	/// </summary>
+	public static float Unit(uint seed) => (Mix(seed) >> 8) * UnitScale;
+
 	/// <summary>Degrees as a designer authors them to the half-angle the cone is expressed in.</summary>
 	public static float ConeFromDegrees(float degrees) =>
 		degrees <= 0f ? 0f : Math.Clamp(degrees, 0f, 90f) * (MathF.PI / 180f);

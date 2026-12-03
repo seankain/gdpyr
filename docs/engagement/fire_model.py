@@ -12,6 +12,9 @@ Mirrors, engine-free:
     Scenes/fps_controller.tscn sets neither), so the capsule's axis runs 0.5-1.5 m.
   - The rifle (Weapons/rifle/rifle.tres): 600 rpm, 30-round magazine, 2.2 s reload; an
     empty magazine reloads itself on the next pull (WeaponSim.Step).
+  - FireDiscipline (Scripts/Sim/FireDiscipline.cs): bursts with a pause between, and the
+    reload inside a pause. Its tests step the same rule against WeaponSim and find 2.72
+    rounds/s for bursts of 3-5 and pauses of 0.7-1.3 s; this prints 2.74 for their means.
   - Hits to kill: 4.954, LR0's expected 5.56 hits on the default kit
     (docs/loadout-v2/lr0-result.md).
 
@@ -75,13 +78,17 @@ def p_hit(d, cone_deg, seed=1):
 
 
 def rate(burst_rounds=None, pause_s=0.0):
-    """Sustained rounds a second: full auto when burst_rounds is None."""
+    """Sustained rounds a second: full auto when burst_rounds is None.
+
+    In bursts the reload falls inside the pause after the magazine's last burst
+    (FireDiscipline: a pause reloads a magazine short of the shortest burst), so a magazine
+    costs its bursts and pauses and only the part of the reload the pause does not cover."""
     interval = 60.0 / RPM
     if burst_rounds is None:
         return MAG / ((MAG - 1) * interval + RELOAD)
     burst_s = (burst_rounds - 1) * interval
     bursts = MAG / burst_rounds
-    return MAG / (bursts * (burst_s + pause_s) + RELOAD)
+    return MAG / (bursts * (burst_s + pause_s) + max(0.0, RELOAD - pause_s))
 
 
 def ttk(shooters, rounds_per_s, p):

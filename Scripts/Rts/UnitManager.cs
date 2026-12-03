@@ -715,7 +715,14 @@ public partial class UnitManager : Node
 		// A marksman holding its fire leaves a target beyond its hold-fire range alone
 		// (docs/TACTICS.md §5.3): it still sees it, and stands to it, but does not shoot.
 		bool holdFire = operative.Hunting ? operative.HoldFire : HoldsFire(plan, hasTarget, targetDistance);
-		ServerFire(unit, tick, hasTarget && !holdFire, targetPoint, targetVelocity, plan is { Intent.Reload: true });
+
+		// Bursts and a reaction before the first (docs/ENGAGEMENT.md §4.1): a planning unit
+		// under --unit-pacing on, at a target or at a place alike, but for a place under the
+		// gunner's SuppressPoint, which its plan already paces (1 s on, 1 s off).
+		bool paced = PacesFire && plan != null
+			&& !(firingAtPlace && plan.Intent.Goal == UnitGoal.SuppressPoint);
+		ServerFire(unit, tick, hasTarget && !holdFire, targetPoint, targetVelocity, plan is { Intent.Reload: true },
+			paced);
 		ServerThrow(unit, tick, hasTarget && !firingAtPlace && !holdFire, targetPoint, targetVelocity);
 		if (plan is { Intent.ThrowAt: true })
 		{
@@ -798,9 +805,13 @@ public partial class UnitManager : Node
 	/// (<see cref="Ammunition"/>): it still sees, aims and stands to its target, and fires
 	/// nothing until it is back inside a supply source's reach. Every round that leaves
 	/// spends one.
+	///
+	/// A <paramref name="paced"/> unit pulls it only when its discipline says
+	/// (<see cref="FireDiscipline"/>): in bursts, after a reaction to a player it has newly
+	/// seen, and reloading inside a pause when the magazine is short of a burst.
 	/// </summary>
 	private void ServerFire(Unit unit, uint tick, bool hasTarget, Vector3 targetPoint, Vector3 targetVelocity,
-		bool reload = false)
+		bool reload = false, bool paced = false)
 	{
 		CombatManager combat = CombatManager.Instance;
 		if (combat == null)
@@ -816,6 +827,17 @@ public partial class UnitManager : Node
 		{
 			CountTrigger(unit);
 		}
+
+		int owner = OwnerId.ForUnit(unit.UnitId);
+		if (paced)
+		{
+			int carried = Ammunition.IsLimited(unit.Rounds) ? unit.Rounds : int.MaxValue;
+			FireCall call = FireDiscipline.Step(ref unit.Discipline, unit.DisciplineTraits, owner, tick, pullingTrigger,
+				unit.TargetOwnerId, unit.Weapon.Ammo, carried);
+			pullingTrigger = call == FireCall.Fire;
+			reload |= call == FireCall.Reload && !unit.Weapon.IsReloading;
+		}
+
 		InputButtons buttons = pullingTrigger ? InputButtons.Fire : reload ? InputButtons.Reload : InputButtons.None;
 
 		var frame = InputFrame.Create(tick, 0f, 0f, unit.Yaw, 0f, buttons);
@@ -834,6 +856,10 @@ public partial class UnitManager : Node
 		}
 
 		CountRoundFired(unit, tick);
+		if (paced)
+		{
+			FireDiscipline.Shot(ref unit.Discipline, unit.DisciplineTraits, owner, tick, unit.Weapon.Ammo);
+		}
 
 		// Fire an operative can move under (docs/OUTPOST.md §4.5).
 		if (unit.Definition is { GivesCoveringFire: true })
@@ -852,7 +878,6 @@ public partial class UnitManager : Node
 		// The unit's own cone, not the weapon's: the same rifle in a rifleman's hands
 		// and a tank's should not shoot the same (docs/IMPLEMENTATION_PLAN.md §M3).
 		float cone = unit.Definition?.AccuracyConeRadians ?? 0f;
-		int owner = OwnerId.ForUnit(unit.UnitId);
 		Vector3 direction = Spread.Apply(aim, cone,
 			Spread.Seed(owner, unit.Weapon.DefinitionId, unit.Weapon.ShotIndex));
 
@@ -1618,6 +1643,31 @@ public partial class UnitManager : Node
 		|| Flat(order.Anchor, spot) <= unit.Traits.LeashRadiusMeters;
 
 	/// <summary>
+	/// The worst fire this window, as the plan feels it: under --unit-pacing on, not until
+	/// the unit's seeded reaction to the window's first round has passed (docs/ENGAGEMENT.md
+	/// §4.6), so units near-missed by one round flinch one after another, not on its tick.
+	/// The rest of the engine — cover searches, the drill, a gunner's list — knows of the
+	/// fire at once, as before: only the plan's reaction waits.
+	/// </summary>
+	private FireKind FeltFire(Unit unit, uint tick)
+	{
+		FireKind kind = FiredUpon.KindAt(unit.Fire, tick);
+		if (kind == FireKind.None)
+		{
+			return kind;
+		}
+
+		if (PacesFire
+			&& !FireDiscipline.FeelsFire(unit.DisciplineTraits, OwnerId.ForUnit(unit.UnitId), unit.Fire.FirstTick, tick))
+		{
+			return FireKind.None;
+		}
+
+		CountFireFelt(unit, kind, tick);
+		return kind;
+	}
+
+	/// <summary>
 	/// One tick of the unit domain: the order, position and target into the context,
 	/// the planner ticked, and the intent it leaves turned into where to walk and
 	/// whether to stand to fight. An intent that follows the order asks
@@ -1628,7 +1678,7 @@ public partial class UnitManager : Node
 	{
 		plan.Tick = tick;
 		plan.SenseAutonomy(unit.Autonomy);
-		plan.SenseFire(FiredUpon.KindAt(unit.Fire, tick), unit.Fire.Origin, unit.Fire.LastTick, unit.Fire.LastHitTick);
+		plan.SenseFire(FeltFire(unit, tick), unit.Fire.Origin, unit.Fire.LastTick, unit.Fire.LastHitTick);
 
 		// Firing back at a place is not a target of its own (docs/TACTICS.md §5.1): the
 		// plan that asked for it must not read it as one and end itself.

@@ -145,6 +145,24 @@ public partial class UnitManager
 	}
 
 	/// <summary>
+	/// A unit's plan feels a window of fire on <paramref name="tick"/>: once a window, a
+	/// <c>fire_felt</c> with how long after the window's first round (docs/ENGAGEMENT.md §4.6).
+	/// </summary>
+	private static void CountFireFelt(Unit unit, FireKind kind, uint tick)
+	{
+		if (unit.HasFeltFire && unit.FeltWindowTick == unit.Fire.FirstTick)
+		{
+			return;
+		}
+
+		unit.HasFeltFire = true;
+		unit.FeltWindowTick = unit.Fire.FirstTick;
+		float delay = (tick - unit.Fire.FirstTick) / (float)SimConfig.TickRate;
+		AgentEventBus.Emit(AgentEventKind.FireFelt, tick, unit.UnitId, unit.DefinitionId, (int)kind, delay,
+			unit.GlobalPosition.X, unit.GlobalPosition.Z);
+	}
+
+	/// <summary>
 	/// A unit's plan has just set off for resupply (<see cref="UnitGoal.Resupply"/>): a trip
 	/// for its rounds alone when its health is not a reason to go (docs/ENGAGEMENT.md §4.4).
 	/// The health band is not that test: it is back to ok before health reaches

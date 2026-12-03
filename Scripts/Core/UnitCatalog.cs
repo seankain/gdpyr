@@ -113,6 +113,9 @@ public static class UnitCatalog
 	/// <summary>How each unit flies, parallel to <see cref="Definitions"/>; a cruise altitude of zero for the ones that do not.</summary>
 	public static FlightTraits[] FlightTraits { get; private set; } = System.Array.Empty<FlightTraits>();
 
+	/// <summary>How each unit paces its trigger (docs/ENGAGEMENT.md §4.1), parallel to <see cref="Definitions"/>.</summary>
+	public static FireDisciplineTraits[] Discipline { get; private set; } = System.Array.Empty<FireDisciplineTraits>();
+
 	public static bool IsLoaded { get; private set; }
 
 	public static int Count => Definitions.Length;
@@ -132,6 +135,7 @@ public static class UnitCatalog
 		var definitions = new UnitDefinition[Paths.Length];
 		var traits = new UnitTraits[Paths.Length];
 		var flight = new FlightTraits[Paths.Length];
+		var discipline = new FireDisciplineTraits[Paths.Length];
 
 		for (int i = 0; i < Paths.Length; i++)
 		{
@@ -148,11 +152,13 @@ public static class UnitCatalog
 			definitions[i] = definition;
 			traits[i] = definition.ToTraits();
 			flight[i] = definition.ToFlightTraits();
+			discipline[i] = definition.ToFireDiscipline();
 		}
 
 		Definitions = definitions;
 		Traits = traits;
 		FlightTraits = flight;
+		Discipline = discipline;
 		IsLoaded = true;
 	}
 
@@ -161,6 +167,8 @@ public static class UnitCatalog
 	public static UnitTraits TraitsFor(byte id) => id < Traits.Length ? Traits[id] : default;
 
 	public static FlightTraits FlightTraitsFor(byte id) => id < FlightTraits.Length ? FlightTraits[id] : default;
+
+	public static FireDisciplineTraits DisciplineFor(byte id) => id < Discipline.Length ? Discipline[id] : default;
 
 	public static string NameOf(byte id) => Definition(id)?.Name.ToString() ?? $"#{id}";
 

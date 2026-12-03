@@ -1,7 +1,8 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0 built (§5): the `--unit-pacing` switch, the counters and the baseline at `df5a6a6`.**
-Planned from the code at `715beb5`. Extends the unit HTN of
+Status: **E0–E1 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+`df5a6a6`; fire discipline and reaction time under `--unit-pacing on`.** Planned from the code at
+`715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
 [`engagement/fire_model.py`](engagement/fire_model.py), which mirrors the engine rules it models
@@ -33,7 +34,7 @@ what units in one group do (§4.6).
 
 | Proposal | Feasible | Verdict |
 |---|---|---|
-| 1a. Short bursts | Yes; engine half only | **The largest single lever.** A rifleman holds the trigger down for as long as it sees a target: 5.88 rounds/s sustained. Bursts of 4 with a 1 s mean pause are 2.51 rounds/s, 43 % of it, for every unit and at every range. No domain change. |
+| 1a. Short bursts | Yes; engine half only | **The largest single lever.** A rifleman holds the trigger down for as long as it sees a target: 5.88 rounds/s sustained. Bursts of 4 with a 1 s mean pause, the reload inside a pause, are 2.74 rounds/s, 47 % of it, for every unit and at every range. No domain change. |
 | 1b. More time in cover | Yes, with one known risk | Crouching behind a low wall between bursts uses the posture of TACTICS T3; units then show themselves for about 38 % of the time they fight from such a wall, not all of it. The risk is the one T4 hit with the sniper: a crouched eye loses its target, and the plan oscillates (§4.3). |
 | 1c. Fewer rounds, no resupply trips | Yes, but weak alone | A load caps how long a unit can fire, not how hard: today's 210 rounds last 36 s of full-auto fire, and a cut to 150 or 120 leaves the first 26 or 20 s of contact — the part that kills players — exactly as it is. With bursts, 210 rounds last 84 s, so the cut has to follow 1a to mean anything. A unit that runs dry today stands in the open aiming and firing nothing; it needs a behaviour, and the commander needs to know its squad is dry (§4.4). |
 | 2. Dangerous but fewer hits | Yes; engine half only | **A cone alone cannot do both.** What kills a player is the number of units with a line to them times each unit's hit rate (§2.2). Any per-unit setting that makes six units fair makes one unit harmless. The proposal: at most *K* units (2) may aim to hit one player at a time — *hit tokens* — and the rest aim at a ring 0.7–1.6 m round the player, so their rounds crack past and strike beside them; a token holder's aim settles over 1.5 s (§4.2). |
@@ -82,13 +83,13 @@ Seconds of exposure to kill a standing player (4.954 hits), by how many units ha
 | Model | 20 m ×1 | 20 m ×3 | 20 m ×6 | 30 m ×1 | 30 m ×3 | 30 m ×6 |
 |---|---|---|---|---|---|---|
 | **Today: full auto, 2.5°** | 1.24 | 0.41 | **0.21** | 2.55 | 0.85 | **0.43** |
-| Bursts, 2.5° | 2.91 | 0.97 | 0.49 | 5.99 | 2.00 | 1.00 |
-| Bursts, 4° | 6.80 | 2.27 | 1.13 | 15.17 | 5.06 | 2.53 |
-| Bursts, 2.5°, 2 hit tokens | 2.91 | 1.46 | 1.46 | 5.99 | 2.99 | 2.99 |
-| Bursts, 2.5°, 1 hit token | 2.91 | 2.91 | 2.91 | 5.99 | 5.99 | 5.99 |
+| Bursts, 2.5° | 2.67 | 0.89 | 0.45 | 5.49 | 1.83 | 0.91 |
+| Bursts, 4° | 6.23 | 2.08 | 1.04 | 13.90 | 4.63 | 2.32 |
+| Bursts, 2.5°, 2 hit tokens | 2.67 | 1.34 | 1.34 | 5.49 | 2.74 | 2.74 |
+| Bursts, 2.5°, 1 hit token | 2.67 | 2.67 | 2.67 | 5.49 | 5.49 | 5.49 |
 
 Read down a column: every model but the token ones scales with the number of shooters. Bursts at 4°
-still let six units at 30 m kill in 2.5 s, while one unit at 30 m needs fifteen seconds — a unit
+still let six units at 30 m kill in 2.3 s, while one unit at 30 m needs fourteen seconds — a unit
 alone stops mattering. With two tokens, one unit is exactly as dangerous as it is with bursts
 alone, and six are no worse than two. The figures are for a player standing still in the open; a
 moving player, cover, and the settle of §4.2 all lengthen them.
@@ -129,11 +130,11 @@ moving player, cover, and the settle of §4.2 all lengthen them.
 
 | | |
 |---|---|
-| Data | `UnitDefinition`: `BurstRoundsMin`/`Max`, `BurstPauseSecondsMin`/`Max`, `ReactionSecondsMin`/`Max`. Zero bursts is today's trigger, which is what a file that says nothing gets. Rifleman 3–5 rounds, 0.7–1.3 s; heavy gunner at a target it sees 6–10 rounds, 0.8–1.5 s (its `SuppressPoint` rhythm at places is the planner's and stays); sniper, operative and vehicles 0. |
-| Pure half | `Scripts/Sim/FireDiscipline.cs`: a state per unit (phase ready · burst · pause, rounds left in the burst, the tick the pause ends, burst index) and `Step(ref state, traits, seed, tick, wantsFire, fired)` → whether to pull the trigger. A burst ends at its count or when the target goes; the pause starts when the burst ends; a reload falls inside a pause when it can. `FireDisciplineTests` in `Tests/`. |
+| Data | `UnitDefinition`: `BurstRoundsMin`/`Max`, `BurstPauseSecondsMin`/`Max`, `ReactionSecondsMin`/`Max`, `TargetLostSeconds` (2 s), and §4.6's `FireReactionSecondsMin`/`Max`. Zero bursts is today's trigger, which is what a file that says nothing gets. Rifleman 3–5 rounds, 0.7–1.3 s; heavy gunner at a target it sees 6–10 rounds, 0.8–1.5 s (its `SuppressPoint` rhythm at places is the planner's and stays); sniper, operative and vehicles 0. |
+| Pure half | `Scripts/Sim/FireDiscipline.cs`: a state per unit (phase ready · reacting · burst · pause, rounds left in the burst, the tick the phase ends, burst index, its target, and the last player it had and when) and `Step(ref state, traits, owner, tick, wantsFire, target, magazine, carried)` → hold, fire or reload, with `Shot` after each round that leaves. A burst ends at its count, when the magazine empties, or when the target goes or changes; the pause starts when the burst ends; a reload falls inside a pause when fewer rounds are left than the shortest burst and more are carried; a magazine shorter than the burst drawn fires what it has and ends the burst there. `FireDisciplineTests` in `Tests/`. |
 | Engine half | `ServerFire`: `pullingTrigger &= discipline` for a planning unit. Applies to a target and to a place alike, so React, the drill's base and holders and an escort's covering fire all burst — except a place under the gunner's `SuppressPoint`, which the planner already paces (1 s on, 1 s off). |
-| Reaction | A new target — `TargetOwnerId` changing to a player — starts a pause of the seeded reaction time (0.3–1.0 s) before the first burst: a unit that sees a player is seen to notice them, and six units that see one player at once open fire over most of a second rather than on one tick. |
-| Effect | 5.88 → 2.51 rounds/s a rifleman (bursts of 4, 1.0 s mean). Time to kill, row 2 of §2.2. |
+| Reaction | A new target — a player other than the last one the unit had, or the same one after more than `TargetLostSeconds` without them — starts the seeded reaction time (0.3–1.0 s, per unit and tick) before the first burst; a shorter loss resumes where it was. A place is not a new target. A unit that sees a player is seen to notice them, and six units that see one player at once open fire over most of a second rather than on one tick. |
+| Effect | 5.88 → 2.74 rounds/s a rifleman (bursts of 4, 1.0 s mean, the reload inside a pause). Time to kill, row 2 of §2.2. |
 
 ### 4.2 Hit tokens and the miss ring — proposal 2
 
@@ -169,7 +170,7 @@ beside the player. The guard is what lets the ring stay tight enough to sound da
 | | |
 |---|---|
 | What | A unit in a spot behind a low wall (`CoverSpot.Low`) under `HoldCover`, `HoldPointCover`, `ReturnFire`, `DrillHold` or `DrillFirePosition` crouches through its discipline's pause and stands `RiseSeconds` (0.3 s) before its next burst. `GuardBuilder` does not: an escort stands watch by design (TACTICS.md §5.10). The planner's own `Intent.Crouch` still wins. Engine half: `crouch = plan.Intent.Crouch || (discipline.Down && unit in a low spot)`. |
-| Exposure | A 1.0 s mean pause crouched, a 0.3 s rise, a burst of 4 at 600 rpm (0.3 s): shown 0.6 s in 1.6 s, 38 %. Today 100 %. The player gets windows to shoot back in, and sees each unit come up before it fires. The rise lengthens the cycle, so a unit in the rhythm fires 2.11 rounds/s rather than §4.1's 2.51. |
+| Exposure | A 1.0 s mean pause crouched, a 0.3 s rise, a burst of 4 at 600 rpm (0.3 s): shown 0.6 s in 1.6 s, 38 %. Today 100 %. The player gets windows to shoot back in, and sees each unit come up before it fires. The rise lengthens the cycle, so a unit in the rhythm fires 2.33 rounds/s rather than §4.1's 2.74. |
 | Risk | A crouched eye (0.85 m) does not see over the wall it hides behind, so a scan during the pause finds no target, Contact goes from own, and the plan leaves "engage from cover" — the loop T4 found with the sniper (TACTICS.md §5.3, "React to fire"). Fix: `AcquireTarget` keeps the target it has, without a ray, while the unit's crouch is the discipline's and the pause has not ended, and measures from the standing eye when it does look — as `UnitCoverQuery` fires from the standing eye already (TACTICS.md §5.8). A domain test and a scenario check the loop does not start. |
 | Seeking cover first | Under micro-autonomy, a rifleman under an attack, a defend or no order whose target is beyond `CoverFirstMeters` (20 m) and who has a cover spot in reach (`Cover` ≠ none) fires one burst and goes to it, rather than standing in the open between bursts — today "engage from cover" walks there firing, which §4.1 and the walking cone of §4.2 already make less dangerous. A change to `HoldCover`'s operator, no new condition. Whether `UnitCoverSearchMeters` (10 m) should grow is decided on E0's measure of time spent in cover. |
 
@@ -179,14 +180,14 @@ Read as: units carry fewer rounds, and running low does not send a unit off to r
 
 | MaxRounds | Seconds of fire, full auto | Seconds of fire, bursts of 4 / 1.0 s |
 |---|---|---|
-| 210 (today) | 36 | 84 |
-| 150 | 26 | 60 |
-| 120 | 20 | 48 |
-| 90 | 15 | 36 |
+| 210 (today) | 36 | 77 |
+| 150 | 26 | 55 |
+| 120 | 20 | 44 |
+| 90 | 15 | 33 |
 
 | | |
 |---|---|
-| Order | After §4.1: with bursts, today's load lasts 2.3 times as long, so the number is set on E0's measure of rounds fired per unit life, which nothing records yet. 90 rounds keeps today's 36 s of fire exactly; 120 gives 48 s and 150 gives 60 s, each second carrying 43 % of today's rounds. The starting point is 120. E-D5. |
+| Order | After §4.1: with bursts, today's load lasts 2.1 times as long, so the number is set on the rounds fired per unit life that E0 counts (§5, E0: a mean of 45 and at most 150 at `df5a6a6`, without bursts). 90 rounds gives 33 s, about today's 36 s; 120 gives 44 s and 150 gives 55 s, each second carrying 47 % of today's rounds. The starting point is 120. E-D5. |
 | No trips | Under htn, `AmmoLow` leaves the rule that sets `Wounded` (`UnitDomain.cs:1415`–`1417`): health still sends a unit for resupply; rounds alone do not. Rearming inside a source's reach stays as it is (`ServerResupply`): it is a rule of the game, not a decision. |
 | Dry | A unit with no rounds and not reloading is *dry*: `UnitFact.Dry`, the one fact this plan adds. Under micro-autonomy: `AcquireTarget` gives a dry unit no target, so it never stands in the open to fight with nothing to fire and keeps to its order's movement with its squad; a "dry" method below Retreat — [MicroAutonomy=on ∧ Doctrine≠none ∧ Dry ∧ Cover≠none] `TakeCover` {Dry}, crouched once in its spot — takes it behind cover when there is some in reach; and the engine half leaves it out of the members it hands `DrillRoles.Assign`, so a drill never makes a dry unit its base. Off, it does as today. About six conditions with the executing ones. |
 | The squad | `ForceRatio.Strength` counts a dry unit at `DryStrengthShare` (0.25) of itself. A squad that has fired its load then looks depleted to the commander, whose existing Resupply/Refill (HTN_BOTS.md §5.3, H5) pulls it back to a truck or home as a squad. That is the only way back to rounds, and it gives the ground force a lull between pushes. E-D4. |
@@ -216,7 +217,7 @@ Read as: units carry fewer rounds, and running low does not send a unit off to r
 
 | | |
 |---|---|
-| Reaction to fire | `plan.SenseFire` sees a near miss or a hit from the round's tick plus a seeded `FireReactionSeconds` (0.15–0.6 s) per unit and window, not on the tick: units flinch one after another. |
+| Reaction to fire | `plan.SenseFire` sees a near miss or a hit from the window's first round's tick plus a seeded `FireReactionSeconds` (0.15–0.6 s) per unit and window, not on the tick: units flinch one after another. The delay is the engine half's (`UnitManager.FeltFire` hands the plan no fire until it has passed); the domain is unchanged, and the rest of the engine — cover searches, the drill, a gunner's list — knows of the fire at once, as before. |
 | First fire | §4.1's reaction time. |
 | Grenades | Under htn, `ServerThrow` checks and writes `GrenadeClaims` as `ThrowAtHidden` does: one grenade per player per 4 s, side-wide. `SquadGrenadeSeconds` (8 s): one throw per board squad in that time, whichever path throws. A unit's own interval is 6 s ± 2 s, seeded, not 6 s flat. Legacy is unchanged. |
 | The drill's holders | In bound, grenades and the rush, a holder fires only in its own bursts (§4.1), and only the half of the holders whose parity matches the bound's serial (`DrillIntent.BoundSerial`): half the holders cover one bound, the other half the next. |
@@ -377,6 +378,93 @@ within the trait's range, seeded the same twice; a burst ends with its target; a
 pause). Done when, in `pacing_squad_vs_stationary`, a rifleman's mean rate over the fight is
 2.3–2.7 rounds/s, the first unit round comes at least 0.3 s after the first unit sees the seat, and
 units near-missed by one round start reacting on different ticks.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4562 passed, 0 failed (4539 at E0; 23 new: 20 in `FireDisciplineTests`, one each
+    in `FireMemoryTests`, `AgentEventTests` and `ScenarioTests`). `dotnet build Gdpyr.csproj`:
+    0 warnings, 0 errors. The tests that count allocated bytes on a thread (`*_AllocateNothing`)
+    failed in some full runs while five game servers shared the machine — on this tree with
+    `FireDisciplineTests` left out as well (`MarksmanTests` and `SquadBoardTests`, one run of six)
+    — and pass when run alone (eight of eight).
+  - **What is built.** `Scripts/Sim/FireDiscipline.cs` (traits, state, `Step`, `Shot`,
+    `FeelsFire`); the traits on `UnitDefinition` and `UnitCatalog.DisciplineFor`; `Unit.Discipline`;
+    `ServerFire` asks `Step` for a planning unit under `--unit-pacing on` unless it fires at a place
+    under the gunner's `SuppressPoint`, and tells it of each round with `Shot`; `FeltFire` holds
+    the plan's fire back until the unit's reaction to the window's first round has passed
+    (`FireMemory.FirstTick` is that round's tick). Rifleman 3–5 rounds, 0.7–1.3 s; heavy gunner
+    6–10 rounds, 0.8–1.5 s; both react in 0.3–1.0 s to a new player and 0.15–0.6 s to fire. Every
+    other unit's file sets none of it and fires as today, as does every unit with the switch off.
+  - **The tests test something.** Seventeen rules of `FireDiscipline` removed one at a time — the
+    burst's count, the pause, each seed's unit and the burst's index, the end of a burst with its
+    target, with a change of target and with the magazine, the reload in a pause and its
+    threshold, the reaction, the 2 s gap both ways, a reaction that would cut a longer pause short,
+    the reaction to fire — each failed between one and eight of the 35 tests of `FireDiscipline`
+    and `FireMemory` (`docs/engagement/e1-mutations.txt`). The first run left two passing — the
+    pause's seed without the unit, and a reaction cutting a longer pause short — and two tests were
+    added for them.
+  - **Decisions settled.**
+    - *E-D1*: with micro-autonomy off too. `ServerFire` reads the switch and the plan, not the
+      unit's mode.
+    - *E-D7*: a person's units too. The traits are on `UnitDefinition`, which both strategist seats
+      share, and the discipline applies to every planning unit, whoever ordered it.
+    - *The rifleman's burst and pause, the heavy gunner's at a target, everything else 0*: as
+      recommended.
+    - *Reaction time*: 0.3–1.0 s, per (unit, tick of the sighting).
+    - *What counts as a new target*: a player other than the last one the unit had, or the same
+      one after more than `TargetLostSeconds` (2 s) without them; a shorter loss resumes where the
+      discipline was. A place is not one. The peeking seat of the scenarios below ducks 2.5 s, so
+      each of its peeks is noticed afresh.
+    - *`FireReactionSeconds`*: 0.15–0.6 s, per (unit, window): the delay is drawn over the
+      window's first round's tick, so a unit reacts to a burst once, not to each round of it.
+    - *A short magazine*: reloaded in a pause when fewer rounds are left than the shortest burst
+      and more are carried; otherwise fired out, the burst ending when the magazine does.
+  - **Scenarios**, seeds 1–3 each, on and off from the same build:
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_fire_discipline`: a rifleman's rate over the fight, rounds/s | 2.26–2.53 (1.85–2.31 in a run before the claims were added) | 10.9–11.4 |
+    | … first unit round after the first unit saw the seat, s | 2.85–2.95 | 0 |
+    | … the seat's first hit after it was first seen, s | 3.1–3.4 | 2.6–2.8 |
+    | … unit rounds at the seat · hits · near misses | 38–73 · 4–5 · 27–53 | 42–58 · 4–5 · 16–28 |
+    | `pacing_reaction_to_fire`: `fire_felt` delays, s | 0.15–0.6; 8–9 different values in 9 a seed | one tick (0.017) every time |
+    | `pacing_squad_takes_node`: a rifleman's rate over the fight, rounds/s | 2.89–2.96 | 7.29–7.38 (E0, `df5a6a6`) |
+
+    `pacing_fire_discipline` passes on and fails off on the rate and the first round, and on
+    nothing else; `pacing_reaction_to_fire` passes on and fails off on the delay's minimum and
+    its distinct values.
+    In `pacing_reaction_to_fire` the round passes two units each time; of the 15 windows in the
+    three seeds, 12 were felt by both, on ticks 1–12 apart, and three by one.
+  - **`pacing_squad_vs_stationary` under on fails** `pacing.rounds_at` and `pacing.fire_rate` in
+    seed 3. The six riflemen see the seat standing on the round's first tick and each throws a
+    grenade within 0.15 s; it crouches behind the wall, out of their sight, before their
+    reaction (0.3–1.0 s) ends. When it rises 2.5 s later they react to it afresh, and the grenades
+    kill it 3 s after they were thrown, before a burst. Seeds 1 and 2 put one and two rounds at it.
+    Off, the riflemen put 15–18 rounds at it in the first moment and kill it with their rifles when
+    it rises, before the grenades go off (E0's table). E3 rations those grenades; until then the
+    scenario is E0's, run off.
+  - **Off is unchanged.** With the switch off `paced` is false, so `ServerFire` takes the path it
+    took before, and `FeltFire` returns `FiredUpon.KindAt` as `SenseFire` was given before; the
+    only difference is a `fire_felt` record, with a delay of one tick. Legacy units have no plan and reach
+    neither.
+  - **Differences from the plan above.**
+    - *The rate claim moved, and its band.* At 25 m the riflemen's grenades decide the stationary
+      fight (above), so the rate and first-round claims are in a scenario of their own,
+      `pacing_fire_discipline`: the same seat and wall, the riflemen at 35 m, beyond the 28 m a
+      unit throws (`GrenadeSim.MaxThrowMeters`). The plan's 2.3–2.7 was the sustained rate, from a
+      model that counted the reload after the pause rather than inside it (2.51); the design puts
+      it inside, and the model now says 2.74 (§2.2, §4.1). The sustained rate is
+      `FireDisciplineTests`' claim (2.55–2.85 over a minute with a target in sight, 2.72 over twenty
+      units, through `WeaponSim`). The scenario's is the rate over a fight, which counts each
+      reaction as time with a target and no round; its band is 1.5–3.0, which off (11) is far
+      outside.
+    - *The reaction to fire is the engine half's*, in `UnitManager.FeltFire`, not in
+      `UnitDomain.SenseFire`: the plan is handed the fire once the delay has passed. The domain,
+      its conditions and `UnitHtnTests` are unchanged.
+    - *`Step` returns hold, fire or reload*, and `Shot` is told of each round, rather than one call
+      that returns whether to pull: the reload in a pause is the discipline's to ask for.
+    - *New on the stream*: `fire_felt` (38) — unit, tier, the worst fire, the delay, where — sent once
+      per unit and window; and the harness's `distinct` aggregate, the number of different values
+      of an event's field.
 
 ### E2 — Hit tokens, the miss ring, the settle (2 days)
 

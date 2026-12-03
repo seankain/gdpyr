@@ -65,6 +65,12 @@ public struct FireMemory
 	public uint LastTick;
 
 	/// <summary>
+	/// The tick of this window's first round: with the unit, the seed of how long it takes
+	/// to feel it (docs/ENGAGEMENT.md §4.6, <see cref="FireDiscipline.FeelsFire"/>).
+	/// </summary>
+	public uint FirstTick;
+
+	/// <summary>
 	/// The tick of the latest round that hit, in any window; 0 for none this life. What
 	/// tells a unit whose cap on reacting is spent that it has been hit since
 	/// (docs/TACTICS.md §5.1), which a near miss in a window that already holds a hit does not.
@@ -116,6 +122,7 @@ public static class FiredUpon
 			uint lastHit = memory.LastHitTick;
 			memory = default;
 			memory.LastHitTick = lastHit;
+			memory.FirstTick = tick;
 		}
 
 		if (kind == FireKind.Hit)

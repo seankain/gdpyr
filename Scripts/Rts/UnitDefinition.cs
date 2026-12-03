@@ -210,6 +210,66 @@ public partial class UnitDefinition : Resource
 	public int SuppressTicks => WeaponStats.SecondsToTicks(SuppressSeconds);
 
 	/// <summary>
+	/// Fire discipline (docs/ENGAGEMENT.md §4.1), under <c>--unit-pacing on</c> and
+	/// <c>--bot-ai htn</c>: the fewest and most rounds in one burst. Zero is today's
+	/// trigger, held for as long as there is something to fire at, which is what a file
+	/// that says nothing gets: the sniper, the operative and the vehicles.
+	/// </summary>
+	[Export]
+	public int BurstRoundsMin;
+
+	/// <inheritdoc cref="BurstRoundsMin"/>
+	[Export]
+	public int BurstRoundsMax;
+
+	/// <summary>The shortest and longest pause between two bursts [s] (§4.1).</summary>
+	[Export]
+	public float BurstPauseSecondsMin;
+
+	/// <inheritdoc cref="BurstPauseSecondsMin"/>
+	[Export]
+	public float BurstPauseSecondsMax;
+
+	/// <summary>
+	/// How long it takes to open fire on a player it has newly seen [s] (§4.1): a unit
+	/// that sees a player is seen to notice them, and six that see one at once open fire
+	/// over most of a second. Zero fires on the tick.
+	/// </summary>
+	[Export]
+	public float ReactionSecondsMin;
+
+	/// <inheritdoc cref="ReactionSecondsMin"/>
+	[Export]
+	public float ReactionSecondsMax;
+
+	/// <summary>
+	/// How long it takes to feel a round that came near it [s] (§4.6): a group near-missed
+	/// by one round flinches one after another. Zero feels it on the tick.
+	/// </summary>
+	[Export]
+	public float FireReactionSecondsMin;
+
+	/// <inheritdoc cref="FireReactionSecondsMin"/>
+	[Export]
+	public float FireReactionSecondsMax;
+
+	/// <summary>How long a player may go unseen before it is noticed afresh [s] (§4.1).</summary>
+	[Export]
+	public float TargetLostSeconds = 2f;
+
+	/// <summary>The discipline's view of this unit (<see cref="FireDiscipline"/>).</summary>
+	public FireDisciplineTraits ToFireDiscipline() => new(
+		BurstRoundsMin,
+		BurstRoundsMax,
+		WeaponStats.SecondsToTicks(BurstPauseSecondsMin),
+		WeaponStats.SecondsToTicks(BurstPauseSecondsMax),
+		WeaponStats.SecondsToTicks(ReactionSecondsMin),
+		WeaponStats.SecondsToTicks(ReactionSecondsMax),
+		WeaponStats.SecondsToTicks(FireReactionSecondsMin),
+		WeaponStats.SecondsToTicks(FireReactionSecondsMax),
+		WeaponStats.SecondsToTicks(TargetLostSeconds));
+
+	/// <summary>
 	/// Rounds it carries for its weapon (<see cref="Ammunition"/>, docs/NETCODE.md
 	/// §10.7): every round that leaves the muzzle spends one, whatever the magazine
 	/// says, and inside a friendly supply source's reach — a barracks' ring, a supply
