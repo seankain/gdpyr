@@ -292,6 +292,39 @@ public class SquadBoardTests
 	}
 
 	[Fact]
+	public void ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh()
+	{
+		const int Interval = SimConfig.TickRate * 8;
+		var board = new SquadBoard(squads: 1);
+		int squad = Order(board, 100, Bot, OrderKind.Attack, There, 11, 12);
+
+		Assert.True(board.MayThrowGrenade(squad, 1000, Interval));
+		board.NoteGrenade(squad, 1000);
+		Assert.False(board.MayThrowGrenade(squad, 1000, Interval));
+		Assert.False(board.MayThrowGrenade(squad, 1000 + Interval - 1, Interval));
+		Assert.True(board.MayThrowGrenade(squad, 1000 + Interval, Interval));
+
+		// A unit in no squad is held by nobody, and noting its throw holds nobody either.
+		Assert.True(board.MayThrowGrenade(-1, 1001, Interval));
+		board.NoteGrenade(-1, 1001);
+		Assert.True(board.MayThrowGrenade(-1, 1002, Interval));
+
+		// Its squad gone, the slot holds nobody; a new squad in it has thrown nothing.
+		board.Leave(11);
+		board.Leave(12);
+		Assert.True(board.MayThrowGrenade(squad, 1001, Interval));
+		board.NoteGrenade(squad, 1001);
+		Assert.True(board.MayThrowGrenade(squad, 1002, Interval));
+		squad = Order(board, 1002, Human, OrderKind.Move, Vector3.Zero, 13);
+		Assert.True(board.MayThrowGrenade(squad, 1003, Interval));
+
+		board.NoteGrenade(squad, 1003);
+		board.Clear();
+		squad = Order(board, 1004, Bot, OrderKind.Attack, There, 14);
+		Assert.True(board.MayThrowGrenade(squad, 1005, Interval));
+	}
+
+	[Fact]
 	public void OrdersAndDeaths_AllocateNothing()
 	{
 		var board = new SquadBoard();

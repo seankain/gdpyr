@@ -71,6 +71,15 @@ public struct Squad
 
 	/// <summary>The last tick an order formed it or added to it. The least recent is the one a full board recycles.</summary>
 	public uint OrderedTick;
+
+	/// <summary>
+	/// The tick one of its units last threw a grenade on, by either path (docs/ENGAGEMENT.md
+	/// §4.6). Meaningful only with <see cref="HasThrown"/>.
+	/// </summary>
+	public uint LastGrenadeTick;
+
+	/// <summary>Whether one of its units has thrown a grenade since it was formed.</summary>
+	public bool HasThrown;
 }
 
 /// <summary>
@@ -280,6 +289,35 @@ public sealed class SquadBoard
 		_squads[squad].StagingPoint = point;
 		_squads[squad].HasStaging = true;
 		return true;
+	}
+
+	/// <summary>
+	/// Whether a unit of <paramref name="squad"/> may throw a grenade on <paramref name="tick"/>
+	/// (docs/ENGAGEMENT.md §4.6): none of its units has within <paramref name="intervalTicks"/>.
+	/// A unit in no squad (-1) may, and so may one of a squad that has thrown nothing: a squad
+	/// opens, and closes, with no throw noted.
+	/// </summary>
+	public bool MayThrowGrenade(int squad, uint tick, int intervalTicks)
+	{
+		if (squad < 0 || squad >= _squads.Length || !_squads[squad].HasThrown)
+		{
+			return true;
+		}
+
+		uint last = _squads[squad].LastGrenadeTick;
+		return tick < last || tick - last >= (uint)Math.Max(intervalTicks, 0);
+	}
+
+	/// <summary>Records that a unit of <paramref name="squad"/> threw a grenade on <paramref name="tick"/>. Nothing for a squad not on the board.</summary>
+	public void NoteGrenade(int squad, uint tick)
+	{
+		if (squad < 0 || squad >= _squads.Length || !_squads[squad].Active)
+		{
+			return;
+		}
+
+		_squads[squad].LastGrenadeTick = tick;
+		_squads[squad].HasThrown = true;
 	}
 
 	/// <summary>Takes a unit out of its squad. Returns false when it was in none.</summary>

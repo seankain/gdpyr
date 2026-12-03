@@ -1,0 +1,22 @@
+# ENGAGEMENT E3 (docs/ENGAGEMENT.md §5): each rule of the grenade rationing in Scripts/Sim/Grenades.cs,
+# Scripts/Sim/Htn/SquadBoard.cs and the traits in Scripts/Sim/Htn/UnitDomain.cs removed in turn, then
+# dotnet test --filter 'FullyQualifiedName~GrenadeTests|FullyQualifiedName~SquadBoardTests|FullyQualifiedName~ThrowGrenadeTests'
+# (112 tests). Each line: the mutant, [(result, failed, passed)], the tests that failed.
+squad: no interval: [('Failed!', '1', '111')] ['ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh']
+squad: interval one tick long: [('Failed!', '1', '111')] ['ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh']
+squad: a gone squad noted: [('Failed!', '1', '111')] ['ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh']
+squad: no squad is held: [('Failed!', '1', '111')] ['ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh']
+squad: throw not noted: [('Failed!', '1', '111')] ['ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh']
+squad: tick not noted: [('Failed!', '1', '111')] ['ASquadThrowsOneGrenadeAnInterval_AndANewSquadInItsSlotStartsAfresh']
+interval: no spread: [('Failed!', '1', '111')] ['ARationedInterval_IsSixSecondsGiveOrTakeTwo_TheSameForTheSameThrow_AndSpreadAcrossUnits']
+interval: not by throw: [('Failed!', '1', '111')] ['ARationedInterval_IsSixSecondsGiveOrTakeTwo_TheSameForTheSameThrow_AndSpreadAcrossUnits']
+interval: not by unit: [('Failed!', '1', '111')] ['ARationedInterval_IsSixSecondsGiveOrTakeTwo_TheSameForTheSameThrow_AndSpreadAcrossUnits']
+interval: top end not drawn: [('Failed!', '1', '111')] ['ARationedInterval_IsSixSecondsGiveOrTakeTwo_TheSameForTheSameThrow_AndSpreadAcrossUnits']
+interval: spread unclamped: [('Failed!', '1', '111')] ['ARationedInterval_IsSixSecondsGiveOrTakeTwo_TheSameForTheSameThrow_AndSpreadAcrossUnits']
+ready: interval ignored: [('Failed!', '2', '110')] ['ARationedUnit_WaitsItsOwnInterval_AfterItsOwnThrow', 'BotsAndUnitsPaceThemselves']
+ready: hand ignored: [('Failed!', '1', '111')] ['ARationedUnit_WaitsItsOwnInterval_AfterItsOwnThrow']
+ready: old form loses its 6 s: [('Failed!', '2', '110')] ['ARationedUnit_WaitsItsOwnInterval_AfterItsOwnThrow', 'BotsAndUnitsPaceThemselves']
+claim: contact keyed by where: [('Failed!', '1', '111')] ['AReflexThrowAtAPlayer_ClaimsThePlayer_WhereverTheyAreSeen_ForFourSeconds']
+claim: 2 s: [('Failed!', '1', '111')] ['TheRations_AreOneGrenadeASquadIn8s_AndAUnitsOwnWaitOf6sGiveOrTake2s']
+traits: squad 4 s: [('Failed!', '1', '111')] ['TheRations_AreOneGrenadeASquadIn8s_AndAUnitsOwnWaitOf6sGiveOrTake2s']
+traits: unit 6 s flat: [('Failed!', '1', '111')] ['TheRations_AreOneGrenadeASquadIn8s_AndAUnitsOwnWaitOf6sGiveOrTake2s']

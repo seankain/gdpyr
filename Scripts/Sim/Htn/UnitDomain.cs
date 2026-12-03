@@ -572,6 +572,22 @@ public readonly struct UnitPlanTraits
 	/// <summary>How long a holder keeps its token before a waiting unit may take it.</summary>
 	public readonly int TokenHoldTicks;
 
+	/// <summary>
+	/// Grenade rationing (docs/ENGAGEMENT.md §4.6): after one of a board squad's units throws,
+	/// how long before another of them may, whichever path throws.
+	/// </summary>
+	public readonly int SquadGrenadeTicks;
+
+	/// <summary>
+	/// A unit's own wait after a throw before it may throw again: this, give or take
+	/// <see cref="GrenadeIntervalSpreadTicks"/>, seeded per unit and throw
+	/// (<see cref="GrenadeSim.RationedIntervalTicks"/>).
+	/// </summary>
+	public readonly int GrenadeIntervalTicks;
+
+	/// <inheritdoc cref="GrenadeIntervalTicks"/>
+	public readonly int GrenadeIntervalSpreadTicks;
+
 	public UnitPlanTraits(float healthOkFraction, float healthCriticalFraction, float healthHysteresis,
 		float engagedFriendMeters, float paceAheadMeters, float paceResumeMeters, int paceMaxWaitTicks,
 		float postSpacingMeters, float postMinRadiusMeters, float postLeashShare, int underFireTicks,
@@ -587,7 +603,8 @@ public readonly struct UnitPlanTraits
 		int beltReserveRounds = 30, int suppressMaxTicks = SimConfig.TickRate * 8,
 		int suppressRetryTicks = SimConfig.TickRate * 8, int guardWalkMaxTicks = SimConfig.TickRate * 12,
 		float ammoLowFraction = 0.25f, int hitTokensPerTarget = 2, int hitTokensClose = 2, float tokenCloseMeters = 12f,
-		int tokenHoldTicks = SimConfig.TickRate * 3)
+		int tokenHoldTicks = SimConfig.TickRate * 3, int squadGrenadeTicks = SimConfig.TickRate * 8,
+		int grenadeIntervalTicks = SimConfig.TickRate * 6, int grenadeIntervalSpreadTicks = SimConfig.TickRate * 2)
 	{
 		HealthOkFraction = healthOkFraction;
 		HealthCriticalFraction = healthCriticalFraction;
@@ -635,6 +652,9 @@ public readonly struct UnitPlanTraits
 		HitTokensClose = Math.Max(hitTokensClose, 0);
 		TokenCloseMeters = MathF.Max(tokenCloseMeters, 0f);
 		TokenHoldTicks = Math.Max(tokenHoldTicks, 0);
+		SquadGrenadeTicks = Math.Max(squadGrenadeTicks, 0);
+		GrenadeIntervalTicks = Math.Max(grenadeIntervalTicks, 1);
+		GrenadeIntervalSpreadTicks = Math.Clamp(grenadeIntervalSpreadTicks, 0, GrenadeIntervalTicks - 1);
 	}
 
 	/// <summary>The token rules, for <see cref="HitTokens.Assign"/>.</summary>
@@ -661,7 +681,8 @@ public readonly struct UnitPlanTraits
 	/// suppresses for 8 s and then carries the order out for 8 s (§5.2). An escort walks to
 	/// its spot by a builder for 12 s at most before it covers it from where it stands (§5.10).
 	/// Two units a player hold hit tokens, at every range, for 3 s at a time
-	/// (docs/ENGAGEMENT.md §4.2).
+	/// (docs/ENGAGEMENT.md §4.2). Under <c>--unit-pacing on</c> a board squad throws one
+	/// grenade in 8 s, and a unit waits 4–8 s after its own (§4.6).
 	/// </summary>
 	public static UnitPlanTraits Default => new(
 		healthOkFraction: 0.6f,

@@ -908,6 +908,14 @@ public partial class UnitManager : Node
 	/// the low arc, with the unit's own cone, as its gun is. A reflex of the unit's
 	/// hands, like the trigger: the same under either AI, and whoever gave the order.
 	///
+	/// Under <c>--unit-pacing on</c> a planning unit's throws are rationed (docs/ENGAGEMENT.md
+	/// §4.6): it waits its own seeded interval after its last throw
+	/// (<see cref="GrenadeSim.RationedIntervalTicks"/>), leaves a player or a fired-from cell
+	/// another unit of its side threw at within <see cref="GrenadePlan.ClaimTicks"/> to that
+	/// throw (<see cref="GrenadeClaims"/>), and throws only if no unit of its board squad has
+	/// within <see cref="UnitPlanTraits.SquadGrenadeTicks"/>. A throw refused by any of these
+	/// spends nothing and restarts no interval.
+	///
 	/// Its own blast spares its own side (<c>CombatManager.Explode</c>), so a unit has
 	/// no friend near the target to mind.
 	/// </summary>
@@ -944,17 +952,33 @@ public partial class UnitManager : Node
 		Vector3 eye = unit.EyePosition;
 		var situation = new ThrowSituation(
 			hasGrenade: true,
-			ready: GrenadeSim.AiReady(unit.Grenades, tick),
+			ready: GrenadeReady(unit, tick),
 			distanceMeters: eye.DistanceTo(feet),
 			targetSpeed: new Vector2(targetVelocity.X, targetVelocity.Z).Length(),
 			targetInCover: suppressing || unit.AimsHigh,
 			endangersFriends: false);
 
+		// Rationed (docs/ENGAGEMENT.md §4.6): one grenade at a player in the air for the side,
+		// claimed as a throw at a hidden one is, and one a board squad in its interval.
+		bool rationed = RationsGrenades(unit);
+		long key = suppressing
+			? GrenadeCandidate.Fired(feet, tick).Key
+			: GrenadeCandidate.Contact(unit.TargetOwnerId, feet, tick).Key;
+		GrenadeClaims claims = _grenadeClaims[(int)unit.Team];
+
 		ProjectileStats round = WeaponCatalog.RoundFor(WeaponCatalog.HandGrenade);
-		if (!GrenadeSim.ShouldThrow(situation) || !GrenadeSim.TrySolve(eye, feet, round, out Vector3 aim)
+		if (!GrenadeSim.ShouldThrow(situation)
+			|| (rationed && (claims.IsClaimedByOther(key, tick, unit.UnitId) || SquadHoldsGrenade(unit, tick)))
+			|| !GrenadeSim.TrySolve(eye, feet, round, out Vector3 aim)
 			|| !GrenadeSim.TrySpend(ref unit.Grenades, tick, GrenadeSim.ThrowIntervalTicks))
 		{
 			return;
+		}
+
+		if (rationed)
+		{
+			claims.Claim(key, tick, unit.UnitId);
+			NoteSquadGrenade(unit, tick);
 		}
 
 		LaunchGrenade(unit, combat, tick, aim, situation.TargetInCover);

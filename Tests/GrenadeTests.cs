@@ -130,6 +130,73 @@ public class GrenadeTests
 		Assert.False(GrenadeSim.AiReady(GrenadeState.Full(0), 10_000));
 	}
 
+	[Fact]
+	public void ARationedUnit_WaitsItsOwnInterval_AfterItsOwnThrow()
+	{
+		GrenadeState state = GrenadeState.Full(3);
+		Assert.True(GrenadeSim.AiReady(state, 0, 400));
+		Assert.True(GrenadeSim.TrySpend(ref state, 100, GrenadeSim.ThrowIntervalTicks));
+
+		Assert.False(GrenadeSim.AiReady(state, 100 + 399, 400));
+		Assert.True(GrenadeSim.AiReady(state, 100 + 400, 400));
+
+		// The hand is still held to the wind-up, however short the interval.
+		Assert.False(GrenadeSim.AiReady(state, 100 + (uint)GrenadeSim.ThrowIntervalTicks - 1, 0));
+		Assert.True(GrenadeSim.AiReady(state, 100 + (uint)GrenadeSim.ThrowIntervalTicks, 0));
+		Assert.False(GrenadeSim.AiReady(GrenadeState.Full(0), 10_000, 0));
+
+		// The two-argument form is the old rule.
+		Assert.Equal(GrenadeSim.AiReady(state, 100 + (uint)GrenadeSim.AiThrowIntervalTicks - 1),
+			GrenadeSim.AiReady(state, 100 + (uint)GrenadeSim.AiThrowIntervalTicks - 1, GrenadeSim.AiThrowIntervalTicks));
+		Assert.False(GrenadeSim.AiReady(state, 100 + (uint)GrenadeSim.AiThrowIntervalTicks - 1));
+		Assert.True(GrenadeSim.AiReady(state, 100 + (uint)GrenadeSim.AiThrowIntervalTicks));
+	}
+
+	[Fact]
+	public void ARationedInterval_IsSixSecondsGiveOrTakeTwo_TheSameForTheSameThrow_AndSpreadAcrossUnits()
+	{
+		const int Mean = SimConfig.TickRate * 6;
+		const int Spread = SimConfig.TickRate * 2;
+		int lowest = int.MaxValue, highest = int.MinValue;
+		var seen = new HashSet<int>();
+		long sum = 0;
+		int n = 0;
+		for (int unit = 1; unit <= 200; unit++)
+		{
+			for (uint thrown = 1; thrown <= 10; thrown++)
+			{
+				int owner = OwnerId.ForUnit((ushort)unit);
+				int ticks = GrenadeSim.RationedIntervalTicks(owner, thrown, Mean, Spread);
+				Assert.Equal(ticks, GrenadeSim.RationedIntervalTicks(owner, thrown, Mean, Spread));
+				lowest = Math.Min(lowest, ticks);
+				highest = Math.Max(highest, ticks);
+				seen.Add(ticks);
+				sum += ticks;
+				n++;
+			}
+		}
+
+		// Both ends are drawn: 241 intervals, each about one throw in 241.
+		Assert.Equal(Mean - Spread, lowest);
+		Assert.Equal(Mean + Spread, highest);
+		Assert.InRange(sum / (double)n, Mean - 5, Mean + 5);
+		Assert.True(seen.Count > 225, $"{seen.Count} distinct intervals in {n}");
+
+		// Two units that threw on one tick come ready apart, and one unit's throws differ.
+		Assert.NotEqual(GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(1), 1, Mean, Spread),
+			GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(2), 1, Mean, Spread));
+		Assert.NotEqual(GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(1), 1, Mean, Spread),
+			GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(1), 2, Mean, Spread));
+
+		// No spread is the mean; a spread wider than the mean stops at zero.
+		Assert.Equal(Mean, GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(1), 1, Mean, 0));
+		Assert.Equal(Mean, GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(1), 1, Mean, -5));
+		for (uint thrown = 0; thrown < 100; thrown++)
+		{
+			Assert.InRange(GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(3), thrown, 10, 50), 0, 20);
+		}
+	}
+
 	[Theory]
 	[InlineData(0f, 0f)]
 	[InlineData(1.3f, -0.4f)]
@@ -791,6 +858,37 @@ public class GrenadeTests
 		claims.Claim(candidates[0].Key, Now, unitId: 5);
 		claims.Clear();
 		Assert.False(claims.IsClaimedByOther(candidates[0].Key, Now, 3));
+	}
+
+	[Fact]
+	public void TheRations_AreOneGrenadeASquadIn8s_AndAUnitsOwnWaitOf6sGiveOrTake2s()
+	{
+		Gdpyr.Sim.Htn.UnitPlanTraits traits = Gdpyr.Sim.Htn.UnitPlanTraits.Default;
+		Assert.Equal(SimConfig.TickRate * 8, traits.SquadGrenadeTicks);
+		Assert.Equal(SimConfig.TickRate * 6, traits.GrenadeIntervalTicks);
+		Assert.Equal(SimConfig.TickRate * 2, traits.GrenadeIntervalSpreadTicks);
+		Assert.Equal(SimConfig.TickRate * 4, GrenadePlan.ClaimTicks);
+	}
+
+	[Fact]
+	public void AReflexThrowAtAPlayer_ClaimsThePlayer_WhereverTheyAreSeen_ForFourSeconds()
+	{
+		// A rationed reflex throw claims its target by the contact's key, which is the player's
+		// alone: a second unit seeing them elsewhere a moment later is still refused.
+		int player = OwnerId.ForPeer(2);
+		long first = GrenadeCandidate.Contact(player, Hider, Now).Key;
+		long moved = GrenadeCandidate.Contact(player, Hider + new Vector3(9f, 0f, -4f), Now + 30).Key;
+		Assert.Equal(first, moved);
+		Assert.NotEqual(first, GrenadeCandidate.Contact(OwnerId.ForPeer(3), Hider, Now).Key);
+		Assert.NotEqual(first, GrenadeCandidate.Fired(Hider, Now).Key);
+
+		var claims = new GrenadeClaims(4);
+		claims.Claim(first, Now, unitId: 5);
+		Assert.True(claims.IsClaimedByOther(moved, Now + 30, 6));
+		Assert.True(claims.IsClaimedByOther(moved, Now + GrenadePlan.ClaimTicks - 1, 6));
+		Assert.False(claims.IsClaimedByOther(moved, Now + GrenadePlan.ClaimTicks, 6));
+		Assert.False(claims.IsClaimedByOther(moved, Now + 30, 5));
+		Assert.False(claims.IsClaimedByOther(GrenadeCandidate.Contact(OwnerId.ForPeer(3), Hider, Now).Key, Now + 30, 6));
 	}
 
 	[Fact]

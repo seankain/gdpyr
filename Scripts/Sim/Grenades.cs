@@ -169,9 +169,32 @@ public static class GrenadeSim
 	/// its last throw this life was <see cref="AiThrowIntervalTicks"/> ago. A person is
 	/// held only to <see cref="ThrowIntervalTicks"/>.
 	/// </summary>
-	public static bool AiReady(in GrenadeState state, uint tick) =>
+	public static bool AiReady(in GrenadeState state, uint tick) => AiReady(state, tick, AiThrowIntervalTicks);
+
+	/// <summary>
+	/// As <see cref="AiReady(in GrenadeState, uint)"/>, with the wait after the last throw
+	/// <paramref name="intervalTicks"/>: a rationed unit's own (<see cref="RationedIntervalTicks"/>).
+	/// </summary>
+	public static bool AiReady(in GrenadeState state, uint tick, int intervalTicks) =>
 		state.Count > 0 && tick >= state.NextThrowTick
-		&& (state.Thrown == 0 || tick >= state.LastThrowTick + (uint)AiThrowIntervalTicks);
+		&& (state.Thrown == 0 || tick >= state.LastThrowTick + (uint)Math.Max(intervalTicks, 0));
+
+	/// <summary>Salt for a rationed unit's interval, after the miss ring's (<c>MissRing.DriftSalt</c>).</summary>
+	internal const byte IntervalSalt = SimConfig.MaxWeaponDefinitions + 11;
+
+	/// <summary>
+	/// A unit's wait after its <paramref name="thrown"/>th grenade before it may throw again,
+	/// under <c>--unit-pacing on</c> (docs/ENGAGEMENT.md §4.6): uniform over
+	/// <paramref name="meanTicks"/> ± <paramref name="spreadTicks"/>, both ends included, seeded
+	/// by the unit and the throw, so units that threw on one tick do not come ready on one tick.
+	/// </summary>
+	public static int RationedIntervalTicks(int ownerId, uint thrown, int meanTicks, int spreadTicks)
+	{
+		int spread = Math.Clamp(spreadTicks, 0, Math.Max(meanTicks, 0));
+		int span = (2 * spread) + 1;
+		int offset = Math.Min((int)(Spread.Unit(Spread.Seed(ownerId, IntervalSalt, thrown)) * span), span - 1);
+		return meanTicks - spread + offset;
+	}
 
 	/// <summary>The direction a grenade leaves a player's hand in, looking along these angles.</summary>
 	public static Vector3 ThrowDirection(float yaw, float pitch) =>

@@ -120,6 +120,12 @@ def pacing_measures(events):
     first_nearest = [e["nearest"] for e in first if e["nearest"] >= 0]
     engaged = sum(u["engaged_seconds"] for u in riflemen)
     volleys = [e for e in events if e["event"] == "grenade_volley"]
+    unit_throws = [e for e in events if e["event"] == "grenade_thrown" and e["thrower"] < 0]
+    gaps = [(b["t"] - a["t"]) / TICK_RATE for a, b in zip(unit_throws, unit_throws[1:])]
+    own_gaps = []
+    for thrower in {e["thrower"] for e in unit_throws}:
+        own = [e["t"] for e in unit_throws if e["thrower"] == thrower]
+        own_gaps += [(b - a) / TICK_RATE for a, b in zip(own, own[1:])]
     tokens = [e for e in events if e["event"] == "hit_token"]
     given = [e for e in tokens if e["act"] == 1]
     return {
@@ -153,7 +159,9 @@ def pacing_measures(events):
         "ammunition-only trips": sum(1 for e in events if e["event"] == "ammo_trip"),
         "grenade volleys (a record per grenade from the 2nd)": len(volleys),
         "grenade volleys, most grenades in one": max((v["grenades"] for v in volleys), default=0),
-        "unit grenades thrown": sum(1 for e in events if e["event"] == "grenade_thrown" and e["thrower"] < 0),
+        "unit grenades thrown": len(unit_throws),
+        "unit grenades, shortest gap between two, s (E3)": min(gaps, default=None),
+        "unit grenades, shortest gap between one unit's two, s (E3)": min(own_gaps, default=None),
         "squad first contacts": len(first),
         "largest group within 5 m at first contact, max": max((e["largest_group"] for e in first), default=None),
         "largest group within 5 m at first contact, mean": (statistics.mean(e["largest_group"] for e in first)
