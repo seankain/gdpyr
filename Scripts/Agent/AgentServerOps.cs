@@ -159,6 +159,9 @@ public sealed partial class AgentServer
 			if (UnitManager.Instance is { } units)
 			{
 				writer.WriteString("unit_autonomy", MicroAutonomyNames.Name(units.AutonomyDefault));
+
+				// And whether they pace their fire (docs/ENGAGEMENT.md §5), for the same reason.
+				writer.WriteString("unit_pacing", UnitPacingNames.Name(units.Pacing));
 			}
 
 			// The map the round is on (docs/LEVEL_EDITOR.md §9.6): its catalog id, empty for a data map

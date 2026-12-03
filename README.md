@@ -254,11 +254,12 @@ Four more flags change the computer players the authority keeps around, and how 
 | `--bot-ai legacy\|htn` | what they decide with: the HTN planners of [`docs/HTN_BOTS.md`](docs/HTN_BOTS.md), the default, or the code from before them |
 | `--bot-kits default\|role` | what HTN ground bots carry besides their roster slot's primary ([`docs/LOADOUT.md`](docs/LOADOUT.md) §8): a kit for the primary's role, the default since L7 — rifle 4 magazines, 2 grenades, light vest; DMR 5, 1, none; launcher 3 pouches, 3 grenades, medium vest — or the default kit every bot carried before. Legacy bots carry the default kit either way, and so does a policy's seat |
 | `--unit-autonomy on\|off` | whether the strategist side's new units use tactics on their own ([`docs/TACTICS.md`](docs/TACTICS.md) §5.9); on by default since T8, and a strategist changes it in game; `off` is how units fought before the tactics |
+| `--unit-pacing on\|off` | whether the strategist side's units under `--bot-ai htn` pace their fire, spread out and ration grenades and rounds ([`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md)); off by default until E8. In E0 nothing reads it yet: the server reports it and counts how units fire either way |
 
 None is needed to get bots: the numbers default to `BotGroundForce` and `BotStrategists` in
 `Match/default_gamemode.tres` (6 and 1), the AI to its `BotAi` (htn since H6), the bots' kits to
-its `BotKits` (role since LOADOUT L7), and the units' micro-autonomy to its `UnitAutonomy` (on
-since TACTICS T8). `--bots 4`
+its `BotKits` (role since LOADOUT L7), the units' micro-autonomy to its `UnitAutonomy` (on
+since TACTICS T8), and their engagement pacing to its `UnitPacing` (off until ENGAGEMENT E8). `--bots 4`
 overrides only the ground force and leaves the strategists to the game mode. The training and
 evaluation scripts start their servers with `--bot-ai legacy` whatever the default is: the legacy
 bots are the baseline a policy is measured against ([`docs/TRAINING.md`](docs/TRAINING.md) §3,

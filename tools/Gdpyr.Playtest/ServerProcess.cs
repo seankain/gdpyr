@@ -35,7 +35,8 @@ public sealed class ServerProcess : IDisposable
 
 	public static async Task<ServerProcess> StartAsync(string godot, string projectDirectory, int agentPort,
 		int gamePort, int groundBots, int strategistBots, string logPath, string botAi = null,
-		string unitAutonomy = null, string botKits = null, string map = null, CancellationToken cancel = default)
+		string unitAutonomy = null, string botKits = null, string map = null, string unitPacing = null,
+		CancellationToken cancel = default)
 	{
 		var start = new ProcessStartInfo(godot)
 		{
@@ -78,6 +79,14 @@ public sealed class ServerProcess : IDisposable
 		{
 			start.ArgumentList.Add("--unit-autonomy");
 			start.ArgumentList.Add(unitAutonomy);
+		}
+
+		// Likewise whether units pace their fire: the game mode's (off until
+		// docs/ENGAGEMENT.md E8) unless the scenario or the command line says.
+		if (!string.IsNullOrEmpty(unitPacing))
+		{
+			start.ArgumentList.Add("--unit-pacing");
+			start.ArgumentList.Add(unitPacing);
 		}
 
 		// The catalog's default — the greybox — unless the scenario names a map

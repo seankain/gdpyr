@@ -44,6 +44,7 @@ public static class Program
 		string botAi = null;
 		string botKits = null;
 		string unitAutonomy = null;
+		string unitPacing = null;
 
 		for (int i = 0; i < args.Length; i++)
 		{
@@ -59,6 +60,7 @@ public static class Program
 				case "--bot-ai" when i + 1 < args.Length: botAi = args[++i]; break;
 				case "--bot-kits" when i + 1 < args.Length: botKits = args[++i]; break;
 				case "--unit-autonomy" when i + 1 < args.Length: unitAutonomy = args[++i]; break;
+				case "--unit-pacing" when i + 1 < args.Length: unitPacing = args[++i]; break;
 				case "--attach": attach = true; break;
 				case "--json": json = true; break;
 				case "--help":
@@ -95,7 +97,7 @@ public static class Program
 			{
 				Scenario scenario = Scenario.Load(path);
 				result = await RunAsync(scenario, godot, project, host, port, gamePort, token, attach,
-					traceDirectory, botAi, botKits, unitAutonomy).ConfigureAwait(false);
+					traceDirectory, botAi, botKits, unitAutonomy, unitPacing).ConfigureAwait(false);
 			}
 			catch (ScenarioException error)
 			{
@@ -135,7 +137,7 @@ public static class Program
 
 	private static async Task<ScenarioResult> RunAsync(Scenario scenario, string godot, string project,
 		string host, int port, int gamePort, string token, bool attach, string traceDirectory, string botAi,
-		string botKits, string unitAutonomy)
+		string botKits, string unitAutonomy, string unitPacing)
 	{
 		ServerProcess server = null;
 
@@ -144,6 +146,7 @@ public static class Program
 		string wanted = botAi ?? scenario.BotAi;
 		string wantedKits = botKits ?? scenario.BotKits;
 		string wantedAutonomy = unitAutonomy ?? scenario.UnitAutonomy;
+		string wantedPacing = unitPacing ?? scenario.UnitPacing;
 		try
 		{
 			if (!attach)
@@ -151,8 +154,8 @@ public static class Program
 				Directory.CreateDirectory(traceDirectory);
 				server = await ServerProcess.StartAsync(godot, project, port, gamePort, scenario.GroundBots,
 					scenario.StrategistBots,
-					Path.Combine(traceDirectory, $"server-{port}.log"), wanted, wantedAutonomy, wantedKits, scenario.Map)
-					.ConfigureAwait(false);
+					Path.Combine(traceDirectory, $"server-{port}.log"), wanted, wantedAutonomy, wantedKits, scenario.Map,
+					wantedPacing).ConfigureAwait(false);
 			}
 
 			// The extras, so a scenario can read observation.weapon.reserve (docs/LOADOUT.md §9).
@@ -218,6 +221,21 @@ public static class Program
 				};
 			}
 
+			// Likewise a claim about the engagement pacing against a server running the other
+			// (docs/ENGAGEMENT.md §5).
+			if (wantedPacing != null && connection.UnitPacing != wantedPacing)
+			{
+				return new ScenarioResult
+				{
+					Scenario = scenario,
+					BotAi = connection.BotAi,
+					UnitAutonomy = connection.UnitAutonomy,
+					UnitPacing = connection.UnitPacing,
+					Error = $"this server's units pace their fire {connection.UnitPacing},"
+						+ $" and the run asks for {wantedPacing}",
+				};
+			}
+
 			var runner = new Runner(connection, traceDirectory);
 			return await runner.RunAsync(scenario).ConfigureAwait(false);
 		}
@@ -246,7 +264,8 @@ public static class Program
 			+ $"  ({result.Ticks:N0} ticks, {simSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s sim,"
 			+ $" {result.WallSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s wall,"
 			+ $" {result.Episodes.Count} seed{(result.Episodes.Count == 1 ? string.Empty : "s")},"
-			+ $" bot ai {result.BotAi}, bot kits {result.BotKits}, unit autonomy {result.UnitAutonomy})");
+			+ $" bot ai {result.BotAi}, bot kits {result.BotKits}, unit autonomy {result.UnitAutonomy},"
+			+ $" unit pacing {result.UnitPacing})");
 
 		foreach (AssertionResult assertion in result.Assertions)
 		{
@@ -298,6 +317,11 @@ public static class Program
 				if (result.UnitAutonomy != null)
 				{
 					writer.WriteString("unit_autonomy", result.UnitAutonomy);
+				}
+
+				if (result.UnitPacing != null)
+				{
+					writer.WriteString("unit_pacing", result.UnitPacing);
 				}
 
 				if (result.Error != null)
@@ -367,6 +391,9 @@ public static class Program
 		  --unit-autonomy <m>  what the strategist's new units start with, on or off (docs/TACTICS.md
 		                       §5.9): overrides a scenario's own unit_autonomy; with neither, the
 		                       server's default
+		  --unit-pacing <m>    whether the strategist's units pace their fire and spread out, on or off
+		                       (docs/ENGAGEMENT.md §5): overrides a scenario's own unit_pacing; with
+		                       neither, the server's default
 		  --trace-dir <dir>    where traces and server logs go (default build/playtest)
 		  --json               print a machine-readable summary instead of the human one
 

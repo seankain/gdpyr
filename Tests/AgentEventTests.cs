@@ -426,7 +426,61 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.CoveringFire, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.AmmoTrip, AgentEventSchema.Last);
+	}
+
+	[Fact]
+	public void ThePacingKinds_AreAppendedAs33To37_WithTheirFields()
+	{
+		// docs/ENGAGEMENT.md §5 E0: appended after covering_fire, so every kind before keeps its number.
+		(AgentEventKind Kind, string Name, string[] Fields, string Default)[] expected =
+		{
+			(AgentEventKind.FireTaken, "fire_taken",
+				new[] { "peer", "hits", "near_misses", "seen_to_hit", "seen_to_round", "most_lines", "rounds_at", "life" },
+				"hits"),
+			(AgentEventKind.GrenadeVolley, "grenade_volley", new[] { "peer", "grenades", "", "x", "z", "" }, "grenades"),
+			(AgentEventKind.SquadSpacing, "squad_spacing",
+				new[] { "squad", "members", "largest_group", "nearest", "engaged", "first" }, "largest_group"),
+			(AgentEventKind.UnitFire, "unit_fire",
+				new[]
+				{
+					"unit", "tier", "rounds_fired", "trigger_seconds", "engaged_seconds", "crouched_seconds", "end",
+					"cover_seconds",
+				}, "rounds_fired"),
+			(AgentEventKind.AmmoTrip, "ammo_trip", new[] { "unit", "tier", "rounds", "x", "z", "" }, "rounds"),
+		};
+
+		for (int i = 0; i < expected.Length; i++)
+		{
+			Assert.Equal(33 + i, (int)expected[i].Kind);
+			Assert.Equal(expected[i].Name, AgentEventSchema.NameOf(expected[i].Kind));
+			Assert.Equal(expected[i].Fields, AgentEventSchema.FieldsOf(expected[i].Kind).ToArray());
+			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
+		}
+	}
+
+	[Fact]
+	public void AFireTakenRecord_SerializesAllEightFields()
+	{
+		var buffer = new ArrayBufferWriter<byte>(256);
+		using (var writer = new Utf8JsonWriter(buffer))
+		{
+			AgentJson.WriteEvent(writer, AgentEvent.Make(AgentEventKind.FireTaken, 900, 3, 2, 11, 1.5f, 0.5f, 4f,
+				40, 600f));
+		}
+
+		using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
+		JsonElement root = document.RootElement;
+		Assert.Equal("fire_taken", root.GetProperty("kind").GetString());
+		Assert.Equal(3, root.GetProperty("peer").GetInt32());
+		Assert.Equal(2, root.GetProperty("hits").GetInt32());
+		Assert.Equal(11, root.GetProperty("near_misses").GetInt32());
+		Assert.Equal(1.5f, root.GetProperty("seen_to_hit").GetSingle());
+		Assert.Equal(0.5f, root.GetProperty("seen_to_round").GetSingle());
+		Assert.Equal(4f, root.GetProperty("most_lines").GetSingle());
+		Assert.Equal(40, root.GetProperty("rounds_at").GetInt32());
+		Assert.Equal(600f, root.GetProperty("life").GetSingle());
+		Assert.Equal(10, CountProperties(root));
 	}
 
 	[Fact]

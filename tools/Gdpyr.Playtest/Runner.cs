@@ -31,6 +31,9 @@ public sealed class ScenarioResult
 	/// <summary>What the strategist side's new units started with, as its <c>welcome</c> said (docs/TACTICS.md §5.9).</summary>
 	public string UnitAutonomy;
 
+	/// <summary>Whether the server's units paced their fire, as its <c>welcome</c> said (docs/ENGAGEMENT.md §5).</summary>
+	public string UnitPacing;
+
 	public int Ticks;
 
 	public bool Passed
@@ -113,6 +116,7 @@ public sealed class Runner
 			BotAi = _connection.BotAi,
 			BotKits = _connection.BotKits,
 			UnitAutonomy = _connection.UnitAutonomy,
+			UnitPacing = _connection.UnitPacing,
 		};
 		long started = DateTime.UtcNow.Ticks;
 
@@ -214,6 +218,7 @@ public sealed class Runner
 			writer.WriteString("bot_ai", _connection.BotAi);
 			writer.WriteString("bot_kits", _connection.BotKits);
 			writer.WriteString("unit_autonomy", _connection.UnitAutonomy);
+			writer.WriteString("unit_pacing", _connection.UnitPacing);
 		});
 
 		await _connection.ResetAsync(seed, cancel).ConfigureAwait(false);

@@ -946,6 +946,11 @@ public partial class CombatManager : Node
 		NoteRoundAtBots(ownerTeam, segment.From, contact ? point : segment.To, contact ? victim : null,
 			contact && stats.IsExplosive ? stats.ExplosionRadiusMeters : 0f, tick);
 
+		// And, for the engagement pacing's counters, every unit round's hit or near miss on
+		// any ground player (docs/ENGAGEMENT.md §5 E0).
+		CountUnitRound(ownerId, segment.From, contact ? point : segment.To, contact ? victim : null,
+			contact && stats.IsExplosive ? stats.ExplosionRadiusMeters : 0f, tick);
+
 		if (!contact)
 		{
 			return;
@@ -1129,6 +1134,13 @@ public partial class CombatManager : Node
 
 		if (segment.Detonates)
 		{
+			// One that goes off before it ever lay still lies where it goes off, for the
+			// engagement pacing's count of volleys (docs/ENGAGEMENT.md §5 E0).
+			if (!segment.Resting)
+			{
+				CountUnitGrenadeRest(segment.OwnerPeerId, stats, point, tick);
+			}
+
 			Detonate(segment, stats, ownerTeam, point, tick);
 			return;
 		}
@@ -1137,6 +1149,8 @@ public partial class CombatManager : Node
 		{
 			return;
 		}
+
+		CountUnitGrenadeRest(segment.OwnerPeerId, stats, point, tick);
 
 		// A live grenade at a unit's feet is a round it has been sent (docs/TACTICS.md §4.1).
 		UnitManager.Instance?.NoteBlast(new FireSource(segment.Origin, segment.OwnerPeerId, segment.DefinitionId,

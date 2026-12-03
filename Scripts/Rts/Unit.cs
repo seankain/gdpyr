@@ -88,6 +88,15 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	public bool HasRounds => Ammunition.CanFire(Rounds);
 
 	/// <summary>
+	/// Server-side: every round it has fired this life, resupplies or not, and how long it
+	/// had the trigger to pull (docs/ENGAGEMENT.md §5 E0, <c>unit_fire</c>). Never replicated.
+	/// </summary>
+	public UnitFireTally FireTally;
+
+	/// <summary>Dry (docs/ENGAGEMENT.md §4.4): no rounds left, and none coming from a reload. Server-side.</summary>
+	public bool IsDry => !HasRounds && !Weapon.IsReloading;
+
+	/// <summary>
 	/// Server-side: the peer whose order it is carrying out — a person, a computer
 	/// strategist or an agent's seat — or 0 for one nobody gave: a fresh unit walking
 	/// to its rally point, one a scenario placed. What tells a human's unit from a

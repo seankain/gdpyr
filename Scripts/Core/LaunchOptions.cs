@@ -42,6 +42,7 @@ public sealed class LaunchOptions
 		"usage: gdpyr [--server [port]] | [--client <host[:port]>] | [--listen [port]]\n" +
 		"             [--bots <ground>[:<strategists>]] | [--no-bots]\n" +
 		"             [--bot-ai legacy|htn] [--bot-kits default|role] [--unit-autonomy on|off]\n" +
+"             [--unit-pacing on|off]\n" +
 		"             [--name <text>] [--no-advertise]\n" +
 		"             [--agent-api [host:]port] [--agent-token <token>]\n" +
 		"             [--agent-unbounded] [--agent-omniscient]\n" +
@@ -57,6 +58,7 @@ public sealed class LaunchOptions
 		"  --bot-ai legacy|htn     what computer players decide with; htn by default (docs/HTN_BOTS.md)\n" +
 		"  --bot-kits default|role what htn ground bots carry: one for their role, by default, or the default kit (docs/LOADOUT.md)\n" +
 		"  --unit-autonomy on|off  whether new units use tactics on their own; on by default (docs/TACTICS.md)\n" +
+"  --unit-pacing on|off    whether units pace their fire and spread out; off by default (docs/ENGAGEMENT.md)\n" +
 		"  --name <text>           what this server calls itself in the browser (default: the hostname)\n" +
 		"  --no-advertise          do not answer LAN discovery; the address still works\n" +
 		"  --agent-api [host:]port listen for external policies (docs/AGENT_API.md); loopback by default\n" +
@@ -118,6 +120,13 @@ public sealed class LaunchOptions
 	/// <see cref="BotAi"/>. A strategist changes it in game, per unit and for new units.
 	/// </summary>
 	public Gdpyr.Sim.MicroAutonomy? UnitAutonomy { get; private init; }
+
+	/// <summary>
+	/// Whether the strategist side's units pace their fire, spacing and ammunition
+	/// (docs/ENGAGEMENT.md §4). Null means "whatever the game mode says", as with
+	/// <see cref="UnitAutonomy"/>. One setting for the server, under <c>--bot-ai htn</c> only.
+	/// </summary>
+	public Gdpyr.Sim.UnitPacing? UnitPacing { get; private init; }
 
 	/// <summary>
 	/// What this server calls itself in another machine's server browser
@@ -262,6 +271,11 @@ public sealed class LaunchOptions
 			mode += $" | unit autonomy {Gdpyr.Sim.MicroAutonomyNames.Name(autonomy)}";
 		}
 
+		if (UnitPacing is { } pacing)
+		{
+			mode += $" | unit pacing {Gdpyr.Sim.UnitPacingNames.Name(pacing)}";
+		}
+
 		if (ServerName != null)
 		{
 			mode += $" | name '{ServerName}'";
@@ -348,6 +362,7 @@ public sealed class LaunchOptions
 		Gdpyr.Sim.BotAi? botAi = null;
 		Gdpyr.Sim.BotKits? botKits = null;
 		Gdpyr.Sim.MicroAutonomy? unitAutonomy = null;
+		Gdpyr.Sim.UnitPacing? unitPacing = null;
 		string serverName = null;
 		bool advertise = true;
 		int? agentPort = null;
@@ -498,6 +513,27 @@ public sealed class LaunchOptions
 					}
 
 					unitAutonomy = parsed;
+					break;
+				}
+
+				case "--unit-pacing":
+				{
+					if (unitPacing.HasValue)
+					{
+						return Failure("--unit-pacing given twice");
+					}
+
+					if (!TryTakeValue(args, ref i, out string value))
+					{
+						return Failure("--unit-pacing needs on or off, e.g. --unit-pacing on");
+					}
+
+					if (!Gdpyr.Sim.UnitPacingNames.TryParse(value, out Gdpyr.Sim.UnitPacing parsed))
+					{
+						return Failure($"--unit-pacing: '{value}' is not on or off");
+					}
+
+					unitPacing = parsed;
 					break;
 				}
 
@@ -838,6 +874,7 @@ public sealed class LaunchOptions
 			BotAi = botAi,
 			BotKits = botKits,
 			UnitAutonomy = unitAutonomy,
+			UnitPacing = unitPacing,
 			ServerName = serverName,
 			Advertise = advertise,
 			AgentPort = agentPort,

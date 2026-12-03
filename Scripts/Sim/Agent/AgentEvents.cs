@@ -131,6 +131,40 @@ public enum AgentEventKind : byte
 	/// (docs/OUTPOST.md §4.5), and where it was firing.
 	/// </summary>
 	CoveringFire = 32,
+
+	/// <summary>
+	/// A ground player's life under the strategist's unit fire, so far (docs/ENGAGEMENT.md
+	/// §5 E0): cumulative, sent when it changes at most every quarter second and once more
+	/// when the life ends. A reader takes the last record of each (peer, life). Only under
+	/// <c>--bot-ai htn</c>.
+	/// </summary>
+	FireTaken = 33,
+
+	/// <summary>
+	/// Two or more unit grenades came to rest within 6 m of one ground player within 2 s
+	/// (docs/ENGAGEMENT.md §5 E0): sent for each grenade that makes one. <c>--bot-ai htn</c> only.
+	/// </summary>
+	GrenadeVolley = 34,
+
+	/// <summary>
+	/// How a board squad stood while it fought (docs/ENGAGEMENT.md §5 E0): on its first
+	/// contact, and every second while a member is engaging. <c>--bot-ai htn</c> only.
+	/// </summary>
+	SquadSpacing = 35,
+
+	/// <summary>
+	/// What a unit has fired this life, for how long it had something to fire at, and how
+	/// long it fought, crouched and in cover (docs/ENGAGEMENT.md §5 E0): cumulative, sent when
+	/// it changes at most every second and once more when the unit dies, with whether it died
+	/// dry. A reader takes the last record of each unit. <c>--bot-ai htn</c> only.
+	/// </summary>
+	UnitFire = 36,
+
+	/// <summary>
+	/// A unit set off for resupply on its rounds alone, its health still good
+	/// (docs/ENGAGEMENT.md §5 E0, §4.4). <c>--bot-ai htn</c> only.
+	/// </summary>
+	AmmoTrip = 37,
 }
 
 /// <summary>
@@ -293,6 +327,32 @@ public static class AgentEventSchema
 		new[] { "unit", "phase", "act", "x", "z", "" },                                        // Operative
 		// The unit answering, its catalog id, and the point it is firing at.
 		new[] { "unit", "tier", "", "x", "z", "" },                                            // CoveringFire
+		// Engagement pacing (docs/ENGAGEMENT.md §5 E0). The player; over the life so far,
+		// unit rounds that hit them, that went within 1.5 m of their axis (or whose blast
+		// reached them) and did not, and the seconds from the first unit seeing them to the
+		// first unit round fired at them and to the first hit, -1 for none yet; the most
+		// units with them as their target on one tick; the unit rounds fired at them; and
+		// the life, the tick it was first counted on.
+		new[] { "peer", "hits", "near_misses", "seen_to_hit", "seen_to_round", "most_lines", "rounds_at", "life" }, // FireTaken
+		// The player; how many unit grenades came to rest within 6 m of them in the 2 s up
+		// to this one, this one included; where it lay.
+		new[] { "peer", "grenades", "", "x", "z", "" },                                        // GrenadeVolley
+		// The board squad's slot; its members on the field; the largest group of them
+		// within 5 m of each other by single linkage; the mean distance from each engaging
+		// member to its nearest squad-mate [m], -1 with none; how many are engaging; and 1
+		// on its first contact.
+		new[] { "squad", "members", "largest_group", "nearest", "engaged", "first" },          // SquadSpacing
+		// The unit, its catalog id; over its life so far, the rounds it fired and the seconds
+		// it had the trigger to pull — something to fire at, engaging, standing, rounds left,
+		// as the trigger was before docs/ENGAGEMENT.md — so rounds over seconds is its rate of
+		// fire; 1 when it is dry, no rounds and not reloading; and 1 on the record of its death.
+		// The unit, its catalog id, rounds fired, seconds with the trigger to pull, seconds
+		// engaging, of those crouched, how it ended (0 alive, 1 dead, 2 dead and dry), and of
+		// the engaging seconds those in cover.
+		new[] { "unit", "tier", "rounds_fired", "trigger_seconds", "engaged_seconds", "crouched_seconds", "end",
+			"cover_seconds" },                                                                 // UnitFire
+		// The unit, its catalog id, the rounds it had left, and where it was.
+		new[] { "unit", "tier", "rounds", "x", "z", "" },                                      // AmmoTrip
 	};
 
 	private static readonly string[] Kinds =
@@ -303,6 +363,7 @@ public static class AgentEventSchema
 		"grenade_thrown", "unit_task", "squad_drill", "kit", "resupply",
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
+		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>

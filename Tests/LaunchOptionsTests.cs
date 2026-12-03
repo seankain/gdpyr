@@ -386,6 +386,87 @@ public class LaunchOptionsTests
 		Assert.Contains($"--unit-autonomy {MicroAutonomyNames.On}|{MicroAutonomyNames.Off}", LaunchOptions.Usage);
 	}
 
+	// ---- engagement pacing (docs/ENGAGEMENT.md §5) --------------------------
+
+	[Fact]
+	public void NoUnitPacingFlag_LeavesItToTheGameMode()
+	{
+		var options = LaunchOptions.Parse(new[] { "--server" });
+
+		Assert.Null(options.Error);
+		Assert.Null(options.UnitPacing);
+		Assert.DoesNotContain("unit pacing", options.ToString());
+	}
+
+	[Theory]
+	[InlineData("on", UnitPacing.On)]
+	[InlineData("off", UnitPacing.Off)]
+	[InlineData("Off", UnitPacing.Off)]
+	public void UnitPacing_ParsesEitherChoice(string value, UnitPacing expected)
+	{
+		var options = LaunchOptions.Parse(new[] { "--server", "--bot-ai", "htn", "--unit-pacing", value });
+
+		Assert.Null(options.Error);
+		Assert.Equal(expected, options.UnitPacing);
+		Assert.Equal(BotAi.Htn, options.BotAi);
+		Assert.Contains($"unit pacing {UnitPacingNames.Name(expected)}", options.ToString());
+	}
+
+	[Theory]
+	[InlineData("yes")]
+	[InlineData("2")]
+	public void UnitPacing_OtherThanOnOrOff_Fails(string value)
+	{
+		Assert.Contains("is not on or off", LaunchOptions.Parse(new[] { "--unit-pacing", value }).Error);
+	}
+
+	[Fact]
+	public void UnitPacing_WithoutAValue_OrTwice_Fails()
+	{
+		Assert.NotNull(LaunchOptions.Parse(new[] { "--unit-pacing" }).Error);
+		Assert.NotNull(LaunchOptions.Parse(new[] { "--unit-pacing", "--listen" }).Error);
+		Assert.Contains("twice", LaunchOptions.Parse(new[] { "--unit-pacing", "on", "--unit-pacing", "off" }).Error);
+	}
+
+	[Fact]
+	public void UnitPacing_IsIndependentOfUnitAutonomy()
+	{
+		var options = LaunchOptions.Parse(new[] { "--server", "--unit-autonomy", "off", "--unit-pacing", "on" });
+
+		Assert.Null(options.Error);
+		Assert.Equal(MicroAutonomy.Off, options.UnitAutonomy);
+		Assert.Equal(UnitPacing.On, options.UnitPacing);
+	}
+
+	[Fact]
+	public void TheDefaultUnitPacingIsOff_AndTheFlagThenTheGameModeOverrideIt()
+	{
+		// Off until docs/ENGAGEMENT.md E8 measures on against it.
+		Assert.Equal(UnitPacing.Off, UnitPacingNames.Default);
+		Assert.Equal(UnitPacing.Off, UnitPacingNames.Resolve(null, null));
+		Assert.Equal(UnitPacing.On, UnitPacingNames.Resolve(null, UnitPacing.On));
+		Assert.Equal(UnitPacing.Off, UnitPacingNames.Resolve(null, UnitPacing.Off));
+		Assert.Equal(UnitPacing.Off, UnitPacingNames.Resolve(UnitPacing.Off, UnitPacing.On));
+		Assert.Equal(UnitPacing.On, UnitPacingNames.Resolve(UnitPacing.On, UnitPacing.Off));
+
+		// The numbers a game mode resource stores it as.
+		Assert.Equal(0, (int)UnitPacing.Off);
+		Assert.Equal(1, (int)UnitPacing.On);
+	}
+
+	[Fact]
+	public void EveryUnitPacing_HasASpellingThatParsesBackToIt()
+	{
+		foreach (UnitPacing pacing in System.Enum.GetValues<UnitPacing>())
+		{
+			Assert.True(UnitPacingNames.TryParse(UnitPacingNames.Name(pacing), out UnitPacing parsed));
+			Assert.Equal(pacing, parsed);
+		}
+
+		Assert.False(UnitPacingNames.TryParse(null, out _));
+		Assert.Contains($"--unit-pacing {UnitPacingNames.On}|{UnitPacingNames.Off}", LaunchOptions.Usage);
+	}
+
 	// ---- bot kits (docs/LOADOUT.md §8) --------------------------------------
 
 	[Fact]

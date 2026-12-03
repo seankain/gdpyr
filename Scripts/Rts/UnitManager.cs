@@ -296,6 +296,7 @@ public partial class UnitManager : Node
 	{
 		EnsureStarted(server: true);
 		EnsureAutonomy();
+		EnsurePacing();
 
 		// The smoke's clock first: every sight line of the tick asks the same field
 		// (docs/OUTPOST.md §4.3). And the calls for covering fire that have run out.
@@ -327,6 +328,10 @@ public partial class UnitManager : Node
 		}
 
 		TimeUnits(Stopwatch.GetTimestamp() - started);
+
+		// The engagement pacing's counters (docs/ENGAGEMENT.md §5 E0), after every unit has
+		// scanned and fired, and outside the unit pass's time: they measure it, not part of it.
+		CountPacing(tick);
 
 		// After the units, which counted the builders standing at each site, and
 		// before combat, so that a pillbox's round flies on the tick it was fired.
@@ -807,6 +812,10 @@ public partial class UnitManager : Node
 		// its weapon still steps, so a reload runs on behind the wall.
 		bool pullingTrigger = hasTarget && unit.State == UnitStateId.Engaging && unit.Posture == UnitPosture.Standing
 			&& unit.HasRounds;
+		if (pullingTrigger)
+		{
+			CountTrigger(unit);
+		}
 		InputButtons buttons = pullingTrigger ? InputButtons.Fire : reload ? InputButtons.Reload : InputButtons.None;
 
 		var frame = InputFrame.Create(tick, 0f, 0f, unit.Yaw, 0f, buttons);
@@ -823,6 +832,8 @@ public partial class UnitManager : Node
 		{
 			_ammoRevision++;
 		}
+
+		CountRoundFired(unit, tick);
 
 		// Fire an operative can move under (docs/OUTPOST.md §4.5).
 		if (unit.Definition is { GivesCoveringFire: true })
@@ -1632,6 +1643,13 @@ public partial class UnitManager : Node
 				unit.GlobalPosition.X, unit.GlobalPosition.Z);
 		}
 
+		// And one setting off for resupply, for the engagement pacing's count of trips for
+		// rounds alone (docs/ENGAGEMENT.md §5 E0).
+		if (plan.Intent.Goal != before && plan.Intent.Goal == UnitGoal.Resupply)
+		{
+			CountResupplyTrip(unit, plan, tick);
+		}
+
 		UnitIntent intent = plan.Intent;
 		followsOrder = intent.Goal == UnitGoal.None || intent.Move == UnitMove.Order;
 		holdsWhileEngaging = intent.Goal == UnitGoal.None
@@ -1875,6 +1893,7 @@ public partial class UnitManager : Node
 			unit.ApplyPresentation();
 		}
 
+		CountUnitDeath(unit, tick);
 		AgentEventBus.Emit(AgentEventKind.UnitLost, tick, unit.UnitId, unit.DefinitionId, attackerOwnerId,
 			unit.GlobalPosition.X, unit.GlobalPosition.Z);
 		return true;
@@ -2752,6 +2771,7 @@ public partial class UnitManager : Node
 		ResetAutonomy();
 		ResetAmmo();
 		ResetDrills();
+		ResetPacing();
 	}
 
 	/// <summary>

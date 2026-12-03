@@ -1,0 +1,7 @@
+{
+  "repeat": true,
+  "steps": [
+    { "ticks": 150, "move": [0, 0], "look": { "dyaw": 0, "dpitch": 0 }, "buttons": ["crouch"] },
+    { "ticks": 90, "move": [0, 0], "look": { "dyaw": 0, "dpitch": 0 }, "buttons": [] }
+  ]
+}
