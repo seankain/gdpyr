@@ -7,6 +7,10 @@ Status: **planned, not built.** Planned from the code at `715beb5`. Extends the 
 (`Spread.Apply`, `UnitManager.ServerFire`, the rifle's cadence, the player's capsule, LR0's hits to
 kill) and prints each table: `python3 docs/engagement/fire_model.py`.
 
+Tracked in [seankain/gdpyr#144](https://github.com/seankain/gdpyr/issues/144), one issue a phase
+(#145–#153). Each phase issue lists the decisions to settle while it is worked: the §7 decisions
+that fall to it, its trait values, and the points this plan leaves open.
+
 Scope: the strategist's units on foot as enemies of the ground force. They gather into large groups,
 and every member of a group fires, throws and moves on the same beat, so a handful of units is a
 wall of fire. Three changes are proposed:
@@ -103,7 +107,7 @@ moving player, cover, and the settle of §4.2 all lengthen them.
 3. **Seeded, not random.** Burst lengths, pauses, latencies and miss offsets are drawn from
    `Spread.Seed` with salts of their own over (unit, burst index) or (unit, tick of the event), so a
    scenario replays the same and the debugger can show why a unit paused.
-4. **No new rays.** The guard that keeps a miss off its target is `HitCapsule.SegmentIntersects`
+4. **No new rays.** The guard that keeps a miss off its target is `Hitbox.SegmentIntersects`
    against that one capsule (TACTICS.md rule 6). Spacing and team axes are `CoverBoard` and
    arithmetic.
 5. **Nothing on the wire.** A unit round's direction is on its spawn record (`ProjectileCodec`), so
@@ -136,7 +140,7 @@ moving player, cover, and the settle of §4.2 all lengthen them.
 |---|---|
 | Tokens | Per ground player, at most `HitTokensPerTarget` (*K*, 2) units hold a hit token. Assigned once a tick in `UnitManager.AssignHitTokens`, after `AssignEscorts` and before any unit moves, from last tick's targets: candidates are planning units whose target is that player, Engaging and with rounds, standing or crouched by their own discipline between bursts (§4.3) — so the cover rhythm does not pass a token on at every pause. A holder keeps its token for `TokenHoldSeconds` (3 s) while it is still a candidate; then, if another candidate is waiting, the token passes to the one that has had the player longest, then the nearest, then the lowest id. Hits therefore come from one or two directions at a time and change direction, as a squad's would. Pure half: `HitTokens.Assign` in `Scripts/Sim/HitTokens.cs`, fixed arrays, as `EscortPlan.Assign` is. |
 | Holder | Aims as today — the chest, or the head over a wall (`AimsHigh`), led — with its cone scaled by `ColdConeScale` (2.0) on the first round at a new target, falling to 1 over `SettleSeconds` (1.5 s) on that target, and by `MovingConeScale` (2.0) on any tick it walks. Today a unit firing on the walk is as accurate as one standing still. |
-| Not a holder | Aims at the chest moved by a seeded offset on a ring 0.7–1.6 m across the line of fire, never below 0.4 m off the ground; drawn once a burst, with a small per-round drift so a burst walks; then the cone; then the guard: if the round's segment from the muzzle to 1 m past the target crosses the target's capsule (`HitCapsule.SegmentIntersects`), it is turned about the line of aim until it passes 0.2 m outside it. Another player who stands in its way is hit as any other: they were not its target. |
+| Not a holder | Aims at the chest moved by a seeded offset on a ring 0.7–1.6 m across the line of fire, never below 0.4 m off the ground; drawn once a burst, with a small per-round drift so a burst walks; then the cone; then the guard: if the round's segment from the muzzle to 1 m past the target crosses the target's capsule (`Hitbox.SegmentIntersects` against its `HitCapsule`), it is turned about the line of aim until it passes 0.2 m outside it. Another player who stands in its way is hit as any other: they were not its target. |
 | Where rounds go | Table below. |
 | Marksmen | Outside the scheme: a sniper's two shots a peek (TACTICS.md §5.3) are its own rhythm and its own exposure. E-D3. |
 | Bots | A ring round near-misses a ground bot (`NearMiss.Meters`, 1.5 m) and sets `GroundFact.Suppressed` (TACTICS.md §5.7): bots will duck more. Bot-only rounds after this phase are not comparable with T8's on bot behaviour alone (§8). |
