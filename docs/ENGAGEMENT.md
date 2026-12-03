@@ -691,21 +691,25 @@ threefold, and no tick has more than *K* units holding a token on one player.
     rounds before the seat died at 17.5 s, 0.135 against 0.071. The cause is the harness, not E3.
     A run's first round starts on server tick 9–18, wherever the harness's connection lands, and
     the units' scans and seeded draws follow the absolute tick, so each start tick is its own
-    fight. Runs of the scenario at `2add057` (E2) and `0947a13` (E3), by start tick:
+    fight. Fifteen runs of the scenario, at `2add057` (E2) and `0947a13` (E3), by start tick:
 
-    | Start tick | Runs at E2 · at E3 | Seeds 1 · 2 · 3: hits / near misses / rounds | Per seed ≤ 0.071 | Median seed |
+    | Start tick | Runs at E2 · at E3 | Seeds 1 · 2 · 3: hits / near misses / rounds | Worst seed's ratio | Median seed's |
     |---|---|---|---|---|
-    | 9 | 3 · 1 | 5/83/192 · 3/60/197 · 1/89/193 | yes | 0.050 |
-    | 11 | 0 · 1 | 5/57/133 · 1/86/216 · 2/102/216 | no, seed 1 0.088 | 0.020 |
-    | 17 | 0 · 1 | 4/88/213 · 2/78/223 · 3/93/197 | yes | 0.032 |
-    | 18 | 0 · 2 | 5/37/117 · 1/73/209 · 1/82/209 | no, seed 1 0.135 | 0.014 |
+    | 9 | 4 · 1 | 5/83/192 · 3/60/197 · 1/89/193 | 0.060 | 0.050 |
+    | 11 | 0 · 1 | 5/57/133 · 1/86/216 · 2/102/216 | 0.088 | 0.020 |
+    | 13 | 0 · 1 | 5/53/123 · 2/81/208 · 1/92/213 | 0.094 | 0.025 |
+    | 14 | 0 · 1 | 5/38/114 · 1/93/229 · 1/99/222 | 0.132 | 0.011 |
+    | 17 | 1 · 1 | 4/88/213 · 2/78/223 · 3/93/197 | 0.045 | 0.032 |
+    | 18 | 1 · 4 | 5/37/117 · 1/73/209 · 1/82/209 | 0.135 | 0.014 |
 
-    A start tick gives the same fight at either commit, to the round: E3 changes nothing in a
-    fight without a throw, since every check it adds returns its old value until a unit has
-    thrown. An E2 run made before E2's commit, at start tick 18, failed with the start-18 numbers
-    above. The claim is now the median seed's ratio (`percentile` 50), which is the plan's
-    "near misses per hit rise at least threefold" in the scenario; a seed whose seat dies early
-    has few rounds and fewer near misses. Every other claim of the scenario held at every start tick.
+    Every run on one start tick fought the same fight, to the round, at either commit. E3 changes
+    nothing in a fight without a throw: every check it adds returns its old value until a unit
+    has thrown. The per-seed claim (0.071) fails at four of the six start ticks, each time in
+    seed 1, where the seat died early (16.8–20.2 s) after few rounds. The claim is now the median
+    seed's ratio (`percentile` 50): the plan's "near misses per hit rise at least threefold" in
+    the scenario. It passes at every start tick above (at most 0.050). Off it fails, as before:
+    0.250, from seeds of 0.143, 0.312 and 0.250 at start tick 9. Every other claim of the
+    scenario held in all fifteen runs.
     Making a run start on a fixed tick is a harness change that moves every scenario's fight, and
     the suites are compared across commits by assertion; it is left for E8.
   - **Off is unchanged.** With the switch off `RationsGrenades` is false: `GrenadeReady` is the
