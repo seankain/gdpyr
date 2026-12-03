@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""The engagement pacing's measures, read off playtest traces (docs/ENGAGEMENT.md §5 E0).
+
+    python3 docs/engagement/baseline.py build/playtest/trace-*.jsonl
+
+Traces are grouped by the scenario their header names. The bot-only rounds
+(docs/engagement/bot_rounds.json) get T8's table (docs/TACTICS.md §6, T8) and the
+new measures, a column per round; every other scenario gets the new measures, a
+column per seed. Standard library only. Every number in ENGAGEMENT.md's baseline
+comes from this script.
+
+Definitions, where a count needs one:
+- A round runs from its first round_start to its first round_end, or the trace's
+  end; events outside that window are not counted (a reset after an early end
+  starts another round in the same trace).
+- Ground players killed: kill records whose victim is a peer.
+- Node-time share: seconds the strategist held each node, summed over the map's
+  nodes, over (nodes x the round's seconds). Every node starts neutral.
+- First strike to capture: a squad_task with goal 4 (strike) whose point is within
+  12 m of a node the strategist does not hold opens a strike on that node, unless
+  one is open; the strategist's next capture of it closes it. Open at the round's
+  end is "never".
+- Per life and per unit: the last fire_taken record of each (peer, life) and the
+  last unit_fire record of each unit, as the harness's pacing.* summary.
+"""
+
+import glob
+import json
+import statistics
+import sys
+from collections import defaultdict
+
+TICK_RATE = 60
+BOT_ROUNDS = "engagement pacing bot-only rounds"
+
+# The greybox's resource nodes (Scenes/Test.tscn): x, z.
+NODES = [(-30.0, -15.0), (0.0, -35.0), (-25.0, -100.0)]
+STRIKE_REACH_METERS = 12.0
+
+# UnitCatalog ids (Scripts/Rts/UnitCatalog.cs).
+TIER_NAMES = {0: "infantry", 1: "technical", 2: "tank", 3: "builder", 4: "truck", 5: "sniper",
+              6: "gunner", 7: "dropship", 8: "drone", 9: "operative"}
+RIFLEMAN = 0
+
+# NodeHolder: 0 neutral, 1 ground force, 2 strategist.
+STRATEGIST = 2
+STRIKE = 4
+GROUND_ELIMINATED = 1
+
+
+def read(path):
+    header, events = None, []
+    with open(path, encoding="utf-8-sig") as trace:
+        for line in trace:
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                # A trace still being written ends in a partial line.
+                print(f"{path}: stopped at a line that does not parse", file=sys.stderr)
+                break
+            if record.get("kind") == "scenario" and header is None:
+                header = record
+            elif record.get("kind") == "event":
+                events.append(record)
+    return header, events
+
+
+def round_window(events):
+    """The events of the trace's first round, and its start and end ticks."""
+    start = next((e["t"] for e in events if e["event"] == "round_start"), 0)
+    end_record = next((e for e in events if e["event"] == "round_end" and e["t"] >= start), None)
+    end = end_record["t"] if end_record else (events[-1]["t"] if events else start)
+    inside = [e for e in events if start <= e["t"] <= end and e["event"] != "round_start"]
+    return inside, start, end, end_record
+
+
+def node_of(x, z, reach):
+    for index, (nx, nz) in enumerate(NODES):
+        if (x - nx) ** 2 + (z - nz) ** 2 <= reach * reach:
+            return index
+    return None
+
+
+def last_lives(events):
+    last = {}
+    for e in events:
+        if e["event"] == "fire_taken":
+            last[(e["peer"], e["life"])] = e
+    return list(last.values())
+
+
+def last_units(events):
+    last = {}
+    for e in events:
+        if e["event"] == "unit_fire":
+            last[e["unit"]] = e
+    return list(last.values())
+
+
+def ratio(top, bottom):
+    return top / bottom if bottom else None
+
+
+def pacing_measures(events):
+    """The E0 counters' measures over one round or one seed."""
+    lives = last_lives(events)
+    units = last_units(events)
+    riflemen = [u for u in units if u["tier"] == RIFLEMAN]
+    dead = [u for u in units if u["end"] > 0]
+    dead_riflemen = [u for u in dead if u["tier"] == RIFLEMAN]
+    hits = sum(l["hits"] for l in lives)
+    near = sum(l["near_misses"] for l in lives)
+    rounds_at = sum(l["rounds_at"] for l in lives)
+    to_hit = [l["seen_to_hit"] for l in lives if l["seen_to_hit"] >= 0]
+    to_round = [l["seen_to_round"] for l in lives if l["seen_to_round"] >= 0]
+    rates = [u["rounds_fired"] / u["trigger_seconds"] for u in riflemen if u["trigger_seconds"] > 0]
+    spacing = [e for e in events if e["event"] == "squad_spacing"]
+    first = [e for e in spacing if e["first"] == 1]
+    nearest = [e["nearest"] for e in spacing if e["nearest"] >= 0]
+    first_nearest = [e["nearest"] for e in first if e["nearest"] >= 0]
+    engaged = sum(u["engaged_seconds"] for u in riflemen)
+    volleys = [e for e in events if e["event"] == "grenade_volley"]
+    return {
+        "lives under unit fire": len(lives),
+        "unit hits": hits,
+        "unit near misses": near,
+        "unit rounds fired at them": rounds_at,
+        "hits per round at them": ratio(hits, rounds_at),
+        "near misses per hit": ratio(near, hits),
+        "most units with a line to one player": max((l["most_lines"] for l in lives), default=0),
+        "seen to first round, median s": statistics.median(to_round) if to_round else None,
+        "seen to first round, min s": min(to_round) if to_round else None,
+        "seen to first hit, median s": statistics.median(to_hit) if to_hit else None,
+        "seen to first hit, min s": min(to_hit) if to_hit else None,
+        "riflemen's rate, all rounds / all trigger s": ratio(sum(u["rounds_fired"] for u in riflemen),
+                                                            sum(u["trigger_seconds"] for u in riflemen)),
+        "riflemen's rate, mean of each": statistics.mean(rates) if rates else None,
+        "riflemen crouched, share of engaged s": ratio(sum(u["crouched_seconds"] for u in riflemen), engaged),
+        "riflemen in cover, share of engaged s": ratio(sum(u["cover_seconds"] for u in riflemen), engaged),
+        "riflemen engaged, s": engaged,
+        "units died": len(dead),
+        "rounds per life, riflemen who died, mean": (statistics.mean(u["rounds_fired"] for u in dead_riflemen)
+                                                     if dead_riflemen else None),
+        "rounds per life, riflemen who died, max": max((u["rounds_fired"] for u in dead_riflemen), default=None),
+        "dry at death": sum(1 for u in dead if u["end"] == 2),
+        "ammunition-only trips": sum(1 for e in events if e["event"] == "ammo_trip"),
+        "grenade volleys (a record per grenade from the 2nd)": len(volleys),
+        "grenade volleys, most grenades in one": max((v["grenades"] for v in volleys), default=0),
+        "unit grenades thrown": sum(1 for e in events if e["event"] == "grenade_thrown" and e["thrower"] < 0),
+        "squad first contacts": len(first),
+        "largest group within 5 m at first contact, max": max((e["largest_group"] for e in first), default=None),
+        "largest group within 5 m at first contact, mean": (statistics.mean(e["largest_group"] for e in first)
+                                                            if first else None),
+        "first contacts with a group over 3": sum(1 for e in first if e["largest_group"] > 3),
+        "nearest squad-mate at first contact, mean m": statistics.mean(first_nearest) if first_nearest else None,
+        "nearest squad-mate while engaged, mean m (each second)": statistics.mean(nearest) if nearest else None,
+    }
+
+
+def round_measures(events, start, end, end_record):
+    """T8's table (docs/TACTICS.md §6, T8) for one bot-only round."""
+    seconds = (end - start) / TICK_RATE
+    built = [e for e in events if e["event"] == "unit_built"]
+    lost = [e for e in events if e["event"] == "unit_lost"]
+    killed = sum(1 for e in events if e["event"] == "kill" and e["victim"] > 0)
+
+    holder = [0] * len(NODES)
+    since = [start] * len(NODES)
+    held = [0.0] * len(NODES)
+    captures = 0
+    strikes_open = {}
+    strike_to_capture = []
+    never = 0
+    for e in events:
+        if e["event"] == "node_captured":
+            node = node_of(e["x"], e["z"], 1.0)
+            if node is None:
+                continue
+            if holder[node] == STRATEGIST:
+                held[node] += (e["t"] - since[node]) / TICK_RATE
+            holder[node] = e["owner"]
+            since[node] = e["t"]
+            if e["owner"] == STRATEGIST:
+                captures += 1
+                if node in strikes_open:
+                    strike_to_capture.append((e["t"] - strikes_open.pop(node)) / TICK_RATE)
+        elif e["event"] == "squad_task" and e["goal"] == STRIKE:
+            node = node_of(e["x"], e["z"], STRIKE_REACH_METERS)
+            if node is not None and holder[node] != STRATEGIST and node not in strikes_open:
+                strikes_open[node] = e["t"]
+    for node in range(len(NODES)):
+        if holder[node] == STRATEGIST:
+            held[node] += (end - since[node]) / TICK_RATE
+    never += len(strikes_open)
+
+    thrown = [e for e in events if e["event"] == "grenade_thrown" and e["thrower"] < 0]
+    return {
+        "seconds": seconds,
+        "strategist won inside the time": bool(end_record and end_record["outcome"] == GROUND_ELIMINATED),
+        "ground players killed": killed,
+        "strategist units lost": len(lost),
+        "lost by tier": {TIER_NAMES.get(t, t): sum(1 for e in lost if e["tier"] == t)
+                         for t in sorted({e["tier"] for e in lost})},
+        "infantry trained": sum(1 for e in built if e["tier"] == RIFLEMAN),
+        "gunners trained": sum(1 for e in built if e["tier"] == 6),
+        "snipers trained": sum(1 for e in built if e["tier"] == 5),
+        "node-time share": sum(held) / (len(NODES) * seconds) if seconds else 0.0,
+        "nodes captured": captures,
+        "strike to capture s": strike_to_capture,
+        "strikes never captured": never,
+        "unit grenades at hidden": sum(1 for e in thrown if e["hidden"] == 1),
+        "unit grenades at seen": sum(1 for e in thrown if e["hidden"] == 0),
+    }
+
+
+def show(value):
+    if value is None:
+        return "-"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, float):
+        return f"{value:.3g}" if abs(value) < 10 else f"{value:.1f}"
+    return str(value)
+
+
+def spread(values):
+    values = [v for v in values if v is not None]
+    if not values:
+        return "-"
+    if all(isinstance(v, bool) for v in values):
+        return f"{sum(values)} of {len(values)}"
+    return f"{show(statistics.mean(values))} ({show(min(values))}-{show(max(values))})"
+
+
+def table(title, columns, rows):
+    print(f"\n{title}")
+    width = max(len(r) for r in rows) + 2
+    print("".ljust(width) + "".join(str(c).rjust(9) for c in columns) + "   mean (range)")
+    for name, values in rows.items():
+        print(name.ljust(width) + "".join(show(v).rjust(9) for v in values) + "   " + spread(values))
+
+
+def main(paths):
+    by_scenario = defaultdict(list)
+    for path in paths:
+        header, events = read(path)
+        if header is None:
+            continue
+        by_scenario[header["name"]].append((header, events))
+
+    for name, runs in sorted(by_scenario.items()):
+        runs.sort(key=lambda run: run[0]["seed"])
+        seeds = [h["seed"] for h, _ in runs]
+        header = runs[0][0]
+        print(f"\n=== {name}")
+        print(f"    seeds {seeds}; bot ai {header.get('bot_ai')}, unit autonomy {header.get('unit_autonomy')}, "
+              f"unit pacing {header.get('unit_pacing')}")
+
+        windows = [round_window(events) for _, events in runs]
+        if name.startswith(BOT_ROUNDS):
+            rounds = [round_measures(*w) for w in windows]
+            rows = {}
+            for key in rounds[0]:
+                if key in ("lost by tier", "strike to capture s"):
+                    continue
+                rows[key] = [r[key] for r in rounds]
+            table("T8's measures, a column per round", seeds, rows)
+            tiers = sorted({t for r in rounds for t in r["lost by tier"]})
+            for tier in tiers:
+                values = [r["lost by tier"].get(tier, 0) for r in rounds]
+                print(f"  lost, {tier}: " + " ".join(str(v) for v in values) + f"   mean {statistics.mean(values):.2f}")
+            killed = sum(r["ground players killed"] for r in rounds)
+            lost = sum(r["strategist units lost"] for r in rounds)
+            print(f"  ground players killed per unit lost, all rounds: {killed} / {lost} = {show(ratio(killed, lost))}")
+            pooled = sorted(s for r in rounds for s in r["strike to capture s"])
+            never = sum(r["strikes never captured"] for r in rounds)
+            if pooled:
+                print(f"  first strike to capture, pooled: median {statistics.median(pooled):.0f} s "
+                      f"({pooled[0]:.0f}-{pooled[-1]:.0f}); {len(pooled)} captured, {never} never")
+            wins = [r["seconds"] for r in rounds if r["strategist won inside the time"]]
+            print(f"  strategist wins inside the time: {len(wins)} of {len(rounds)}"
+                  + (f", at {min(wins):.0f}-{max(wins):.0f} s" if wins else ""))
+
+        measures = [pacing_measures(w[0]) for w in windows]
+        rows = {key: [m[key] for m in measures] for key in measures[0]}
+        table("The engagement pacing's counters (E0)", seeds, rows)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    files = [f for pattern in sys.argv[1:] for f in sorted(glob.glob(pattern))]
+    if not files:
+        sys.exit("no trace matches")
+    main(files)

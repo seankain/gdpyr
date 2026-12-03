@@ -1,6 +1,7 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **planned, not built.** Planned from the code at `715beb5`. Extends the unit HTN of
+Status: **E0 built (§5): the `--unit-pacing` switch, the counters and the baseline at `df5a6a6`.**
+Planned from the code at `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
 [`engagement/fire_model.py`](engagement/fire_model.py), which mirrors the engine rules it models
@@ -247,6 +248,127 @@ with it and without it, as `--unit-autonomy` was for T0–T8: `--unit-pacing on|
 - **The switch**: `--unit-pacing on|off`, `GameModeDefinition.UnitPacing` (off) and a scenario's
   `"unit_pacing"`, passed by the harness as `--unit-autonomy` is; nothing reads it yet.
 - Done when the numbers are recorded here and the suite passes unchanged.
+
+- **Result — built; the baseline is `df5a6a6`.**
+  - `dotnet test`: 4539 passed, 0 failed (4505 before). `dotnet build Gdpyr.csproj`: 0 warnings,
+    0 errors; the harness builds.
+  - **The switch.** `UnitPacing` (`Scripts/Sim/UnitPacing.cs`): `--unit-pacing`, else the game
+    mode's `UnitPacing`, else off, resolved once on the authority as `--unit-autonomy` is
+    (`UnitManager.Pacing.cs`). `welcome` reports `unit_pacing`; the harness passes a scenario's
+    `"unit_pacing"` or its own `--unit-pacing`, refuses a server that reports another, and names it
+    in the summary line, the `--json` summary and every trace header. Nothing reads it in E0.
+  - **The counters**, under `--bot-ai htn`, with the switch either way, written to the agent stream
+    as five kinds appended as 33–37 (AGENT_API.md §8) and summed by the harness as `pacing.*`:
+    `fire_taken` (a ground player's life: unit hits, near misses, rounds fired at them, the most
+    units with them as their target on one tick, seconds from first seen to the first round and the
+    first hit), `grenade_volley`, `squad_spacing`, `unit_fire` (a unit's rounds, trigger seconds,
+    engaged, crouched and in-cover seconds, and how it ended) and `ammo_trip`. The pure halves are in
+    `Scripts/Sim/PacingCounters.cs`, with `PacingCountersTests`. `docs/engagement/baseline.py`
+    prints every table below from the traces.
+  - **Decisions settled.**
+    - *One switch*, `--unit-pacing`, off until E8; each later phase's traits keep a value that is
+      today's behaviour (zero bursts is today's trigger), so one part can be turned off as data.
+    - *A line to a player* is a unit whose target that tick, from its last scan, is that player
+      (`TargetOwnerId`); no ray is cast for the count.
+    - *The largest group within 5 m* is by single linkage, measured flat: a line of units 4 m apart
+      is one group.
+    - *A squad's first contact* is the first tick any member on foot is Engaging; a board slot
+      reused by a new squad (a new `FormedTick`) is a new squad with a first contact of its own.
+    - *Where the counts are reported*: the per-episode summary is the harness's (`pacing.*` in
+      `EpisodeMetrics`). The per-life and per-unit rows are on the event stream in every round,
+      not only where a scenario needs them: the stream is the only way the harness reads the
+      server. A `fire_taken` or `unit_fire` row is sent only when it changed, at most every
+      quarter second and every second; a `squad_spacing` row every second while the squad fights.
+    - *The thresholds of E1–E7*: below, against the baseline.
+    - *The baseline commit*: `df5a6a6`, the commit E0 lands on.
+  - **Beyond the plan.**
+    - `unit_fire` carries the seconds each unit was engaging, and of those crouched and in a cover
+      spot that still hid it (its plan's `Cover` or `FireCover` fact, `In`): §4.3 decides
+      `UnitCoverSearchMeters` on "E0's measure of time spent in cover" and E6's claim is a crouched
+      share, and the plan's list for E0 had neither.
+    - *An ammunition-only trip* is one with health at or above `ResupplyDoneFraction` and rounds
+      short of full. The health band is not the test: it is back to ok before health reaches that
+      fraction, and below it a unit with every round still goes. Counted by the band, a first run
+      reported trips by units that had every round.
+    - *First seen* is the first tick a unit had the player as its target, or the first round at
+      them or hit on them if one came first.
+  - **The baseline** (Godot 4.6 .NET, headless, through the harness, `--bot-ai htn`, micro-autonomy
+    on, `--unit-pacing off`, at `df5a6a6`). Bot-only rounds: `docs/engagement/bot_rounds.json` —
+    five HTN ground bots and the idle seat in the far corner against one HTN computer strategist,
+    6 min, seeds 1–9. The rounds are not reproducible seed for seed, so each column is nine samples.
+    Every number below is printed by `python3 docs/engagement/baseline.py '<traces>'` from the
+    rounds' traces.
+
+    | Per round, mean (range) | E0, `df5a6a6` | T8, on (TACTICS.md §6) |
+    |---|---|---|
+    | Strategist wins inside 6 min (ground force out of tickets) | 9 of 9, at 253–351 s | 6 of 9, at 250–300 s |
+    | Ground players killed | 50 every round (its 50 tickets) | 44.9 (20–50) |
+    | Strategist units lost | 19.8 (8–35) | 22.9 (18–32) |
+    | … infantry · builders · technicals · trucks · tanks · gunners | 16.4 · 0.8 · 0.8 · 0 · 0.8 · 1.0 | 19.4 · 1.8 · 0.8 · 0.4 · 0.3 · 0.1 |
+    | Ground players killed per unit lost | 2.53 | 1.98 |
+    | Infantry trained | 44.4 (32–58) | 28.2 (18–36) |
+    | Share of node-time the strategist held | 62.2 % (55.8–71.1) | 37.5 % (12.8–53.7) |
+    | Nodes it captured | 3 every round | 3.1 (2–6) |
+    | First strike on a node it did not hold, to its capture | median 29 s (19–86); 23 captured, 0 never | median 33 s (19–119); 24 captured, 5 never |
+    | Grenades thrown by its units at a hidden · a seen enemy, all rounds | 17 · 17 | 23 · 9 |
+    | Heavy gunners · snipers trained, all rounds | 55 · 0 | 5 · 0 |
+
+    The counters, the bot-only rounds beside the two scenarios (seeds 1–3, `pacing_*` as
+    committed):
+
+    | Per round or seed, mean (range) | Bot-only rounds | `pacing_squad_vs_stationary` | `pacing_squad_takes_node` |
+    |---|---|---|---|
+    | Ground player lives under unit fire | 51.4 (50–54) | 1 | 2 |
+    | Unit hits · near misses · rounds fired at them | 217 · 1032 · 1050 | 4.3 · 7.3 · 29 | 9.3 · 41 · 84 |
+    | Hits per round at them | 0.208 (0.185–0.223) | 0.152 (0.125–0.192) | 0.111 (0.092–0.123) |
+    | Near misses per hit | 4.75 (4.29–5.35) | 1.73 (1.0–3.0) | 4.46 (3.70–4.88) |
+    | Most units with a line to one player, on one tick | 9.6 (8–13) | 6 | 9 |
+    | First seen to the first round, median · least, s | 1.82 (1.30–2.58) · 0 | 0 · 0 | 1.51 · 0.03–0.07 |
+    | First seen to the first hit, median · least, s | 1.07 (0.35–1.42) · 0 | 0.98 (0.07–2.6) | 1.71 · 0.17–0.28 |
+    | A rifleman's rate: rounds over trigger seconds, pooled | 7.99 (7.59–8.82) | 11.7 (11.3–12.1) | 7.33 (7.29–7.38) |
+    | Riflemen's engaged time crouched · in a cover spot | 1.3 % · 1.9 % | 0 · 0 | 2.0 % · 0 |
+    | Units died | 19.8 (8–35) | 0 | 0 |
+    | Rounds fired in the life of a rifleman who died, mean · most | 45 (23–69) · 150 | — | — |
+    | Dry at death · ammunition-only trips | 0 · 0 | 0 · 0 | 0 · 0 |
+    | Grenade volleys · most grenades in one | one in nine rounds · 2 | one a seed · 6 | 0 · 0 |
+    | Unit grenades thrown | 3.8 (1–8) | 6 | 0 |
+    | Squad first contacts | 42.8 (30–58) | 1 | 1 |
+    | Largest group within 5 m at first contact, most · mean | 7.8 (5–10) · 2.65 | 6 · 6 | 7 · 7 |
+    | … first contacts with a group over 3 | 10.4 (1–20) | 1 | 1 |
+    | Nearest squad-mate at first contact · while engaged, mean m | 8.7 · 8.9 | 2.0 · 3.0 | 2.6 (2.47–2.69) · 5.9 |
+
+    The rifleman's rate is above §2.2's sustained 5.88: a reload counts in the trigger's seconds
+    only while the unit still has a target, and the cadence itself is 10 rounds/s. In
+    `pacing_squad_vs_stationary` the six riflemen see the seat on the round's first tick and put
+    15–18 rounds at it before it crouches, and each throws a grenade within 0.15 s; when the seat
+    rises to peek, 2.5 s later, their rifles kill it (2.7–2.8 s after they first saw it),
+    0.2–0.35 s before the first grenade goes off.
+  - **The later phases' thresholds against the baseline.**
+    - *E1*, a rifleman's rate and the first round: off, 7.99 rounds/s pooled in the bot-only
+      rounds, 11.3–12.1 in `pacing_squad_vs_stationary` and 7.3 at the node; the first round on the
+      tick the seat is first seen. Both claims separate; where they are measured is E1's (below).
+    - *E2*, hits per round at a player and near misses per hit: 0.21 and 4.75 in the bot-only
+      rounds, 0.15 and 1.7 in `pacing_squad_vs_stationary`, 0.11 and 4.5 at the node. Kept.
+    - *E3*, no grenade volley in `pacing_squad_vs_stationary`: off has one in every seed, all six
+      riflemen's grenades. The bot-only rounds had one in nine rounds, of two grenades, among 3.8
+      unit grenades a round. Kept; the scenario is the measure.
+    - *E4*, the largest group within 5 m at first contact at most 3: 7 in every seed of
+      `pacing_squad_takes_node`, so it separates. The mean distance to the nearest squad-mate
+      *while engaged* is already 5.9 m there (and 8.9 m, 5.7–11.7, in the bot-only rounds), so
+      "at least 4 m" separates nothing. It is measured *at first contact* instead, where it is
+      2.47–2.69 m at the node, still against 4 m.
+    - *E5*, "within T8's spread": the game has changed since T8. In these nine rounds the
+      strategist wins all nine, holds 62.2 % of the node-time against T8's 37.5 %, and kills 2.53
+      ground players per unit lost against 1.98. E5 and E8 compare against this baseline's spread.
+    - *E6*, riflemen behind a low wall crouched for 50–70 % of the fight: the riflemen of
+      `pacing_squad_vs_stationary` stand in the open with no wall of their own (crouched 0 %), so
+      E6 gives them walls, or a scenario of its own, before its claim can be read. In the bot-only
+      rounds riflemen were crouched for 1.3 % of their engaged time and in a cover spot for 1.9 %;
+      that is the measure §4.3 decides `UnitCoverSearchMeters` on, in E6.
+    - *E7*, no unit walks for resupply on rounds alone: none did in the nine rounds, and none
+      died dry. A rifleman who died had fired a mean of 45 rounds that life (23–69 by round) of the
+      210 it carries; the busiest life of a round fired 120 or more in five of the nine. E-D5's 120
+      is set after E1–E6, whose bursts lower these.
 
 ### E1 — Fire discipline and reaction time (1.5 days)
 
