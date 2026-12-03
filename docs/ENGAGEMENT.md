@@ -373,6 +373,18 @@ with it and without it, as `--unit-autonomy` was for T0–T8: `--unit-pacing on|
       died dry. A rifleman who died had fired a mean of 45 rounds that life (23–69 by round) of the
       210 it carries; the busiest life of a round fired 120 or more in five of the nine. E-D5's 120
       is set after E1–E6, whose bursts lower these.
+  - **The suite** at `df5a6a6`, `--unit-pacing off`, one scenario at a time: of 79, 71 pass, 7
+    fail and 1 is refused at setup. Each of the eight does the same at `975dd4d`, the commit
+    before E0, on the same assertions with the same values, so none is E0's:
+    `htn_commander_trains` (refused: "no sniper_tower at (120, -80): the ground is too steep"),
+    `htn_locker_runner_kit` (no `kit` event in any seed), `htn_squad_retreats` (a retreat in 1 of
+    4 seeds, against 50 %), `htn_strategist_digs_in` (no pillbox placed at the far node in seed
+    2), `locker_resupply_under_fire` (in seed 1 the vest absorbs nothing, its wearer dies and no
+    unit is lost; seed 3 ends with 50 armour of 60), `operative_covering_fire` (seed 3: an
+    `operative` record with act 1, and the mark lives), `tactics_move_to_node` (no assault phase, `squad_drill` phase 5, in 0 of 3
+    seeds) and `vehicle_4x4_small_arms` (58 hull hits in seed 1, against 60). The ticks of
+    the failures differ between the two commits by the start-up offset alone (6–15 ticks). The suites of
+    E1–E3 are compared with this one.
 
 ### E1 — Fire discipline and reaction time (1.5 days)
 
