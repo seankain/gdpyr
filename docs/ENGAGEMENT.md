@@ -1,8 +1,9 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E6 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+Status: **E0–E7 built (§5): the `--unit-pacing` switch, the counters and the baseline at
 `df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
-rationing, spacing, fire teams on separate axes, and the cover rhythm, under `--unit-pacing on`.** Planned from the code at
+rationing, spacing, fire teams on separate axes, the cover rhythm, and ammunition and the dry
+unit, under `--unit-pacing on`.** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -1238,6 +1239,201 @@ event stream), and `tactics_react_to_fire` and `sandbag_cover` pass.
 §4.4, with `MaxRounds` set from E0–E6's rounds fired per life. Done when no unit walks for
 resupply on rounds alone, a dry unit is never a drill's base, and a squad that has fired its load is
 pulled back by the commander in the bot-only rounds.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4724 passed, 0 failed (4680 at E6; 44 new: 13 in `UnitHtnTests`, 8 in
+    `SquadDrillTests`, 8 in `TrainedUnitResourceTests`, 7 in `AmmunitionTests`, 4 in
+    `CommanderHtnTests`, and 1 each in `GunnerTests`, `ReactToFireTests`, `AgentEventTests` and
+    `PacingCountersTests`). `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - *The paced load.* `UnitDefinition.PacedMaxRounds`, carried under the switch in place of
+      `MaxRounds` (`Ammunition.FullFor`; zero carries `MaxRounds`): 90 on the rifleman, three of its
+      rifle's magazines, and 300 on the heavy gunner, two of its belts; zero on every other kind
+      (`TrainedUnitResourceTests`). `Unit.PacedLoad` is set when the unit is made, from the switch
+      on the authority; units made before the first server tick resolve it there. The strategist's
+      client learns it from the top bit of `ServerAmmoState`'s count (`AmmoStateCodec.PacedBit`;
+      `SimConfig.MaxUnits` is 64, so the bit was free), and its card reads the paced load as full. A
+      payload from before reads as unpaced; no payload grows.
+    - *No trips on rounds alone.* `UnitSense.Paced`: under the switch `AmmoLow` no longer sets
+      `Wounded`; health still does. Rearming inside a source's reach (`ServerResupply`) is
+      unchanged.
+    - *`UnitFact.Dry`*, after `Guard`: no rounds and not reloading (`Unit.IsDry`), sensed under the
+      switch for a unit that plans (`DryPaced`). `HtnSchema` names it.
+    - *No target.* `UnitContext.PicksNoTarget(dry, autonomy)`: under micro-autonomy a dry unit's
+      `AcquireTarget` and its suppression fallback pick nothing, so its plan sees no target of its
+      own; a dry heavy gunner senses no places to suppress (`SenseWeapon`), from the tick it runs
+      dry until its first scan with rounds; and a dry unit fired upon answers nothing (`FireBack`):
+      it runs for cover without firing and stays crouched in it, where `ReturnFire` stood it up for
+      the two seconds after each round.
+    - *The "dry" method*, below resupply and above build: [MicroAutonomy=on ∧ Doctrine≠none ∧ Dry ∧
+      Cover≠none] `TakeCover` {Dry, Cover≠none}. `TakeCover`'s operator, for a dry unit in its spot,
+      crouches and holds. The engine finds the spot for a dry unit with no target from where it was
+      fired from, or from its nearest contact (`SenseCover`), within `UnitCoverSearchMeters`, under
+      an attack, a defend or no order, and inside the order's leash. Under a move the engine gives
+      no cover, so a dry unit goes with its squad.
+    - *The drill.* `DrillMember.TakesPart` takes `dry`: the engine hands `DrillRoles.Assign` a dry
+      member as taking no part, so it is never the base and the riflemen bound without it.
+    - *The squad.* `ForceRatio.Strength(cost, health, dry)` counts a dry unit at `DryStrengthShare`
+      (0.25) of itself, in `CommandUnit.Strength` and on the zone board. A squad at full health then
+      reads below `ResupplyShare` (0.6) once more than 53 % of its strength is dry, and the
+      commander's Refill (goal 7) sends it to a truck, or home.
+    - *Counting.* `unit_dry` (42): unit, tier, its full load, the rounds it had fired that life,
+      where it was; once a run, again after a fill (`UnitFireTally.WentDry`). `squad_refill` (43):
+      the commander sent a squad to fill up, with its members on the field, how many are dry and its
+      strength share. `baseline.py` reads both, and the rounds per life of riflemen and heavy
+      gunners.
+    - The unit domain is 102 tasks and 223 conditions of 255 (99 and 217 before; `AI_DEBUG.md`
+      §3.1).
+  - **The tests test something.** Thirty-four rules were removed one at a time: the paced load
+    (ignored, carried off too, a paced zero carried); the header's bit (never written, a lower bit,
+    not masked, never read); a dry unit's strength (whole, half, nothing); the drill (a dry unit
+    takes part); the fact (never sensed); resupply (rounds alone send under the pacing, rounds alone
+    never send); the target (none with micro-autonomy off too, always picked); a dry gunner's
+    suppression; a dry unit's fire back; cover (a dry unit in it not held, held standing); the
+    method (none, above resupply, micro-autonomy off too, any doctrine, with no cover in reach, not
+    ended by rounds, not ended when cover goes); the tally (dry every tick, never filled); and the
+    events (each schema's fields swapped, each default, the harness's fields). Each failed at least
+    one of the 781 tests of `UnitHtnTests`, `GunnerTests`, `ReactToFireTests`, `SquadDrillTests`,
+    `CommanderHtnTests`, `AmmunitionTests`, `AgentEventTests`, `PacingCountersTests`, `EscortTests`,
+    `ScenarioTests` and `HtnDebugTests` (`docs/engagement/e7-mutations.txt`). The issue's domain
+    tests: `UnderThePacing_RoundsAlone_NeverMakeAUnitWounded` fails without the resupply rule,
+    `ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain` without the method
+    or the fact, and `ADryGunner_IsNeverTheBase_TheRiflemenGoInHalves` without the drill's;
+    `UnderThePacing_ASquadMoreThan53PercentDry_AtFullHealth_IsSentToATruck` without the quarter. In
+    the first run one survived, the method's executing condition on cover: without it a dry unit
+    whose cover was lost walked to a friend rather than back to its order.
+    `ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend` was added for it.
+  - **Decisions settled.**
+    - *E-D5, the rifleman's load*: 90, three magazines. Rounds fired in a rifleman's life in the
+      bot-only rounds, every life (one still alive at the round's end counts what it had fired):
+
+      | | lives | mean | median | 95th percentile | most | 90 or more | 120 or more | 150 or more |
+      |---|---|---|---|---|---|---|---|---|
+      | E0, off, full auto | 242 | 42.7 | 30.5 | 122 | 185 | 34 | 13 | 2 |
+      | E5, on | 311 | 24.9 | 20 | 68 | 114 | 3 | 0 | 0 |
+      | E6, on | 317 | 25.1 | 19 | 73 | 147 | 6 | 5 | 0 |
+
+      With bursts a life fires about half what it did, and few fire many: of the 628 lives of E5 and
+      E6, none would have run dry at 150, five at 120 and nine at 90. The load paces only through
+      the lives that run it dry (§4.4: a squad that has fired it withdraws), so the range's floor,
+      which binds most, is taken. 90 rounds is 39 s of fire at the rhythm's 2.33 rounds a second.
+    - *E-D4, dry units*: as recommended. No trip on rounds alone; a dry unit counts a quarter.
+    - *`DryStrengthShare`*: 0.25. In `CommanderHtnTests` a squad of four riflemen at full health
+      with two dry reads 125 of its 200 (0.625, not depleted) and with three 87.5 (0.44, depleted,
+      sent to the truck): half its strength dry is under 53 %, three quarters over it.
+    - *E-D7, a person's riflemen*: yes. The load is the kind's, whoever orders the unit: under the
+      switch every strategist unit carries it, and a person playing the strategist brings them back
+      to a truck for rounds. A balance change for that seat, recorded here.
+    - *The heavy gunner's load*: 300, two belts. Recommended was unchanged unless its rounds per
+      life showed it outlasting fights, and they do: of 93 gunner lives in E0, E5 and E6 none ran
+      its 600 dry (the most 444), and the median fired 88–121 rounds, a fifth of it. At 300, four of
+      the 65 lives under on would have run dry (315, 360, 365 and 444).
+    - *A dry unit and its squad's assembly*: unchanged. It moves with its squad under a move and
+      counts towards `Assembled`; `SquadCensus` is not touched.
+    - *The condition budget*: six conditions, 223 of 255.
+  - **`pacing_dry_squad`** (new), seeds 1–3, at `df40e89`: an HTN commander's four riflemen, 35 m
+    from a driver in a 4x4 whose hull stops the rounds (3 of its 600 a hit), and a supply truck 30 m
+    behind them.
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_dry_squad` | **pass**: each rifleman ran dry at 90 rounds (`unit_dry`, `full` 90), 32.0–34.8 s in, and its engaged time grew no more after its first tally record after that (5–58 ticks after; the records are a second apart); 0.22–0.42 s after the last ran dry the commander sent the squad home (`squad_task` goal 1, to (100, −86)) in each seed; the 4x4 stood | **fail**, as it should: no unit ran dry, a rifleman had fired 97–99 rounds when the 4x4 burned 17.15–17.35 s in, and no squad was sent back |
+
+    The squad goes back by its commander's FallBack, not Refill: a squad of four dry riflemen is at
+    a quarter of its formation strength, under `RetreatShare` (0.4), with the driver inside
+    `EnemyNearMeters` (40 m), and the retreat method is above resupply in the commander's domain.
+    Its fallback point is home, whose barracks is a supply source (NETCODE.md §10.7), so it is
+    filled there. A squad with some members still firing, above 0.4, or with no enemy near, is sent
+    to a truck by Refill instead (`CommanderHtnTests`).
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9, under on at `df40e89`, beside
+    E6's under on and E0's under off (above), `compare.py`; the ammunition and squad measures are
+    `baseline.py`'s and the `squad_task` stream's, tested the same way.
+
+    | Per round, mean (range) | E0, off | E6, on | E7, on | p: E7 against E0 · E6 |
+    |---|---|---|---|---|
+    | Nodes captured | 3 (3–3) | 3.67 (2–6) | 3.33 (3–4) | 0.206 · 0.652 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.526 (0.081–0.748) | 0.696 (0.619–0.751) | 0.008 · 0.038 |
+    | Ground players killed per unit lost, a round's | 2.99 (1.43–6.25) | 1.10 (0.80–1.55) | 1.31 (0.70–1.79) | < 0.001 · 0.175 |
+    | Ground players killed | 50 (50–50) | 32.2 (17–49) | 46.3 (38–50) | 0.009 · 0.006 |
+    | Strategist units lost | 19.8 (8–35) | 29.2 (19–41) | 37.7 (28–54) | < 0.001 · 0.076 |
+    | Strategist wins inside 6 min | 9 of 9 | 0 of 9 | 3 of 9 | |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.103 (0.083–0.135) | 0.114 (0.099–0.133) | < 0.001 · 0.128 |
+    | Rounds per life, riflemen who died | 45.1 (23.2–68.9) | 24.2 (17.4–32.6) | 29.7 (22.4–55.1) | 0.040 · 0.132 |
+    | Riflemen's lives at 90 rounds or more | 3.78 (0–8) | 0.67 (0–3) | 1.11 (0–6) | 0.039 · 0.723 |
+    | Squads sent to fill up (`squad_task` goal 7) | 5.89 (2–10) | 5.11 (1–10) | 6.44 (2–13) | 0.741 · 0.400 |
+    | Squads sent back (`squad_task` goal 1) | 0.67 (0–2) | 3 (0–5) | 2.33 (1–4) | 0.003 · 0.451 |
+    | Units run dry | 0 | 0 | 0.22 (0–1) | |
+    | Ammunition-only trips | 0 | 0 | 0 | |
+
+    *The done-when in the rounds.* No unit walked for resupply on rounds alone (`ammo_trip`), as at
+    E0 and E6, where a rifleman was low only below 52 of its 210 rounds and none fired 150 in a
+    life. Two riflemen ran dry at 90 rounds, one each in rounds 2 and 7, of 339 units lost; they
+    died 0.1 s and 2.1 s after. The second was engaged for at most 9 ticks after it ran dry; neither
+    started a tactic or a drill step after (`unit_task`). Eight other lives fired 92–151 rounds,
+    filled at a source before they ran dry. No heavy gunner ran dry (the most in a life, 289). No
+    squad fired its load, so none was pulled back for it: the commander sent squads to fill up 58
+    times (2–13 a round), none with a member dry (`squad_refill`), about as often as at E0 and E6,
+    for their losses. The done-when's last clause, a squad that has fired its load pulled back by
+    the commander in the bot-only rounds, is therefore not shown there: in these rounds a squad is
+    refilled or lost before it fires its load. `pacing_dry_squad` shows it in each seed.
+
+    *Two faults found in the rounds, fixed here.* At `1ddae81` two dry heavy gunners kept
+    suppressing places (`unit_task` 26, repeated): one until it died 27.9 s later (round 5), its
+    engaged time growing 12.4 s, the other's growing 16.5 s (round 9). The scan found places for it
+    before its weapon was sensed; from `45e6929` a dry gunner senses none. At `45e6929` a dry heavy
+    gunner returned fire twice from its spot (round 6, `unit_task` 19) and a dry rifleman ran for
+    cover firing back (round 2, 18), engaged 0.65 s and 0.7 s more with nothing to fire; from
+    `df40e89` a dry unit fires back at nothing. Over the three sets, 27 rounds, eight units ran dry:
+    four heavy gunners at 300 (three at `1ddae81`, one at `45e6929`) and four riflemen at 90.
+
+    *Against E6.* Ground players killed is higher (46.3 against 32.2, p 0.006), and so is the share
+    of node-time (p 0.038). The same rounds at `1ddae81` and `45e6929`, whose rules differ from
+    `df40e89`'s only for the two or three units a set that ran dry, killed 38.6 and 41.2;
+    `1ddae81`'s set differs from `df40e89`'s in units lost (p 0.004) and node-time share (p 0.024).
+    Sets of nine rounds of one build vary that much, so one p under 0.05 among these measures says
+    little. The 27 rounds of the three sets pooled, against E6: ground players killed 42.0 (p
+    0.014), per unit lost 1.43 (p 0.065), units lost 31.6 (p 0.511), node-time share 0.607 (p
+    0.251); the strategist won 8 of 27. Neither the trips removed (none at E6) nor the dry units
+    (two or three a set) accounts for more kills, and resupply costs the strategist nothing, so a
+    smaller load frees no resources. Whether the difference holds is for E8's rounds and playtests.
+  - **Off is unchanged.** `PacesFire` is false, so `PacedLoad` is false and every unit carries
+    `MaxRounds`; the header's bit is clear; `Paced` is false, so `AmmoLow` sets `Wounded` as before;
+    `DryPaced` is false, so `Dry` is never set, every unit picks targets and takes part in its
+    drill; and `Strength` is passed `dry` false. `FireBack` and `SenseWeapon` read `Dry`, never set.
+    `CreateUnit` resolves the switch and the planning on the authority when a strategist unit is
+    made, which the server tick has already done before any scenario spawns.
+  - **The suite** at `1ddae81`, `--unit-pacing off`, one scenario at a time, compared with E6's by
+    assertion: of 85, 71 pass, 13 fail and 1 is refused, the same scenarios on the same assertions.
+    Values differ in three. `htn_squad_retreats` retreats in 0 of 4 seeds (1 at E6);
+    `htn_locker_runner_kit` takes the launcher kit in seed 1 (primary 25) and none in seed 2, as at
+    E2 (above); and `pacing_hit_tokens` hits 0.119 of its rounds in seed 1 (0.112 at E6). Every
+    other difference is the tick a failed check is reported on, with the same value. The suite's
+    `htn_squad_retreats` started on tick 9, E6's on 18. Six more runs of it, by start tick:
+
+    | Start tick | Commit | Seeds that retreat, of 4 |
+    |---|---|---|
+    | 18 | E6, `4fe9091` | 1 (the suite), 3 |
+    | 18 | E7, `45e6929` | 2, 2 |
+    | 9–10 | E7, `1ddae81` | 0 (the suite), 0, 0 |
+    | 4 | E6, `4fe9091` | 0 |
+
+    Runs on one start tick differ here, unlike `pacing_fire_discipline` (E3, above); the early
+    starts retreat in none at either commit, the late ones in 1–3 at either. `45e6929` and `df40e89`
+    change only what a dry unit does. `pacing_dry_squad`, added after `1ddae81`, fails off, as
+    above.
+  - **Differences from the plan above.**
+    - *`PacedMaxRounds`*, not a new `MaxRounds`: the switch decides which load a unit carries, so
+      off is today's game.
+    - *The paced load on the wire*: the top bit of `ServerAmmoState`'s count, so a person's card
+      shows the load the server counts.
+    - *The dry method is below resupply*, as well as below Retreat: a dry unit that is also hurt and
+      has a source in reach goes to it, which fills its rounds too.
+    - *Cover for a unit with no target*: `SenseCover` gave cover only from a target or from fire; a
+      dry unit has no target, so it also finds cover from its nearest contact.
+    - *New on the stream*: `unit_dry` and `squad_refill`, to read the done-when off the event
+      stream.
+    - *The done-when's last clause is shown in a scenario*, not in the bot-only rounds, where no
+      squad fired its load (above).
 
 ### E8 — Measure, switch on, document (1–2 days, then ongoing)
 
