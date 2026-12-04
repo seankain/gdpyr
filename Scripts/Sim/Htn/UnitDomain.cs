@@ -1313,6 +1313,13 @@ public sealed class UnitContext : BaseContext
 		Shots = shots;
 		Bursts = bursts;
 		Sense(UnitFact.Dry, dry);
+		if (dry)
+		{
+			// Nothing to suppress with (docs/ENGAGEMENT.md §4.4). The scan senses before this
+			// every tick, so the places it finds wait for its first scan with rounds again.
+			Sense(UnitFact.Suppress, false);
+		}
+
 		Sense(UnitFact.BeltLow, UnitTraits.Doctrine == UnitDoctrine.Gunner && rounds < Traits.BeltReserveRounds
 			&& !CoversTheMove);
 	}
