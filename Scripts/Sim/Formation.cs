@@ -126,6 +126,21 @@ public static class Formation
 		return !leashed || FlatSquared(at, anchor) <= leashMeters * leashMeters;
 	}
 
+	/// <summary>
+	/// Where a member waits at its squad's staging point (§4.5, E5): post <paramref name="rank"/>
+	/// of <paramref name="count"/> on a ring round <paramref name="staging"/>,
+	/// <paramref name="spacing"/> apart round it and at least half that from the point, the
+	/// first post towards <paramref name="facing"/>, as a defended ring's
+	/// (<see cref="Htn.DefendPosts"/>); never wider than <paramref name="maxRadius"/>, so a
+	/// squad on its posts still counts as assembled. One member waits on the point.
+	/// </summary>
+	public static Vector3 StagingPost(Vector3 staging, Vector3 facing, int rank, int count, float spacing,
+		float maxRadius)
+	{
+		float radius = Htn.DefendPosts.Radius(count, spacing, spacing * 0.5f, maxRadius);
+		return Htn.DefendPosts.Post(staging, rank, count, Htn.DefendPosts.Bearing(staging, facing), radius);
+	}
+
 	/// <summary>How far <paramref name="self"/> still is from the line across <paramref name="shared"/>, along the axis.</summary>
 	private static float Along(Vector3 self, Vector3 shared, Vector3 axis)
 	{

@@ -178,11 +178,32 @@ public readonly struct CommanderTraits
 	/// <summary>How far behind a squad defending a zone, towards home, the supply trucks stand.</summary>
 	public readonly float SupplyStandoffMeters;
 
+	/// <summary>
+	/// Fire teams (docs/ENGAGEMENT.md §4.5, E5; <see cref="Commander.Teams"/>): an assault with a
+	/// squad of more than this many on foot is sent as teams of at most this many. A heavy
+	/// gunner counts; a tank and a technical do not.
+	/// </summary>
+	public readonly int MaxTeamSize;
+
+	/// <summary>How far apart round the target, at least, neighbouring teams' staging points are, in radians.</summary>
+	public readonly float AxisSpreadRadians;
+
+	/// <summary>How far apart neighbouring teams' staging points are at least: it wins over the spread at short range.</summary>
+	public readonly float TeamSeparationMeters;
+
+	/// <summary>A team's attack point is the node's centre moved this share of its capture radius towards its own axis.</summary>
+	public readonly float AttackOffsetShare;
+
+	/// <summary>How long after its assault has assembled each later team waits to strike: 0 strikes them all at once (E-D6).</summary>
+	public readonly int TeamStaggerTicks;
+
 	public CommanderTraits(int garrisonUnits, int assaultSquadSize, float retreatShare, float retreatEnemyRatio,
 		float enemyNearMeters, float threatMeters, float reinforceRatio, float attackRatio, float clusterMeters,
 		float stagingMeters, float assembleMeters, float assembleShare, int stageMaxTicks, int reconQuietTicks,
 		int reconStaleTicks, float resupplyShare, float resupplyHysteresis, int claimTicks, float arriveMeters,
-		float reserveOffsetMeters, int sweepIntervalTicks, int refillHealTicks, float supplyStandoffMeters)
+		float reserveOffsetMeters, int sweepIntervalTicks, int refillHealTicks, float supplyStandoffMeters,
+		int maxTeamSize = 4, float axisSpreadDegrees = 30f, float teamSeparationMeters = 20f,
+		float attackOffsetShare = 1f / 3f, int teamStaggerTicks = 0)
 	{
 		GarrisonUnits = Math.Max(garrisonUnits, 0);
 		AssaultSquadSize = Math.Max(assaultSquadSize, 1);
@@ -207,6 +228,11 @@ public readonly struct CommanderTraits
 		SweepIntervalTicks = Math.Max(sweepIntervalTicks, 1);
 		RefillHealTicks = Math.Max(refillHealTicks, 0);
 		SupplyStandoffMeters = MathF.Max(supplyStandoffMeters, 0f);
+		MaxTeamSize = Math.Max(maxTeamSize, 1);
+		AxisSpreadRadians = Math.Clamp(axisSpreadDegrees, 0f, 180f) * MathF.PI / 180f;
+		TeamSeparationMeters = MathF.Max(teamSeparationMeters, 0f);
+		AttackOffsetShare = Math.Clamp(attackOffsetShare, 0f, 1f);
+		TeamStaggerTicks = Math.Max(teamStaggerTicks, 0);
 	}
 
 	/// <summary>
@@ -217,7 +243,10 @@ public readonly struct CommanderTraits
 	/// ground bot sees 45 m, so a squad stages 60 m short. A depleted squad healing can
 	/// bring back waits 60 s at a supply source for it (D2); trucks stand 40 m behind
 	/// a defence, where a ground player at the zone is not on top of them and a unit
-	/// defending it is well inside the 60 m it walks for resupply (§5.2).
+	/// defending it is well inside the 60 m it walks for resupply (§5.2). Fire teams, when
+	/// <see cref="Commander.Teams"/> is on, are four on foot at most, stage 30° and 20 m
+	/// apart at least, attack a third of a node's radius off its centre towards their own
+	/// axis, and strike together (docs/ENGAGEMENT.md §4.5, E5).
 	/// </summary>
 	public static CommanderTraits Default => new(
 		garrisonUnits: 4,
@@ -242,7 +271,12 @@ public readonly struct CommanderTraits
 		reserveOffsetMeters: 10f,
 		sweepIntervalTicks: SimConfig.TickRate * 25,
 		refillHealTicks: SimConfig.TickRate * 60,
-		supplyStandoffMeters: 40f);
+		supplyStandoffMeters: 40f,
+		maxTeamSize: 4,
+		axisSpreadDegrees: 30f,
+		teamSeparationMeters: 20f,
+		attackOffsetShare: 1f / 3f,
+		teamStaggerTicks: 0);
 }
 
 /// <summary>

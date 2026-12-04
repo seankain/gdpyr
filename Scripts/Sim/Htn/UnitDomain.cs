@@ -605,6 +605,15 @@ public readonly struct UnitPlanTraits
 	/// </summary>
 	public readonly float RestFireMeters;
 
+	/// <summary>
+	/// Under <c>--unit-pacing on</c>, how far apart round its squad's staging point a unit waits
+	/// (docs/ENGAGEMENT.md §4.5, E5), on posts as a defended ring's rather than on the point.
+	/// </summary>
+	public readonly float StagingPostMeters;
+
+	/// <summary>The widest that ring is: inside the commander's <c>AssembleMeters</c> (12 m), with a unit's arrival to spare.</summary>
+	public readonly float StagingPostMaxMeters;
+
 	public UnitPlanTraits(float healthOkFraction, float healthCriticalFraction, float healthHysteresis,
 		float engagedFriendMeters, float paceAheadMeters, float paceResumeMeters, int paceMaxWaitTicks,
 		float postSpacingMeters, float postMinRadiusMeters, float postLeashShare, int underFireTicks,
@@ -622,7 +631,7 @@ public readonly struct UnitPlanTraits
 		float ammoLowFraction = 0.25f, int hitTokensPerTarget = 2, int hitTokensClose = 2, float tokenCloseMeters = 12f,
 		int tokenHoldTicks = SimConfig.TickRate * 3, int squadGrenadeTicks = SimConfig.TickRate * 8,
 		int grenadeIntervalTicks = SimConfig.TickRate * 6, int grenadeIntervalSpreadTicks = SimConfig.TickRate * 2,
-		float restFireMeters = 10f)
+		float restFireMeters = 10f, float stagingPostMeters = 5f, float stagingPostMaxMeters = 10f)
 	{
 		HealthOkFraction = healthOkFraction;
 		HealthCriticalFraction = healthCriticalFraction;
@@ -674,6 +683,8 @@ public readonly struct UnitPlanTraits
 		GrenadeIntervalTicks = Math.Max(grenadeIntervalTicks, 1);
 		GrenadeIntervalSpreadTicks = Math.Clamp(grenadeIntervalSpreadTicks, 0, GrenadeIntervalTicks - 1);
 		RestFireMeters = MathF.Max(restFireMeters, 0f);
+		StagingPostMeters = MathF.Max(stagingPostMeters, 0f);
+		StagingPostMaxMeters = MathF.Max(stagingPostMaxMeters, 0f);
 	}
 
 	/// <summary>The token rules, for <see cref="HitTokens.Assign"/>.</summary>

@@ -22,10 +22,17 @@ Definitions, where a count needs one:
   end is "never".
 - Per life and per unit: the last fire_taken record of each (peer, life) and the
   last unit_fire record of each unit, as the harness's pacing.* summary.
+- An assault (E5): the strikes (squad_task goal 4) within 12 m of one node on one
+  tick, whoever holds it; fire teams strike on one decision, and no two assaults go
+  at one node. A strike's axis is the bearing from the node's centre to its point,
+  for a point at least 1 m off the centre (a team's attack point is moved towards
+  its own axis); a point nearer the centre has none. Two axes are distinct when they
+  are at least 15 degrees apart, half of AxisSpreadDegrees.
 """
 
 import glob
 import json
+import math
 import statistics
 import sys
 from collections import defaultdict
@@ -36,6 +43,8 @@ BOT_ROUNDS = "engagement pacing bot-only rounds"
 # The greybox's resource nodes (Scenes/Test.tscn): x, z.
 NODES = [(-30.0, -15.0), (0.0, -35.0), (-25.0, -100.0)]
 STRIKE_REACH_METERS = 12.0
+AXIS_MIN_OFFSET_METERS = 1.0
+AXIS_APART_DEGREES = 15.0
 
 # UnitCatalog ids (Scripts/Rts/UnitCatalog.cs).
 TIER_NAMES = {0: "infantry", 1: "technical", 2: "tank", 3: "builder", 4: "truck", 5: "sniper",
@@ -79,6 +88,30 @@ def node_of(x, z, reach):
         if (x - nx) ** 2 + (z - nz) ** 2 <= reach * reach:
             return index
     return None
+
+
+def assaults(events):
+    """Each assault on a node (E5): its node, its tick, and its strikes' axes in degrees (None for none)."""
+    groups = defaultdict(list)
+    for e in events:
+        if e["event"] != "squad_task" or e["goal"] != STRIKE:
+            continue
+        node = node_of(e["x"], e["z"], STRIKE_REACH_METERS)
+        if node is None:
+            continue
+        dx, dz = e["x"] - NODES[node][0], e["z"] - NODES[node][1]
+        axis = math.degrees(math.atan2(dx, dz)) if math.hypot(dx, dz) >= AXIS_MIN_OFFSET_METERS else None
+        groups[(e["t"], node)].append(axis)
+    return [(node, t, axes) for (t, node), axes in sorted(groups.items())]
+
+
+def distinct_axes(axes):
+    """How many of the bearings are at least AXIS_APART_DEGREES from each other, greedily round the circle."""
+    kept = []
+    for axis in sorted(a for a in axes if a is not None):
+        if all(abs((axis - k + 180.0) % 360.0 - 180.0) >= AXIS_APART_DEGREES for k in kept):
+            kept.append(axis)
+    return len(kept)
 
 
 def last_lives(events):
@@ -215,6 +248,7 @@ def round_measures(events, start, end, end_record):
     never += len(strikes_open)
 
     thrown = [e for e in events if e["event"] == "grenade_thrown" and e["thrower"] < 0]
+    teamed = [a for a in assaults(events) if len(a[2]) >= 2]
     return {
         "seconds": seconds,
         "strategist won inside the time": bool(end_record and end_record["outcome"] == GROUND_ELIMINATED),
@@ -231,6 +265,10 @@ def round_measures(events, start, end, end_record):
         "strikes never captured": never,
         "unit grenades at hidden": sum(1 for e in thrown if e["hidden"] == 1),
         "unit grenades at seen": sum(1 for e in thrown if e["hidden"] == 0),
+        "assaults on a node (E5)": len(assaults(events)),
+        "assaults by two squads or more (E5)": len(teamed),
+        "... from two axes or more (E5)": sum(1 for a in teamed if distinct_axes(a[2]) >= 2),
+        "... from as many axes as squads (E5)": sum(1 for a in teamed if distinct_axes(a[2]) == len(a[2])),
     }
 
 

@@ -1407,6 +1407,14 @@ public partial class UnitManager : Node
 		plan.FocusOwnerId = hasSquad ? _census.FocusOf(squad) : OwnerId.None;
 		plan.HasStaging = hasSquad && board.HasStaging;
 		plan.StagingPoint = board.StagingPoint;
+		if (plan.HasStaging && SpacesSquad(unit, out int spaced))
+		{
+			// Paced, a squad waits on posts round its staging point, not on the point
+			// (docs/ENGAGEMENT.md §4.5, E5), the first towards where it will attack.
+			plan.StagingPoint = Formation.StagingPost(board.StagingPoint, board.Target,
+				Math.Max(_census.Rank(spaced, unit.UnitId), 0), _census.AliveIn(spaced), traits.StagingPostMeters,
+				traits.StagingPostMaxMeters);
+		}
 
 		// A fight to go to. A squad-mate's first: at the squad's focus, where the side
 		// last saw it, else where its units in the fight stand. Else the nearest friend

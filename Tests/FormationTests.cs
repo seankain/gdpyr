@@ -221,6 +221,51 @@ public class FormationTests
 		}
 	}
 
+	// ---- staging posts (E5) --------------------------------------------------------
+
+	[Fact]
+	public void AtItsStagingPoint_ASquadWaitsOnARing_FiveMetresApartRoundIt_TheFirstTowardsItsAttack()
+	{
+		var staging = new Vector3(10f, 2f, -40f);
+		Vector3 attack = staging + new Vector3(0f, 0f, -60f);
+		Vector3[] posts = new Vector3[4];
+		for (int rank = 0; rank < 4; rank++)
+		{
+			posts[rank] = Formation.StagingPost(staging, attack, rank, 4, 5f, 10f);
+			Assert.Equal(staging.Y, posts[rank].Y, 4);
+		}
+
+		// Four on a ring of 4 × 5 m round, all at one radius.
+		float radius = 4f * 5f / MathF.Tau;
+		Assert.All(posts, post => Assert.Equal(radius, Flat(post, staging), 3));
+		AssertClose(staging + new Vector3(0f, 0f, -radius), posts[0]);
+		for (int i = 0; i < 4; i++)
+		{
+			for (int j = i + 1; j < 4; j++)
+			{
+				Assert.True(Flat(posts[i], posts[j]) > 4f, $"posts {i} and {j} are {Flat(posts[i], posts[j])} m apart");
+			}
+		}
+	}
+
+	[Fact]
+	public void TwoWaitFiveMetresApart_OneOnThePoint_AndFifteenNoWiderThanTheMost()
+	{
+		var staging = new Vector3(0f, 0f, 0f);
+		var attack = new Vector3(0f, 0f, -60f);
+
+		Assert.Equal(5f, Flat(Formation.StagingPost(staging, attack, 0, 2, 5f, 10f),
+			Formation.StagingPost(staging, attack, 1, 2, 5f, 10f)), 3);
+		AssertClose(staging, Formation.StagingPost(staging, attack, 0, 1, 5f, 10f));
+
+		// Fifteen 5 m apart would stand on a ring of 11.9 m: no wider than 10 m, inside the
+		// commander's 12 m with a unit's arrival to spare.
+		for (int rank = 0; rank < 15; rank++)
+		{
+			Assert.Equal(10f, Flat(Formation.StagingPost(staging, attack, rank, 15, 5f, 10f), staging), 3);
+		}
+	}
+
 	private static void AssertClose(Vector3 expected, Vector3 actual)
 	{
 		Assert.True(Flat(expected, actual) < 1e-3f, $"expected {expected}, got {actual}");
