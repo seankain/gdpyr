@@ -1601,13 +1601,13 @@ public class SquadDrillTests
 		/// <summary>One scan: what its drill tells it, and whether its order is onto the point.</summary>
 		public void Scan(DrillPhase phase, DrillTask task, Vector3? spot = null, bool covered = true, bool fires = true,
 			bool objective = true, SquadPhase squad = SquadPhase.Moving, Vector3? fireCover = null, Vector3? cover = null,
-			bool covers = true)
+			bool covers = true, bool low = false)
 		{
 			C.HasFireCoverPoint = fireCover.HasValue;
 			C.FireCoverPoint = fireCover ?? Vector3.Zero;
 			C.HasCoverPoint = cover.HasValue;
 			C.CoverPoint = cover ?? Vector3.Zero;
-			C.SenseDrill(phase, task, spot.HasValue, spot ?? Vector3.Zero, covered, fires, Aim, RushTo, covers);
+			C.SenseDrill(phase, task, spot.HasValue, spot ?? Vector3.Zero, covered, fires, Aim, RushTo, covers, low);
 			C.Encode(new UnitSense
 			{
 				HealthFraction = 1f,
@@ -1710,6 +1710,39 @@ public class SquadDrillTests
 		unit.Tick();
 		Assert.False(unit.C.Intent.FireAt);
 		Assert.Equal(UnitGoal.DrillFirePosition, unit.Goal);
+	}
+
+	[Theory]
+	[InlineData(DrillPhase.SetBase, DrillTask.FirePosition, UnitGoal.DrillFirePosition)]
+	[InlineData(DrillPhase.Bound, DrillTask.Hold, UnitGoal.DrillHold)]
+	public void InItsDrillSpotBehindALowWall_ItKeepsTheCoverRhythm_NotOnTheWay_NorInTheOpen(DrillPhase phase,
+		DrillTask task, UnitGoal goal)
+	{
+		// docs/ENGAGEMENT.md §4.3.
+		Squaddie unit = MovedOnto(phase, task, Spot);
+		unit.Scan(phase, task, Spot, low: true);
+		unit.Tick();
+		Assert.Equal(goal, unit.Goal);
+		Assert.Equal(UnitMove.Point, unit.C.Intent.Move);
+		Assert.False(unit.C.Intent.Rhythm);
+
+		unit.C.Position = Spot;
+		unit.Tick();
+		Assert.Equal(goal, unit.Goal);
+		Assert.True(unit.C.Intent.Rhythm);
+
+		// Behind a box too tall to fire over, or in the open, none; nor with micro-autonomy off.
+		unit.Scan(phase, task, Spot, low: false);
+		unit.Tick();
+		Assert.False(unit.C.Intent.Rhythm);
+		unit.Scan(phase, task, Spot, covered: false, low: true);
+		unit.Tick();
+		Assert.False(unit.C.DrillLow);
+		Assert.False(unit.C.Intent.Rhythm);
+		unit.Scan(phase, task, Spot, low: true);
+		unit.Autonomy = MicroAutonomy.Off;
+		unit.Tick();
+		Assert.False(unit.C.Intent.Rhythm);
 	}
 
 	[Fact]

@@ -618,7 +618,7 @@ public partial class UnitManager : Node
 
 		// What its weapon is doing, for a plan that crouches to reload in cover
 		// (docs/TACTICS.md §5.8).
-		plan?.SenseWeapon(unit.Weapon.IsReloading, unit.Weapon.ShotIndex, unit.Weapon.Ammo);
+		plan?.SenseWeapon(unit.Weapon.IsReloading, unit.Weapon.ShotIndex, unit.Weapon.Ammo, unit.Discipline.BurstIndex);
 
 		// Resolved before the plan looks at the order: a finished site stands the
 		// builder down this tick.
@@ -651,9 +651,13 @@ public partial class UnitManager : Node
 		}
 
 		// Crouched or standing, as its plan says this tick (docs/TACTICS.md §5.8): legacy
-		// plans nothing, and stands.
+		// plans nothing, and stands. Under --unit-pacing on, a unit keeping the cover rhythm
+		// is down behind its low wall through its discipline's pause too (docs/ENGAGEMENT.md
+		// §4.3); the plan's own crouch still wins.
+		unit.Rhythm = PacesFire && !operative.Hunting && plan is { Intent.Rhythm: true } && unit.DisciplineTraits.Rises;
+		unit.RhythmDown = unit.Rhythm && FireDiscipline.Down(unit.Discipline, tick);
 		unit.TakePosture(operative.Hunting ? operative.Crouch ? UnitPosture.Crouched : UnitPosture.Standing
-			: plan is { Intent.Crouch: true } ? UnitPosture.Crouched : UnitPosture.Standing);
+			: plan is { Intent.Crouch: true } || unit.RhythmDown ? UnitPosture.Crouched : UnitPosture.Standing);
 
 		// A builder with a site to work on works on it whenever it is in reach, and
 		// stands still to do it (docs/NETCODE.md §10.5). The structure counts it. One
@@ -723,7 +727,7 @@ public partial class UnitManager : Node
 		bool paced = PacesFire && plan != null
 			&& !(firingAtPlace && plan.Intent.Goal == UnitGoal.SuppressPoint);
 		ServerFire(unit, tick, hasTarget && !holdFire, targetPoint, targetVelocity, plan is { Intent.Reload: true },
-			paced, tokens: PacesFire && plan != null);
+			paced, tokens: PacesFire && plan != null, rhythm: unit.Rhythm);
 		ServerThrow(unit, tick, hasTarget && !firingAtPlace && !holdFire, targetPoint, targetVelocity);
 		if (plan is { Intent.ThrowAt: true })
 		{
@@ -812,10 +816,11 @@ public partial class UnitManager : Node
 	/// seen, and reloading inside a pause when the magazine is short of a burst. A unit under
 	/// the hit <paramref name="tokens"/> aims as they say (docs/ENGAGEMENT.md §4.2) — every
 	/// planning unit under the switch, the gunner's <c>SuppressPoint</c> too, which its
-	/// discipline leaves to the plan's own rhythm.
+	/// discipline leaves to the plan's own rhythm. A unit keeping the cover
+	/// <paramref name="rhythm"/> stands a moment after a pause before its next burst (§4.3).
 	/// </summary>
 	private void ServerFire(Unit unit, uint tick, bool hasTarget, Vector3 targetPoint, Vector3 targetVelocity,
-		bool reload = false, bool paced = false, bool tokens = false)
+		bool reload = false, bool paced = false, bool tokens = false, bool rhythm = false)
 	{
 		CombatManager combat = CombatManager.Instance;
 		if (combat == null)
@@ -837,7 +842,7 @@ public partial class UnitManager : Node
 		{
 			int carried = Ammunition.IsLimited(unit.Rounds) ? unit.Rounds : int.MaxValue;
 			FireCall call = FireDiscipline.Step(ref unit.Discipline, unit.DisciplineTraits, owner, tick, pullingTrigger,
-				unit.TargetOwnerId, unit.Weapon.Ammo, carried);
+				unit.TargetOwnerId, unit.Weapon.Ammo, carried, rhythm);
 			pullingTrigger = call == FireCall.Fire;
 			reload |= call == FireCall.Reload && !unit.Weapon.IsReloading;
 		}
@@ -1000,7 +1005,17 @@ public partial class UnitManager : Node
 			return;
 		}
 
-		Vector3 eye = unit.EyePosition;
+		// Down behind its low wall by the cover rhythm (docs/ENGAGEMENT.md §4.3): while the
+		// pause lasts it keeps the target it has, alive and in reach, without a ray — a crouched
+		// eye does not see over the wall, and a scan from it would end the fight from cover in
+		// every pause. When it does look, it looks from its standing eye, as it stands to fire.
+		Vector3 eye = unit.RhythmDown ? StandingEye(unit) : unit.EyePosition;
+		if (FireDiscipline.KeepsTarget(unit.RhythmDown, unit.Discipline, tick) && OwnerId.IsPeer(unit.TargetOwnerId)
+			&& combat.Find(OwnerId.PeerOf(unit.TargetOwnerId)) is { Character: not null, IsAlive: true } kept
+			&& kept.Team != unit.Team && UnitBrain.CanAcquire(eye.DistanceTo(kept.Character.EyePosition), unit.Traits))
+		{
+			return;
+		}
 
 		// A target the strategist named outranks whatever the sensor finds, for as
 		// long as it is alive and in range. Past that the unit falls back to the
@@ -1109,6 +1124,10 @@ public partial class UnitManager : Node
 		unit.TargetOwnerId = best != null ? OwnerId.ForPeer(best.PeerId) : OwnerId.None;
 		unit.AimsHigh = best != null && AimsHigh(unit, eye, best);
 	}
+
+	/// <summary>Where its eye is when it stands, whatever its posture now.</summary>
+	private static Vector3 StandingEye(Unit unit) =>
+		unit.GlobalPosition + (Vector3.Up * unit.Body.EyeHeight(UnitPosture.Standing));
 
 	/// <summary>
 	/// Where a unit that has lost sight of its target keeps firing, if it is one that
@@ -1506,6 +1525,12 @@ public partial class UnitManager : Node
 			plan.HasCoverPoint = false;
 		}
 
+		// Under --unit-pacing on, a rifleman whose target is far off fires one burst where it
+		// stands before it walks to its spot (docs/ENGAGEMENT.md §4.3).
+		plan.CoverFirst = TryTargetFeet(unit, out Vector3 targetFeet)
+			&& UnitContext.TakesCoverFirst(PacesFire, unit.Autonomy, unit.Traits.Doctrine, order.Kind, unit.HasRounds,
+				Flat(unit.GlobalPosition, targetFeet), plan.Traits.CoverFirstMeters);
+
 		// A grenade at a hidden enemy (docs/TACTICS.md §5.4): on its way first, when its
 		// order goes somewhere.
 		SenseGrenade(unit, plan, order, tick, memory, UnitContext.GoesSomewhere(order.Kind),
@@ -1567,6 +1592,7 @@ public partial class UnitManager : Node
 		Vector3 pointThreat)
 	{
 		plan.HasCoverPoint = false;
+		plan.CoverLow = false;
 		if (Cover.Count == 0 || (unit.Definition?.IsSupply ?? false))
 		{
 			unit.HasCoverSpot = false;
@@ -1580,6 +1606,7 @@ public partial class UnitManager : Node
 			unit.HasCoverSpot = false;
 			plan.HasCoverPoint = true;
 			plan.CoverPoint = plan.DrillPoint;
+			plan.CoverLow = plan.DrillLow;
 			return true;
 		}
 
@@ -1665,6 +1692,7 @@ public partial class UnitManager : Node
 		{
 			plan.HasCoverPoint = true;
 			plan.CoverPoint = found.Position;
+			plan.CoverLow = found.Low;
 			return true;
 		}
 	}
@@ -1744,6 +1772,16 @@ public partial class UnitManager : Node
 		if (plan.Intent.Goal != before && plan.Intent.Goal == UnitGoal.Resupply)
 		{
 			CountResupplyTrip(unit, plan, tick);
+		}
+
+		// And one leaving its task while it is down behind its wall in a pause by the cover
+		// rhythm, the player it last fired at still alive (docs/ENGAGEMENT.md §4.3): what
+		// keeping the target is there to prevent. A target killed in the pause ends the fight.
+		if (plan.Intent.Goal != before && unit.RhythmDown && FireDiscipline.Down(unit.Discipline, tick)
+			&& OwnerId.IsPeer(unit.Discipline.TargetOwnerId)
+			&& CombatManager.Instance?.Find(OwnerId.PeerOf(unit.Discipline.TargetOwnerId)) is { IsAlive: true })
+		{
+			unit.FireTally.LeftWhileDown();
 		}
 
 		UnitIntent intent = plan.Intent;

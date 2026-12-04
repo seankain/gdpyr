@@ -206,6 +206,38 @@ public class PacingCountersTests
 		Assert.Equal(2, tally.CoverTicks);
 		Assert.Equal(4f / 60f, tally.EngagedSeconds, 5);
 		Assert.True(tally.TakeDue(0));
+		Assert.Equal(0, tally.RhythmTicks);
+		Assert.False(tally.KeptRhythm);
+	}
+
+	[Fact]
+	public void AUnitsTally_CountsTheTicksItKeptTheRhythm_AndOfThoseCrouched()
+	{
+		// docs/ENGAGEMENT.md §4.3: the share of the fight from a low wall spent down.
+		var tally = default(UnitFireTally);
+		tally.Engaged(crouched: true, inCover: true, rhythm: true);
+		tally.Engaged(crouched: false, inCover: true, rhythm: true);
+		tally.Engaged(crouched: true, inCover: true, rhythm: false);
+		tally.Engaged(crouched: true, inCover: true, rhythm: true);
+
+		Assert.Equal(4, tally.EngagedTicks);
+		Assert.Equal(3, tally.CrouchedTicks);
+		Assert.Equal(3, tally.RhythmTicks);
+		Assert.Equal(2, tally.RhythmCrouchedTicks);
+		Assert.Equal(3f / 60f, tally.RhythmSeconds, 5);
+		Assert.Equal(2f / 60f, tally.RhythmCrouchedSeconds, 5);
+		Assert.True(tally.KeptRhythm);
+	}
+
+	[Fact]
+	public void AUnitsTally_CountsEachTimeItsPlanLeftItsTaskDown_AndSendsIt()
+	{
+		var tally = default(UnitFireTally);
+		Assert.True(tally.TakeDue(0) is false);
+		tally.LeftWhileDown();
+		Assert.Equal(1, tally.LeftDown);
+		Assert.True(tally.KeptRhythm);
+		Assert.True(tally.TakeDue(0));
 	}
 
 	// ---- GrenadeVolleys -----------------------------------------------------

@@ -204,6 +204,27 @@ public class ReactToFireTests
 	}
 
 	[Fact]
+	public void InASpotBehindALowWall_ItKeepsTheCoverRhythm_NotOnTheWay_NorBehindATallBox()
+	{
+		// docs/ENGAGEMENT.md §4.3: ReturnFire is one of the five tasks that keep it.
+		Rig unit = FiredUponHolding();
+		unit.C.FireCoverLow = true;
+		unit.Tick();
+		Assert.Equal(UnitGoal.TakeCoverFromFire, unit.Goal);
+		Assert.False(unit.C.Intent.Rhythm);
+
+		unit.C.Position = Spot;
+		unit.Tick();
+		Assert.Equal(UnitGoal.ReturnFire, unit.Goal);
+		Assert.True(unit.C.Intent.Rhythm);
+
+		unit.C.FireCoverLow = false;
+		unit.Tick();
+		Assert.Equal(UnitGoal.ReturnFire, unit.Goal);
+		Assert.False(unit.C.Intent.Rhythm);
+	}
+
+	[Fact]
 	public void AShooterBeyondItsEngageRange_IsHiddenFrom_NotAnswered_SoItStaysDown()
 	{
 		var unit = new Rig();

@@ -32,6 +32,7 @@ ReactionSecondsMin = 0.3
 ReactionSecondsMax = 1.0
 FireReactionSecondsMin = 0.15
 FireReactionSecondsMax = 0.6
+RiseSeconds = 0.3
 ColdConeScale = 2.0
 SettleSeconds = 1.5
 MovingConeScale = 2.0

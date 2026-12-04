@@ -290,6 +290,18 @@ public struct UnitFireTally
 	/// <summary>Of <see cref="EngagedTicks"/>, those it stood in a cover spot that still hid it from the threat.</summary>
 	public int CoverTicks;
 
+	/// <summary>
+	/// Of <see cref="EngagedTicks"/>, those it kept the cover rhythm (docs/ENGAGEMENT.md §4.3):
+	/// in a spot behind a low wall under a task that keeps it, under <c>--unit-pacing on</c>.
+	/// </summary>
+	public int RhythmTicks;
+
+	/// <summary>Of <see cref="RhythmTicks"/>, those it was crouched.</summary>
+	public int RhythmCrouchedTicks;
+
+	/// <summary>How many times its plan left its task while it was down in a pause by the rhythm, its last target alive.</summary>
+	public int LeftDown;
+
 	public bool Changed;
 	public bool Sent;
 	public uint SentTick;
@@ -301,6 +313,13 @@ public struct UnitFireTally
 	public readonly float CrouchedSeconds => CrouchedTicks / (float)SimConfig.TickRate;
 
 	public readonly float CoverSeconds => CoverTicks / (float)SimConfig.TickRate;
+
+	public readonly float RhythmSeconds => RhythmTicks / (float)SimConfig.TickRate;
+
+	public readonly float RhythmCrouchedSeconds => RhythmCrouchedTicks / (float)SimConfig.TickRate;
+
+	/// <summary>It has kept the rhythm, or left its task down: a <c>cover_rhythm</c> record is due with its <c>unit_fire</c>.</summary>
+	public readonly bool KeptRhythm => RhythmTicks > 0 || LeftDown > 0;
 
 	public void Fired()
 	{
@@ -314,12 +333,21 @@ public struct UnitFireTally
 		Changed = true;
 	}
 
-	/// <summary>A tick it was engaging: crouched or not, in cover or not.</summary>
-	public void Engaged(bool crouched, bool inCover)
+	/// <summary>A tick it was engaging: crouched or not, in cover or not, keeping the cover rhythm or not.</summary>
+	public void Engaged(bool crouched, bool inCover, bool rhythm = false)
 	{
 		EngagedTicks++;
 		CrouchedTicks += crouched ? 1 : 0;
 		CoverTicks += inCover ? 1 : 0;
+		RhythmTicks += rhythm ? 1 : 0;
+		RhythmCrouchedTicks += rhythm && crouched ? 1 : 0;
+		Changed = true;
+	}
+
+	/// <summary>Its plan left its task while it was down in a pause by the cover rhythm.</summary>
+	public void LeftWhileDown()
+	{
+		LeftDown++;
 		Changed = true;
 	}
 

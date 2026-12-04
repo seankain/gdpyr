@@ -28,6 +28,8 @@ public class FireDisciplineTests
 	{
 		public readonly List<uint> Shots = new();
 		public readonly List<uint> ReloadsBegun = new();
+		public readonly List<uint> Down = new();
+		public readonly List<uint> Rising = new();
 		public readonly List<(uint Tick, FirePhase Phase, uint End)> Pauses = new();
 		public FireDisciplineState State;
 		public WeaponState Weapon = WeaponState.Ready(3, Rifle);
@@ -35,17 +37,30 @@ public class FireDisciplineTests
 
 	/// <summary>
 	/// Steps <paramref name="ticks"/> ticks from <paramref name="from"/>: the discipline, then
-	/// the weapon with the trigger or the reload it asked for, as <c>ServerFire</c> does.
+	/// the weapon with the trigger or the reload it asked for, as <c>ServerFire</c> does. A unit
+	/// keeping the cover <paramref name="rhythm"/> is down through a pause, as the engine's
+	/// posture puts it before it fires, and a crouched unit pulls no trigger.
 	/// </summary>
 	private static Fight Run(in FireDisciplineTraits traits, int owner, uint from, int ticks,
-		Func<uint, bool> wants, Func<uint, int> target, Fight fight = null)
+		Func<uint, bool> wants, Func<uint, int> target, Fight fight = null, bool rhythm = false)
 	{
 		fight ??= new Fight();
 		for (uint tick = from; tick < from + (uint)ticks; tick++)
 		{
 			FirePhase before = fight.State.Phase;
-			FireCall call = FireDiscipline.Step(ref fight.State, traits, owner, tick, wants(tick), target(tick),
-				fight.Weapon.Ammo, int.MaxValue);
+			bool down = rhythm && FireDiscipline.Down(fight.State, tick);
+			if (down)
+			{
+				fight.Down.Add(tick);
+			}
+
+			FireCall call = FireDiscipline.Step(ref fight.State, traits, owner, tick, wants(tick) && !down, target(tick),
+				fight.Weapon.Ammo, int.MaxValue, rhythm);
+			if (fight.State.Phase == FirePhase.Rising)
+			{
+				fight.Rising.Add(tick);
+			}
+
 			InputButtons buttons = call == FireCall.Fire ? InputButtons.Fire
 				: call == FireCall.Reload && !fight.Weapon.IsReloading ? InputButtons.Reload
 				: InputButtons.None;
@@ -363,6 +378,9 @@ public class FireDisciplineTests
 				TrainedUnitResourceTests.Float(unit, "ReactionSecondsMax")));
 			Assert.Equal((0.15f, 0.6f), (TrainedUnitResourceTests.Float(unit, "FireReactionSecondsMin"),
 				TrainedUnitResourceTests.Float(unit, "FireReactionSecondsMax")));
+
+			// §4.3: up 0.3 s from a pause behind a low wall before the next burst.
+			Assert.Equal(0.3f, TrainedUnitResourceTests.Float(unit, "RiseSeconds"));
 		}
 
 		foreach (string other in new[] { "sniper", "operative", "technical", "tank", "builder", "supply_truck",
@@ -370,8 +388,118 @@ public class FireDisciplineTests
 		{
 			Dictionary<string, string> unit = TrainedUnitResourceTests.Resource($"Units/{other}.tres");
 			Assert.DoesNotContain(unit.Keys, key => key.StartsWith("Burst", StringComparison.Ordinal)
-				|| key.Contains("Reaction", StringComparison.Ordinal));
+				|| key.Contains("Reaction", StringComparison.Ordinal) || key.StartsWith("Rise", StringComparison.Ordinal));
 		}
+	}
+
+	// ---- The cover rhythm (docs/ENGAGEMENT.md §4.3) -----------------------------------
+
+	/// <summary>The rifleman's, with its 0.3 s rise.</summary>
+	private static readonly FireDisciplineTraits Rising = new(Rifleman.BurstRoundsMin, Rifleman.BurstRoundsMax,
+		Rifleman.PauseTicksMin, Rifleman.PauseTicksMax, Rifleman.ReactionTicksMin, Rifleman.ReactionTicksMax,
+		Rifleman.FireReactionTicksMin, Rifleman.FireReactionTicksMax, riseTicks: 18);
+
+	[Fact]
+	public void InTheRhythm_ThePauseIsSpentDown_AndItStandsItsRise_BeforeEveryBurst()
+	{
+		Fight fight = Run(Rising, Unit, 1, 60 * 20, _ => true, _ => Player, rhythm: true);
+		List<List<uint>> bursts = Bursts(fight.Shots);
+		Assert.True(bursts.Count >= 10, $"{bursts.Count} bursts");
+
+		// Every pause after a burst is down from its first tick to its end, and the next burst's
+		// first round is the rise later, or when a reload begun in the pause is done: no round
+		// is fired down.
+		var pauses = fight.Pauses.FindAll(p => p.Phase == FirePhase.Pause);
+		Assert.True(pauses.Count >= 10, $"{pauses.Count} pauses");
+		foreach ((uint start, _, uint end) in pauses.FindAll(p => p.End <= 60 * 20))
+		{
+			for (uint t = start + 1; t < end; t++)
+			{
+				Assert.Contains(t, fight.Down);
+			}
+
+			Assert.DoesNotContain(end, fight.Down);
+			uint next = fight.Shots.Find(s => s > start);
+			if (next != 0 && !fight.ReloadsBegun.Exists(r => r >= start && r < next))
+			{
+				Assert.Equal(end + (uint)Rising.RiseTicks, next);
+				for (uint t = end; t < next; t++)
+				{
+					Assert.Contains(t, fight.Rising);
+				}
+			}
+		}
+
+		Assert.DoesNotContain(fight.Shots, s => fight.Down.Contains(s));
+	}
+
+	[Fact]
+	public void TheRiflemansRate_InTheRhythm_IsTheModels_AndItIsDownForMostOfTheFight()
+	{
+		// docs/ENGAGEMENT.md §4.3: the rise lengthens the cycle, so a unit in the rhythm fires
+		// fewer rounds than §4.1's 2.72 over these twenty, and is shown well under half the time.
+		double rate = 0d, down = 0d;
+		const int Units = 20;
+		const int Ticks = 60 * 60;
+		for (int owner = -1; owner >= -Units; owner--)
+		{
+			Fight fight = Run(Rising, owner, 1, Ticks, _ => true, _ => Player, rhythm: true);
+			rate += fight.Shots.Count / 60d;
+			down += fight.Down.Count / (double)Ticks;
+		}
+
+		Assert.InRange(rate / Units, 2.25, 2.42);
+		Assert.InRange(down / Units, 0.5, 0.7);
+	}
+
+	[Fact]
+	public void OutOfTheRhythm_OrWithNoRise_ItFiresAsItDidBefore()
+	{
+		List<uint> before = Run(Rifleman, Unit, 1, 1200, _ => true, _ => Player).Shots;
+		Assert.Equal(before, Run(Rising, Unit, 1, 1200, _ => true, _ => Player).Shots);
+
+		// No rise: down through the pause, and up and firing on the tick it ends.
+		Fight noRise = Run(Rifleman, Unit, 1, 1200, _ => true, _ => Player, rhythm: true);
+		Assert.Equal(before, noRise.Shots);
+		Assert.NotEmpty(noRise.Down);
+		Assert.Empty(noRise.Rising);
+	}
+
+	[Fact]
+	public void Down_IsAPauseThatHasNotEnded_AndNothingElse()
+	{
+		var state = new FireDisciplineState { Phase = FirePhase.Pause, PhaseEndTick = 100 };
+		Assert.True(FireDiscipline.Down(state, 99));
+		Assert.False(FireDiscipline.Down(state, 100));
+		foreach (FirePhase phase in new[] { FirePhase.Ready, FirePhase.Reacting, FirePhase.Burst, FirePhase.Rising })
+		{
+			Assert.False(FireDiscipline.Down(new FireDisciplineState { Phase = phase, PhaseEndTick = 100 }, 50));
+		}
+	}
+
+	[Fact]
+	public void TheTarget_IsKeptWithoutLooking_OnlyWhileDownByTheRhythm_AndThePauseLasts()
+	{
+		// docs/ENGAGEMENT.md §4.3, T4's loop: a crouched eye does not see over its wall.
+		var state = new FireDisciplineState { Phase = FirePhase.Pause, PhaseEndTick = 100 };
+		Assert.True(FireDiscipline.KeepsTarget(true, state, 99));
+		Assert.False(FireDiscipline.KeepsTarget(true, state, 100));
+		Assert.False(FireDiscipline.KeepsTarget(false, state, 99));
+		Assert.False(FireDiscipline.KeepsTarget(true, new FireDisciplineState { Phase = FirePhase.Rising, PhaseEndTick = 100 }, 99));
+	}
+
+	[Fact]
+	public void APlayerNewlySeenWhileRising_IsReactedTo_WhenTheReactionOutlastsTheRise()
+	{
+		var shortReaction = new FireDisciplineTraits(3, 5, 42, 42, 6, 6, riseTicks: 18);
+		var state = new FireDisciplineState { Phase = FirePhase.Rising, PhaseEndTick = 118 };
+		Assert.Equal(FireCall.Hold, FireDiscipline.Step(ref state, shortReaction, Unit, 100, true, Player, 30, 300, true));
+		Assert.Equal((FirePhase.Rising, 118u), (state.Phase, state.PhaseEndTick));
+
+		var longReaction = new FireDisciplineTraits(3, 5, 42, 42, 60, 60, riseTicks: 18);
+		state = new FireDisciplineState { Phase = FirePhase.Rising, PhaseEndTick = 118 };
+		Assert.Equal(FireCall.Hold, FireDiscipline.Step(ref state, longReaction, Unit, 100, true, Player, 30, 300, true));
+		Assert.Equal((FirePhase.Reacting, 160u), (state.Phase, state.PhaseEndTick));
 	}
 
 	[Fact]
@@ -384,6 +512,9 @@ public class FireDisciplineTests
 		Assert.Equal(0, traits.ReactionTicksMin);
 		Assert.Equal(20, traits.FireReactionTicksMin);
 		Assert.Equal(0, traits.LostTicks);
+		Assert.Equal(0, new FireDisciplineTraits(3, 5, 0, 0, 0, 0, riseTicks: -4).RiseTicks);
+		Assert.False(new FireDisciplineTraits(3, 5, 0, 0, 0, 0).Rises);
+		Assert.True(new FireDisciplineTraits(3, 5, 0, 0, 0, 0, riseTicks: 1).Rises);
 
 		// A burst of at least one round whenever there are bursts.
 		Assert.Equal(1, new FireDisciplineTraits(0, 4, 0, 0, 0, 0).BurstRoundsMin);

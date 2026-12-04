@@ -826,6 +826,27 @@ public class ScenarioTests
 	}
 
 	[Fact]
+	public void TheCoverRhythmSummary_TakesEachUnitsLastRecord()
+	{
+		// docs/ENGAGEMENT.md §5 E6: crouched for 50–70 % of the fight, and no plan leaving its task down.
+		var metrics = new EpisodeMetrics(7) { StartTick = 0, EndTick = 3000 };
+		Assert.False(metrics.TryValue("pacing.rhythm_share", out _, out _));
+		Value(metrics, "pacing.rhythm_seconds", 0d);
+		Value(metrics, "pacing.left_down", 0d);
+
+		metrics.Event("cover_rhythm", 100, Fields(("unit", 1), ("tier", 0), ("left_down", 0), ("rhythm_seconds", 2),
+			("crouched_seconds", 1)));
+		metrics.Event("cover_rhythm", 160, Fields(("unit", 1), ("tier", 0), ("left_down", 1), ("rhythm_seconds", 6),
+			("crouched_seconds", 4)));
+		metrics.Event("cover_rhythm", 170, Fields(("unit", 2), ("tier", 0), ("left_down", 0), ("rhythm_seconds", 4),
+			("crouched_seconds", 2)));
+
+		Value(metrics, "pacing.rhythm_seconds", 10d);
+		Value(metrics, "pacing.rhythm_share", 6d / 10d);
+		Value(metrics, "pacing.left_down", 1d);
+	}
+
+	[Fact]
 	public void Distinct_CountsTheDifferentValuesOfAField_FilteredOrNot_AndOnlyForEvents()
 	{
 		// docs/ENGAGEMENT.md §5 E1: "units near-missed by one round start reacting on different ticks".

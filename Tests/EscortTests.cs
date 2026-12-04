@@ -387,6 +387,20 @@ public class EscortTests
 	}
 
 	[Fact]
+	public void AnEscort_NeverKeepsTheCoverRhythm_ItStandsWatch()
+	{
+		// docs/ENGAGEMENT.md §4.3, TACTICS.md §5.10: behind a low wall it can fire over, too.
+		Rig unit = Escorting(covered: true);
+		unit.C.CoverLow = true;
+		unit.C.FireCoverLow = true;
+		unit.C.Position = Spot;
+		unit.Tick();
+		Assert.Equal(UnitGoal.GuardBuilder, unit.Goal);
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+		Assert.False(unit.C.Intent.Rhythm);
+	}
+
+	[Fact]
 	public void WithoutItsExecutingCondition_TheEscortWouldOutliveItsDuty()
 	{
 		// The guard's own check (§3.4, P3): a lower branch never replaces a running plan, so it

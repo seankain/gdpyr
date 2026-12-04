@@ -191,6 +191,15 @@ public enum AgentEventKind : byte
 	/// rounded up, fire. <c>--bot-ai htn</c> only.
 	/// </summary>
 	DrillCover = 40,
+
+	/// <summary>
+	/// How a unit kept the cover rhythm this life (docs/ENGAGEMENT.md §4.3): the seconds it
+	/// fought from a spot behind a low wall under a task that keeps the rhythm, of those the
+	/// seconds it was crouched, and how many times its plan left its task while it was down
+	/// in a pause, the player it last fired at still alive (each its own field). Cumulative, sent with <see cref="UnitFire"/> once it has kept the rhythm.
+	/// Under <c>--unit-pacing on</c>, <c>--bot-ai htn</c> only.
+	/// </summary>
+	CoverRhythm = 41,
 }
 
 /// <summary>
@@ -392,6 +401,10 @@ public static class AgentEventSchema
 		// of them fired a round while holding, how many of those beyond half the holders
 		// rounded up (0 when at most half fired), and how many it told to cover.
 		new[] { "squad", "serial", "holders", "fired", "over", "covering" },                     // DrillCover
+		// The unit, its catalog id, and over its life so far how many times its plan left its
+		// task while it was down in a pause, the seconds it fought keeping the rhythm, and of
+		// those the seconds crouched.
+		new[] { "unit", "tier", "left_down", "rhythm_seconds", "crouched_seconds", "" },         // CoverRhythm
 	};
 
 	private static readonly string[] Kinds =
@@ -403,7 +416,7 @@ public static class AgentEventSchema
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover",
+		"drill_cover", "cover_rhythm",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>

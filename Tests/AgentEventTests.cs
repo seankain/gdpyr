@@ -426,7 +426,7 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.DrillCover, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.CoverRhythm, AgentEventSchema.Last);
 	}
 
 	[Fact]
@@ -466,6 +466,20 @@ public class AgentEventTests
 		Assert.Contains("drill_cover", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
 		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.DrillCover).ToArray(),
 			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["drill_cover"]);
+	}
+
+	[Fact]
+	public void CoverRhythm_IsAppendedAs41_AfterDrillCover()
+	{
+		// docs/ENGAGEMENT.md §5 E6.
+		Assert.Equal(41, (int)AgentEventKind.CoverRhythm);
+		Assert.Equal("cover_rhythm", AgentEventSchema.NameOf(AgentEventKind.CoverRhythm));
+		Assert.Equal(new[] { "unit", "tier", "left_down", "rhythm_seconds", "crouched_seconds", "" },
+			AgentEventSchema.FieldsOf(AgentEventKind.CoverRhythm).ToArray());
+		Assert.Equal("crouched_seconds", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("cover_rhythm"));
+		Assert.Contains("cover_rhythm", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.CoverRhythm).ToArray()[..5],
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["cover_rhythm"]);
 	}
 
 	[Fact]

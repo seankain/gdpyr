@@ -99,6 +99,20 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	/// </summary>
 	public FireDisciplineState Discipline;
 
+	/// <summary>
+	/// Server-side, under <c>--unit-pacing on</c>: it keeps the cover rhythm this tick
+	/// (docs/ENGAGEMENT.md §4.3) — its plan's <see cref="UnitIntent.Rhythm"/>, of a kind that
+	/// rises (<see cref="FireDisciplineTraits.Rises"/>).
+	/// </summary>
+	public bool Rhythm;
+
+	/// <summary>
+	/// Server-side: down behind its low wall by the rhythm this tick, in a pause that has not
+	/// ended. Read on the next tick's scan, which keeps the target without a ray while the pause
+	/// lasts (<see cref="FireDiscipline.KeepsTarget"/>).
+	/// </summary>
+	public bool RhythmDown;
+
 	/// <summary>How its kind paces its trigger (<see cref="UnitDefinition.ToFireDiscipline"/>).</summary>
 	public FireDisciplineTraits DisciplineTraits { get; private set; }
 

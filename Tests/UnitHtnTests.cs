@@ -926,6 +926,221 @@ public class UnitHtnTests
 		Assert.False(unit.C.Intent.Crouch);
 	}
 
+	// ---- the cover rhythm (docs/ENGAGEMENT.md §4.3) ---------------------------------
+
+	/// <summary>A unit on an attack under micro-autonomy, its target 15 m off, a spot behind a low wall found.</summary>
+	private static Squaddie BehindALowWall(float targetMeters = 15f)
+	{
+		Squaddie unit = Ordered(OrderKind.Attack, Objective);
+		unit.C.SenseAutonomy(MicroAutonomy.On);
+		unit.ScanCover(CoverSpot);
+		unit.C.CoverLow = true;
+		unit.See(Anchor + new Vector3(0f, 0.5f, targetMeters));
+		return unit;
+	}
+
+	[Fact]
+	public void UnderMicroAutonomy_InASpotBehindALowWall_ItKeepsTheCoverRhythm_NotOnTheWayThere()
+	{
+		Squaddie unit = BehindALowWall();
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+		Assert.Equal(UnitMove.Point, unit.C.Intent.Move);
+		Assert.False(unit.C.Intent.Rhythm);
+
+		unit.C.Position = CoverSpot;
+		unit.Tick();
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+		Assert.True(unit.C.Intent.Rhythm);
+
+		// The engine crouches it through its discipline's pause; the plan's own crouch is the reload's.
+		Assert.False(unit.C.Intent.Crouch);
+		unit.C.SenseWeapon(reloading: true);
+		unit.Tick();
+		Assert.True(unit.C.Intent.Crouch);
+		Assert.True(unit.C.Intent.Rhythm);
+
+		// Behind a box too tall to fire over, no rhythm: tall cover is out of scope.
+		unit.C.SenseWeapon(reloading: false);
+		unit.C.CoverLow = false;
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+		Assert.False(unit.C.Intent.Rhythm);
+	}
+
+	[Fact]
+	public void WithMicroAutonomyOff_ThereIsNoCoverRhythm()
+	{
+		Squaddie unit = BehindALowWall();
+		unit.C.SenseAutonomy(MicroAutonomy.Off);
+		unit.C.Position = CoverSpot;
+		unit.Tick(2);
+
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+		Assert.False(unit.C.Intent.Rhythm);
+	}
+
+	[Fact]
+	public void OnAPoint_InASpotBehindALowWall_ItKeepsTheCoverRhythmToo()
+	{
+		Vector3 spot = Objective + new Vector3(0f, 0f, -6f);
+		Squaddie unit = TakingThePoint(Objective + new Vector3(0f, 0f, -12f), spot);
+		unit.C.SenseAutonomy(MicroAutonomy.On);
+		unit.C.CoverLow = true;
+		unit.See(Objective + new Vector3(0f, 0.5f, 30f));
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldPointCover, unit.Goal);
+		Assert.False(unit.C.Intent.Rhythm);
+
+		unit.C.Position = spot;
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldPointCover, unit.Goal);
+		Assert.True(unit.C.Intent.Rhythm);
+
+		unit.C.CoverLow = false;
+		unit.Tick();
+		Assert.False(unit.C.Intent.Rhythm);
+	}
+
+	/// <summary>
+	/// T4's loop (docs/ENGAGEMENT.md §4.3, §8), the engine's half modelled on the domain: a
+	/// unit in its spot behind a low wall keeps the rhythm against a player in the open, its
+	/// discipline stepped as <c>ServerFire</c> steps it and its target found on a scan every
+	/// <see cref="SimConfig.UnitTargetRefreshTicks"/> as <c>AcquireTarget</c> finds it. With
+	/// the rule, a unit down by the rhythm keeps its target while the pause lasts and otherwise
+	/// looks from its standing eye; without it, it looks from the eye it has, and a crouched eye
+	/// does not see over the wall, so the scan in a pause loses the target and the plan leaves
+	/// "engage from cover".
+	/// </summary>
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void ThroughItsPauses_ThePlanStaysInEngageFromCover_OnlyWhileItKeepsItsTarget(bool keeps)
+	{
+		var traits = new FireDisciplineTraits(3, 5, 42, 78, 18, 60, 9, 36, riseTicks: 18);
+		const int Owner = -7;
+		int player = OwnerId.ForPeer(3);
+		Squaddie unit = BehindALowWall(30f);
+		unit.C.Position = CoverSpot;
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+
+		var state = default(FireDisciplineState);
+		bool down = false;
+		uint lastShot = 0;
+		int downTicks = 0, downScans = 0, leftDown = 0, ticks = 10 * SimConfig.TickRate;
+		for (int i = 0; i < ticks; i++)
+		{
+			uint tick = unit.C.Tick + 1;
+			if (i % SimConfig.UnitTargetRefreshTicks == 0)
+			{
+				bool kept = keeps && FireDiscipline.KeepsTarget(down, state, tick);
+				bool eyeUp = keeps || !down;
+				downScans += down ? 1 : 0;
+				if (kept || eyeUp)
+				{
+					unit.See(Anchor + new Vector3(0f, 0.5f, 30f));
+				}
+				else
+				{
+					unit.LoseTarget();
+				}
+			}
+
+			unit.Tick();
+			leftDown += down && FireDiscipline.Down(state, tick) && unit.Goal != UnitGoal.HoldCover ? 1 : 0;
+
+			// The posture, then the trigger: down through the pause, and nothing fired down.
+			bool rhythm = unit.C.Intent.Rhythm;
+			down = rhythm && FireDiscipline.Down(state, tick);
+			downTicks += down ? 1 : 0;
+			FireCall call = FireDiscipline.Step(ref state, traits, Owner, tick, unit.HasTarget && !down, player, 30,
+				int.MaxValue, rhythm);
+			if (call == FireCall.Fire && tick - lastShot >= 6)
+			{
+				lastShot = tick;
+				FireDiscipline.Shot(ref state, traits, Owner, tick, 30);
+			}
+		}
+
+		Assert.True(downScans >= 5, $"{downScans} scans down");
+		if (keeps)
+		{
+			Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+			Assert.Equal(0, leftDown);
+			Assert.InRange(downTicks / (double)ticks, 0.5, 0.7);
+		}
+		else
+		{
+			Assert.True(leftDown > 0, "the plan never left engage from cover in a pause");
+		}
+	}
+
+	// ---- seeking cover first (docs/ENGAGEMENT.md §4.3) -------------------------------
+
+	[Fact]
+	public void ARiflemanToTakeCoverFirst_FiresOneBurstWhereItStands_ThenWalksToItsSpot()
+	{
+		Squaddie unit = BehindALowWall(30f);
+		unit.C.CoverFirst = true;
+		unit.C.SenseWeapon(reloading: false, bursts: 3);
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+		Assert.True(unit.C.Intent.StopToFight);
+
+		unit.Tick(SimConfig.TickRate);
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+
+		// Its burst is over: to the spot, firing on the way, as without the rule.
+		unit.C.SenseWeapon(reloading: false, bursts: 4);
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+		Assert.Equal(UnitMove.Point, unit.C.Intent.Move);
+		Assert.Equal(CoverSpot, unit.C.Intent.Point);
+		Assert.False(unit.C.Intent.StopToFight);
+
+		// A later burst does not stop it again; in the spot it holds.
+		unit.C.SenseWeapon(reloading: false, bursts: 5);
+		unit.Tick();
+		Assert.Equal(UnitMove.Point, unit.C.Intent.Move);
+		unit.C.Position = CoverSpot;
+		unit.Tick();
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+	}
+
+	[Fact]
+	public void ARiflemanNotToTakeCoverFirst_WalksToItsSpotAtOnce()
+	{
+		Squaddie unit = BehindALowWall(30f);
+		unit.C.SenseWeapon(reloading: false, bursts: 3);
+		unit.Tick();
+		Assert.Equal(UnitGoal.HoldCover, unit.Goal);
+		Assert.Equal(UnitMove.Point, unit.C.Intent.Move);
+		Assert.Equal(CoverSpot, unit.C.Intent.Point);
+	}
+
+	[Theory]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Attack, true, 20.5f, true)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Defend, true, 20.5f, true)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.None, true, 20.5f, true)]
+	[InlineData(false, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Attack, true, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.Off, UnitDoctrine.Rifleman, OrderKind.Attack, true, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Gunner, OrderKind.Attack, true, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Marksman, OrderKind.Attack, true, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Move, true, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Patrol, true, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Attack, false, 20.5f, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, OrderKind.Attack, true, 20f, false)]
+	public void CoverFirst_IsARiflemansUnderThePacing_WithAFarTargetAndRoundsLeft(bool paced, MicroAutonomy autonomy,
+		UnitDoctrine doctrine, OrderKind order, bool rounds, float meters, bool expected)
+	{
+		Assert.Equal(20f, UnitPlanTraits.Default.CoverFirstMeters);
+		Assert.Equal(expected, UnitContext.TakesCoverFirst(paced, autonomy, doctrine, order, rounds, meters,
+			UnitPlanTraits.Default.CoverFirstMeters));
+	}
+
 	[Fact]
 	public void WithMicroAutonomyOff_ItReloadsStanding_AsItAlwaysHas()
 	{

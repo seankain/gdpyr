@@ -35,9 +35,16 @@ public readonly struct FireDisciplineTraits
 	/// </summary>
 	public readonly int LostTicks;
 
+	/// <summary>
+	/// How long a unit that was down behind a low wall through its pause stands before its
+	/// next burst [ticks] (docs/ENGAGEMENT.md §4.3, the cover rhythm): the player sees it come
+	/// up before it fires. Zero rises and fires on one tick.
+	/// </summary>
+	public readonly int RiseTicks;
+
 	public FireDisciplineTraits(int burstRoundsMin, int burstRoundsMax, int pauseTicksMin, int pauseTicksMax,
 		int reactionTicksMin, int reactionTicksMax, int fireReactionTicksMin = 0, int fireReactionTicksMax = 0,
-		int lostTicks = DefaultLostTicks)
+		int lostTicks = DefaultLostTicks, int riseTicks = 0)
 	{
 		BurstRoundsMax = Math.Max(burstRoundsMax, 0);
 		BurstRoundsMin = Math.Clamp(burstRoundsMin, BurstRoundsMax > 0 ? 1 : 0, BurstRoundsMax);
@@ -48,6 +55,7 @@ public readonly struct FireDisciplineTraits
 		FireReactionTicksMax = Math.Max(fireReactionTicksMax, 0);
 		FireReactionTicksMin = Math.Clamp(fireReactionTicksMin, 0, FireReactionTicksMax);
 		LostTicks = Math.Max(lostTicks, 0);
+		RiseTicks = Math.Max(riseTicks, 0);
 	}
 
 	/// <summary>It fires in bursts: a burst of at least one round.</summary>
@@ -58,6 +66,9 @@ public readonly struct FireDisciplineTraits
 
 	/// <summary>It takes a moment to feel a round that came near it.</summary>
 	public bool ReactsToFire => FireReactionTicksMax > 0;
+
+	/// <summary>It stands a moment before a burst after a pause it was down for (§4.3).</summary>
+	public bool Rises => RiseTicks > 0;
 
 	/// <summary>Today's trigger: no bursts, no reaction, no delay.</summary>
 	public static FireDisciplineTraits None => default;
@@ -77,6 +88,12 @@ public enum FirePhase : byte
 
 	/// <summary>Between bursts, until <see cref="FireDisciplineState.PhaseEndTick"/>.</summary>
 	Pause = 3,
+
+	/// <summary>
+	/// Up from a pause it spent down behind a low wall (docs/ENGAGEMENT.md §4.3): standing,
+	/// not firing, until <see cref="FireDisciplineState.PhaseEndTick"/>.
+	/// </summary>
+	Rising = 4,
 }
 
 /// <summary>What the discipline asks of the weapon this tick.</summary>
@@ -165,8 +182,12 @@ public static class FireDiscipline
 	/// <param name="targetOwnerId">What, as an <see cref="OwnerId"/>; 0 for a place.</param>
 	/// <param name="magazine">Rounds in its magazine.</param>
 	/// <param name="carried">Rounds it carries in all, the magazine's included; <see cref="int.MaxValue"/> for no limit.</param>
+	/// <param name="rhythm">
+	/// It keeps the cover rhythm this tick (§4.3): down behind a low wall through the pause, so
+	/// a pause that ends is followed by <see cref="FireDisciplineTraits.RiseTicks"/> standing.
+	/// </param>
 	public static FireCall Step(ref FireDisciplineState state, in FireDisciplineTraits traits, int ownerId, uint tick,
-		bool wantsFire, int targetOwnerId, int magazine, int carried)
+		bool wantsFire, int targetOwnerId, int magazine, int carried, bool rhythm = false)
 	{
 		if (wantsFire)
 		{
@@ -178,12 +199,19 @@ public static class FireDiscipline
 			Pause(ref state, traits, ownerId, tick);
 		}
 
-		if (state.Phase is FirePhase.Reacting or FirePhase.Pause && tick >= state.PhaseEndTick)
+		// Up from a pause spent down: it stands before it fires.
+		if (state.Phase == FirePhase.Pause && tick >= state.PhaseEndTick && rhythm && traits.Rises)
+		{
+			state.Phase = FirePhase.Rising;
+			state.PhaseEndTick = tick + (uint)traits.RiseTicks;
+		}
+
+		if (state.Phase is FirePhase.Reacting or FirePhase.Pause or FirePhase.Rising && tick >= state.PhaseEndTick)
 		{
 			state.Phase = FirePhase.Ready;
 		}
 
-		if (state.Phase is FirePhase.Reacting or FirePhase.Pause)
+		if (state.Phase is FirePhase.Reacting or FirePhase.Pause or FirePhase.Rising)
 		{
 			return ReloadsNow(traits, magazine, carried) ? FireCall.Reload : FireCall.Hold;
 		}
@@ -249,6 +277,21 @@ public static class FireDiscipline
 	public static bool FeelsFire(in FireDisciplineTraits traits, int ownerId, uint windowFirstTick, uint tick) =>
 		tick >= windowFirstTick && tick - windowFirstTick >= (uint)FireReactionTicks(traits, ownerId, windowFirstTick);
 
+	/// <summary>
+	/// In a pause that has not ended (§4.3): a unit keeping the cover rhythm is down behind
+	/// its low wall through it, and stands when it ends.
+	/// </summary>
+	public static bool Down(in FireDisciplineState state, uint tick) =>
+		state.Phase == FirePhase.Pause && tick < state.PhaseEndTick;
+
+	/// <summary>
+	/// Whether a unit keeps its target without looking (§4.3): it was down behind its wall by
+	/// the cover rhythm (<paramref name="down"/>, last tick's) and the pause has not ended. A
+	/// crouched eye does not see over the wall it hides behind; a scan from it would lose the
+	/// target and end the fight from cover in every pause (docs/TACTICS.md §5.3's loop).
+	/// </summary>
+	public static bool KeepsTarget(bool down, in FireDisciplineState state, uint tick) => down && Down(state, tick);
+
 	/// <summary>An integer uniformly in [<paramref name="min"/>, <paramref name="max"/>], from the seed.</summary>
 	internal static int Draw(int min, int max, uint seed)
 	{
@@ -295,9 +338,10 @@ public static class FireDiscipline
 
 		uint reacted = tick + (uint)Draw(traits.ReactionTicksMin, traits.ReactionTicksMax,
 			Spread.Seed(ownerId, ReactionSalt, tick));
-		bool pausing = state.Phase is FirePhase.Pause or FirePhase.Reacting && state.PhaseEndTick > reacted;
+		bool pausing = state.Phase is FirePhase.Pause or FirePhase.Reacting or FirePhase.Rising
+			&& state.PhaseEndTick > reacted;
 		state.PhaseEndTick = pausing ? state.PhaseEndTick : reacted;
-		state.Phase = state.Phase == FirePhase.Pause && pausing ? FirePhase.Pause : FirePhase.Reacting;
+		state.Phase = state.Phase is FirePhase.Pause or FirePhase.Rising && pausing ? state.Phase : FirePhase.Reacting;
 	}
 
 	/// <summary>The burst is over: a seeded pause, and the next burst's index.</summary>

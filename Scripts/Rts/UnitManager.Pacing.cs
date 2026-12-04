@@ -121,16 +121,27 @@ public partial class UnitManager
 		EmitUnitFire(unit, tick, dead: true);
 	}
 
-	/// <summary><c>end</c>: 0 alive, 1 dead with rounds left, 2 dead and dry.</summary>
-	private static void EmitUnitFire(Unit unit, uint tick, bool dead) =>
+	/// <summary>
+	/// <c>end</c>: 0 alive, 1 dead with rounds left, 2 dead and dry. With it a <c>cover_rhythm</c>
+	/// once the unit has kept the rhythm (docs/ENGAGEMENT.md §4.3).
+	/// </summary>
+	private static void EmitUnitFire(Unit unit, uint tick, bool dead)
+	{
 		AgentEventBus.Emit(AgentEventKind.UnitFire, tick, unit.UnitId, unit.DefinitionId, unit.FireTally.RoundsFired,
 			unit.FireTally.TriggerSeconds, unit.FireTally.EngagedSeconds, unit.FireTally.CrouchedSeconds,
 			dead ? (unit.IsDry ? 2 : 1) : 0, unit.FireTally.CoverSeconds);
+		if (unit.FireTally.KeptRhythm)
+		{
+			AgentEventBus.Emit(AgentEventKind.CoverRhythm, tick, unit.UnitId, unit.DefinitionId, unit.FireTally.LeftDown,
+				unit.FireTally.RhythmSeconds, unit.FireTally.RhythmCrouchedSeconds);
+		}
+	}
 
 	/// <summary>
 	/// A tick a planning unit fought: engaging, on the field. Crouched is its posture; in
 	/// cover is its plan's own word for it, a spot it stands in that still hides it from the
-	/// fight or from the fire (<see cref="CoverState.In"/>).
+	/// fight or from the fire (<see cref="CoverState.In"/>); the rhythm, that it kept the
+	/// cover rhythm this tick (docs/ENGAGEMENT.md §4.3).
 	/// </summary>
 	private static void CountEngaged(Unit unit)
 	{
@@ -141,7 +152,7 @@ public partial class UnitManager
 
 		bool inCover = unit.Plan.Get(UnitFact.Cover) == (byte)CoverState.In
 			|| unit.Plan.Get(UnitFact.FireCover) == (byte)CoverState.In;
-		unit.FireTally.Engaged(unit.Posture == UnitPosture.Crouched, inCover);
+		unit.FireTally.Engaged(unit.Posture == UnitPosture.Crouched, inCover, unit.Rhythm);
 	}
 
 	/// <summary>
