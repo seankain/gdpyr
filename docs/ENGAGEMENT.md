@@ -1,8 +1,8 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E5 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+Status: **E0–E6 built (§5): the `--unit-pacing` switch, the counters and the baseline at
 `df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
-rationing, spacing, and fire teams on separate axes, under `--unit-pacing on`.** Planned from the code at
+rationing, spacing, fire teams on separate axes, and the cover rhythm, under `--unit-pacing on`.** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -1058,6 +1058,180 @@ went, and captures, node-time and ground players killed per unit lost are within
 §4.3. Done when, in `pacing_squad_vs_stationary`, riflemen behind a low wall are crouched for
 50–70 % of the fight, the plan does not leave "engage from cover" during a pause (a test and the
 event stream), and `tactics_react_to_fire` and `sandbag_cover` pass.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4680 passed, 0 failed (4648 at E5; 32 new: 18 in `UnitHtnTests`, 6 in
+    `FireDisciplineTests`, 2 in `SquadDrillTests`, 2 in `PacingCountersTests`, and 1 each in
+    `ReactToFireTests`, `EscortTests`, `AgentEventTests` and `ScenarioTests`).
+    `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - `FireDiscipline`, pure. `FirePhase.Rising` (4) and the trait `RiseTicks`
+      (`UnitDefinition.RiseSeconds`, 0.3 s on the rifleman and the heavy gunner, 0 on every other
+      kind). `Step` takes `rhythm`: a pause that ends while the unit keeps the rhythm, its kind
+      with a rise, becomes `Rising` for `RiseTicks`, standing and not firing, then `Ready` and the
+      burst. Out of the rhythm, or with no rise, it fires on the ticks it fired on before (a
+      test). `Down(state, tick)`: a pause that has not ended. `KeepsTarget(down, state, tick)`:
+      last tick it was down by the rhythm and the pause still runs. A player newly seen while
+      rising is reacted to as one seen in a pause: the rise counts as pausing, and a reaction that
+      outlasts it is waited out.
+    - The unit domain marks the rhythm (`UnitIntent.Rhythm`): set in `Perform` when the unit is in
+      a spot behind a low wall for its task, micro-autonomy on. Under `HoldCover` and
+      `HoldPointCover` the spot is its `Cover` spot (`In`) and `CoverLow`; under `ReturnFire` its
+      `FireCover` spot and `FireCoverLow`; under `DrillFirePosition` and `DrillHold` its drill spot
+      (`DrillSpot` `In`), covering, and `DrillLow`. Every other task, `GuardBuilder` with it,
+      leaves it false, and on the way to a spot it is false. The engine sets the three `…Low`
+      facts from the spot it found (`CoverSpot.Low`); the drill's from the box that protects its
+      spot from the threat (`SenseDrill`).
+    - The engine half (`UnitManager`): `unit.Rhythm` is the switch, a unit not hunting, the
+      plan's `Intent.Rhythm`, and a kind with a rise; `unit.RhythmDown` is that and `Down`. The
+      posture is crouched for `Intent.Crouch` or `RhythmDown`, so the planner's crouch still wins
+      and the rhythm only adds one. `ServerFire` passes `rhythm` to `Step`.
+    - *Keeping the target.* `AcquireTarget`, for a unit down by the rhythm whose pause has not
+      ended, keeps its player while that player is alive, on the other team and within the unit's
+      acquisition range, without a ray; when it does look, it measures from the standing eye
+      (`StandingEye`). The plan therefore sees its target through the pause and stays in its task.
+    - *Cover first.* `UnitContext.TakesCoverFirst`: under the switch, micro-autonomy on, a
+      rifleman under an attack, a defend or no order, with rounds, whose target is beyond
+      `CoverFirstMeters` (20 m, `UnitPlanTraits`). The scan sets `CoverFirst`; `HoldCover`'s
+      operator then holds where it stands until the unit has fired a burst since the task began
+      (`Bursts`, the discipline's `BurstIndex`, against its count at `Begin`), then walks to its
+      spot. No new condition: the unit domain is still 217 of 255.
+    - *Hit tokens.* A unit crouched by the rhythm is a candidate (`TokenCandidateOf`); one
+      crouched for anything else is not, as at E2.
+    - *Counting.* `UnitFireTally` counts the ticks a unit kept the rhythm, those crouched, and
+      each tick its plan's goal changed while it was down by the rhythm with the player it last
+      fired at alive (`LeftWhileDown`). `cover_rhythm` (41) on the stream, sent with `unit_fire`
+      once a unit has kept the rhythm: unit, tier, `left_down`, `rhythm_seconds`,
+      `crouched_seconds`. The harness's `pacing.rhythm_seconds`, `pacing.rhythm_share` and
+      `pacing.left_down` read each unit's last record; `baseline.py` reads them too.
+    - `pacing_cover_rhythm` (new): six riflemen ordered to defend a line, each 3 m behind a 4 m
+      sandbag wall of its own, 30–32 m from a player in heavy armour standing still in the open.
+  - **The tests test something.** Forty-two rules were removed one at a time: the rise (never,
+    out of the rhythm too, firing while rising, as long as a tick, not clamped); `Down` (any
+    phase, through the pause's last tick); keeping the target (without being down, whenever it
+    was down); a reaction during the rise (not kept, not waited out); the rhythm (never, with
+    micro-autonomy off, on the way to cover, behind a tall box, not on a point, not returning
+    fire, returning fire behind a tall box, not in a drill, a drill spot in the open, an escort
+    too, not kept by the plan); the drill's low spot; cover first (never, no burst counted, the
+    burst count not taken at `Begin`, not sensed, not paced, micro-autonomy off, any doctrine,
+    any order, dry, at 20 m exactly, 25 m); the tally (the rhythm, any crouch in it, `left_down`
+    counted and sent, a record kept by ticks only); and the summary (its crouched seconds, a share
+    of nothing, every record summed rather than the last). Each failed at least one of the 564
+    tests of `FireDisciplineTests`, `UnitHtnTests`, `ReactToFireTests`, `SquadDrillTests`,
+    `EscortTests`, `PacingCountersTests`, `ScenarioTests` and `AgentEventTests`
+    (`docs/engagement/e6-mutations.txt`). *The domain test the issue asks for*:
+    `ThroughItsPauses_ThePlanStaysInEngageFromCover_OnlyWhileItKeepsItsTarget` runs a unit in
+    `HoldCover` behind a low wall for 10 s through its discipline, a scan every
+    `UnitTargetRefreshTicks`. With the rule (the target kept while down, the scan from the
+    standing eye) the plan is in `HoldCover` on every tick it is down, and it is down for 50–70 %
+    of the ticks; without it (the scan from the crouched eye, which loses the player behind the
+    wall) the plan leaves `HoldCover` while down. `KeepsTarget` itself has a test of its own
+    (`TheTarget_IsKeptWithoutLooking_OnlyWhileDownByTheRhythm_AndThePauseLasts`).
+  - **Decisions settled.**
+    - *`RiseSeconds`*: 0.3 s, as recommended. The discipline alone, twenty riflemen for 60 s at a
+      player in sight: 2.330 rounds/s each, the model's 2.33 (§4.3; the issue's 2.11 is not the
+      model's), and down 0.572 of the time.
+    - *`CoverFirstMeters`*: 20 m, as recommended. A target at 20 m exactly is not beyond it.
+    - *`UnitCoverSearchMeters`*: unchanged, 10 m. In `pacing_squad_vs_stationary` no rifleman
+      reaches a spot, at any radius: the one box is the player's own wall, 23.6 m off, on the player's side.
+      In `pacing_cover_rhythm` all six do. In the bot-only rounds riflemen were in a cover spot
+      for 2.7 % of their engaged time, against 1.9 % at E5 and at E0 (p 0.342 and 0.519, below);
+      the criterion is the scenario's, which a larger radius does not change, so the radius stays.
+    - *Which tasks*: the five, as recommended; `GuardBuilder` does not (`EscortTests`).
+    - *Tall cover*: out of scope, as recommended. A spot behind a tall box sets no `…Low` fact,
+      so the unit stands through its pauses as before (`ReactToFireTests`).
+    - *Hit tokens while crouched*: a unit crouched by the rhythm stays a candidate and keeps its
+      token for E2's 3 s hold. In `pacing_cover_rhythm` the player's two tokens were given 180
+      ticks apart in every seed (ticks 74, 254 and 434 in seed 1), not at each pause, which comes
+      about every 96 ticks.
+  - **The scenarios.**
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_cover_rhythm` | **pass**: each rifleman fought 6.17, 6.48 and 5.80 s before the player died; in the rhythm 28.4–31.5 of the six riflemen's 34.8–38.9 s a seed (0.788–0.817), crouched for 0.623–0.646 of it and 0.509–0.516 of all; `left_down` 0; 87–96 rounds at the player | **fail**, as it should: each fought 0.50, 0.40 and 0.60 s; no rhythm; 24–36 rounds at the player |
+    | `tactics_react_to_fire` | pass | pass |
+    | `sandbag_cover` | fail: `exposed` alive at tick 783 in seed 12 | pass |
+
+    The riflemen out of the rhythm, a fifth of their time, are firing their first burst and
+    walking the 3 m to their walls (cover first). The fight is short because the player dies:
+    six riflemen in the rhythm kill the player in about 6 s at 30 m, six on full auto in about 0.5 s.
+
+    *`pacing_cover_rhythm` without the rule that keeps the target* (the build above with that rule
+    removed, the scan from the crouched eye): `left_down` 28, 35 and 33 by seed; in the rhythm
+    8.7, 6.4 and 5.8 s; crouched 0.755, 0.644 and 0.805 of it. That is T4's loop in the engine:
+    each pause, the scan loses the player behind the wall, Contact leaves own, the plan leaves
+    `HoldCover`, and the unit stands up out of the rhythm. With the rule: 0 in each seed.
+
+    *The eight `pacing_*` scenarios under on at E6*: seven pass. `pacing_squad_vs_stationary`
+    fails `pacing.rounds_at` and `pacing.fire_rate` as at E1 (above): the squad's one grenade
+    (E3) kills the seat peeking over its wall 0.7 s into the fight, before a burst; 0, 1 and 1
+    rounds by seed. It is E0's scenario, run off. None of its riflemen has a wall of its own, so
+    none keeps the rhythm.
+
+    *`sandbag_cover` under on* fails in seed 12 at every phase from E1: at E1 (`dc9a217`), E2
+    (`2add057`), E4 (`64ee58f`), E5 (`1f7738b`) and E6 alike; at E0 (`df5a6a6`) it passes. It gives
+    one rifleman 12 s to kill a player crouched in the open 30 m off. In seed 12 at E0 it fires 42
+    rounds at that player and hits 5 times, which kills; at E6 it fires 30 and hits 3 times, the
+    first 5.0 s after it saw the player, who lives. The scenario was written for full-auto fire, and passes
+    under off at every phase. It is E1's bursts and reaction time, not the rhythm; E8 decides on
+    it with the rest of the suite under on.
+  - **Off is unchanged.** `unit.Rhythm` reads the switch, so under off no unit is down by the
+    rhythm, `Step` never rises, `AcquireTarget` keeps nothing, and the posture is the plan's.
+    `TakesCoverFirst` reads the switch, so `HoldCover` walks to its spot at once, as before.
+  - **The suite** at `4fe9091`, `--unit-pacing off`, one scenario at a time, compared with E5's
+    by assertion: of 85, 71 pass, 13 fail and 1 is refused. The baseline's eight do as at the
+    baseline, on the same assertions with the same values: `htn_commander_trains` is refused and
+    the other seven fail, `htn_squad_retreats` among them, which retreats in 1 of 4 seeds (2 at
+    E5, where it passed; it moves with the start tick, above). The other six are the pacing
+    scenarios that need on: E5's five, on the same assertions, and `pacing_cover_rhythm`, which
+    fails off on the rhythm, as above.
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9, under on at E6, beside
+    E5's under on and E0's under off (above), `compare.py`; the cover measures are `baseline.py`'s,
+    tested the same way.
+
+    | Per round, mean (range) | E0, off | E5, on | E6, on | p: E6 against E0 · E5 |
+    |---|---|---|---|---|
+    | Nodes captured | 3 (3–3) | 3 (1–4) | 3.67 (2–6) | 0.206 · 0.320 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.505 (0.034–0.762) | 0.526 (0.081–0.748) | 0.259 · 0.857 |
+    | Ground players killed per unit lost, a round's | 2.99 (1.43–6.25) | 1.18 (0.857–1.72) | 1.10 (0.80–1.55) | < 0.001 · 0.578 |
+    | Ground players killed | 50 (50–50) | 35.4 (13–50) | 32.2 (17–49) | < 0.001 · 0.598 |
+    | Strategist units lost | 19.8 (8–35) | 29.7 (15–38) | 29.2 (19–41) | 0.030 · 0.927 |
+    | Strategist wins inside 6 min | 9 of 9 | 1 of 9 | 0 of 9 | |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.108 (0.093–0.128) | 0.103 (0.083–0.135) | < 0.001 · 0.480 |
+    | Riflemen crouched, share of engaged s | 0.013 (0.001–0.043) | 0.047 (0.014–0.106) | 0.064 (0.025–0.086) | < 0.001 · 0.150 |
+    | Riflemen in a cover spot, share of engaged s | 0.019 (0–0.093) | 0.019 (0.001–0.054) | 0.027 (0–0.053) | 0.519 · 0.342 |
+    | Riflemen in the rhythm, share of engaged s | 0 | 0 | 0.030 (0–0.070) | |
+
+    *The rhythm in the rounds*: riflemen kept it for 3.0 % of their engaged time, about the time
+    they spent in a spot behind cover (2.7 %): it needs a low wall, and few of these fights are
+    behind one. Units in it were crouched for 0.60 of it (0.34–0.68 by round), as in the
+    scenario. Against E5 no measure moves (p 0.150 or more); against E0 off, ground players killed
+    per unit lost and hits per round are lower, as at E5.
+
+    *Plans that left their task while down*: 10 in the nine rounds (0–3 a round), against 0 in
+    the scenario. Nine are a fire team's drill (§5.5) moving a unit on from a step that keeps the
+    rhythm: to bound (six), to hold, to a fire position and to ground (one each), on the drill's
+    turn. The tenth followed fire felt 0.4 s before, with no tactic on the stream. None is the
+    scan losing its target, which without the rule left a task 28–35 times a seed in
+    `pacing_cover_rhythm`. The counter counts every change of goal while down; a drill's turn
+    is the drill working.
+  - **Differences from the plan above.**
+    - *A scenario of its own*, not `pacing_squad_vs_stationary`, whose riflemen have no wall
+      (E0, above). In a first version, with walls and the defend's point 33 m from a player
+      peeking over a wall, the leash (20 m round the anchor, for the unit and for its target)
+      kept every rifleman in `HoldPost`, a task that keeps no rhythm, and the peeking player drew
+      a grenade. `pacing_cover_rhythm` puts the defend's point between the lines and the player in
+      the open, standing still, in heavy armour: without armour the player died in 3.5 s.
+    - *`left_down`* counts a plan leaving its task while down only while the player it last fired
+      at is alive: at that player's death every unit leaves its task, which is the fight ending,
+      not the loop (the first count read 3 in a seed, all on the kill).
+    - *Only a kind with a rise keeps the rhythm*: the rifleman and the heavy gunner. A kind with
+      `RiseSeconds` 0 would stand and fire on one tick, which §4.3 does not want.
+    - *Cover first needs rounds left*: a dry rifleman has no burst to fire first.
+    - *New on the stream*: `cover_rhythm` and its three summaries, to read the done-when from the
+      event stream.
+    - *Files*: `Scripts/Sim/Cover.cs` and `CoverTests` are unchanged; the low facts come from the
+      `CoverSpot.Low` the engine already had.
 
 ### E7 — Ammunition and the dry unit (1 day)
 
