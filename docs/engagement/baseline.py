@@ -220,6 +220,9 @@ def pacing_measures(events):
         "units run dry (E7)": len(dries),
         "units run dry, their full load, most (E7)": max((e["full"] for e in dries), default=None),
         "squads sent back to fill up (E7)": len(refills),
+        "squads sent back to fill up, a member dry (E7)": sum(1 for e in refills if e["dry"] > 0),
+        "squads sent back to fill up, half or more dry (E7)": sum(1 for e in refills
+                                                                  if e["members"] > 0 and 2 * e["dry"] >= e["members"]),
         "squads sent back to fill up, dry share of members, mean (E7)": (
             statistics.mean(e["dry"] / e["members"] for e in refills if e["members"] > 0)
             if any(e["members"] > 0 for e in refills) else None),

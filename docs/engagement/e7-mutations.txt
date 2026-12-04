@@ -1,0 +1,39 @@
+# ENGAGEMENT E7 (docs/ENGAGEMENT.md §5): each rule of the paced load and its header bit in Scripts/Sim/Ammunition.cs,
+# the dry unit's strength in Scripts/Sim/Htn/ForceRatio.cs and its drill part in Scripts/Sim/Htn/SquadDrill.cs,
+# the fact, the resupply rule, the target rule and the "dry" method in Scripts/Sim/Htn/UnitDomain.cs, its tally in
+# Scripts/Sim/PacingCounters.cs, its events in Scripts/Sim/Agent/AgentEvents.cs and tools/Gdpyr.Playtest/EpisodeMetrics.cs
+# removed in turn, then
+# dotnet test --filter 'FullyQualifiedName~UnitHtnTests|FullyQualifiedName~SquadDrillTests|FullyQualifiedName~CommanderHtnTests|FullyQualifiedName~AmmunitionTests|FullyQualifiedName~AgentEventTests|FullyQualifiedName~PacingCountersTests|FullyQualifiedName~EscortTests|FullyQualifiedName~ScenarioTests|FullyQualifiedName~HtnDebugTests|FullyQualifiedName~ForceRatioTests'
+# (712 tests). Each line: the mutant, [(result, failed, passed)], the tests that failed.
+load: the paced load ignored: [('Failed!', '1', '711')] ['AKind_CarriesItsPacedLoad_UnderThePacing_WhenItHasOne']
+load: paced off too: [('Failed!', '1', '711')] ['AKind_CarriesItsPacedLoad_UnderThePacing_WhenItHasOne']
+load: a paced zero carried: [('Failed!', '1', '711')] ['AKind_CarriesItsPacedLoad_UnderThePacing_WhenItHasOne']
+codec: the bit never written: [('Failed!', '1', '711')] ['ThePacedLoad_RidesTheHeadersTopBit_AndTheRecordsAreUnchanged']
+codec: the bit a lower one: [('Failed!', '1', '711')] ['ThePacedLoad_RidesTheHeadersTopBit_AndTheRecordsAreUnchanged']
+codec: the bit not masked: [('Failed!', '1', '711')] ['ThePacedLoad_RidesTheHeadersTopBit_AndTheRecordsAreUnchanged']
+codec: the bit never read: [('Failed!', '1', '711')] ['ThePacedLoad_RidesTheHeadersTopBit_AndTheRecordsAreUnchanged']
+strength: a dry unit whole: [('Failed!', '2', '710')] ['ADryUnit_IsWorthAQuarterOfItself', 'UnderThePacing_ASquadMoreThan53PercentDry_AtFullHealth_IsSentToATruck']
+strength: a dry unit half: [('Failed!', '2', '710')] ['ADryUnit_IsWorthAQuarterOfItself', 'UnderThePacing_ASquadMoreThan53PercentDry_AtFullHealth_IsSentToATruck']
+strength: a dry unit nothing: [('Failed!', '2', '710')] ['ADryUnit_IsWorthAQuarterOfItself', 'UnderThePacing_ASquadMoreThan53PercentDry_AtFullHealth_IsSentToATruck']
+drill: a dry unit takes part: [('Failed!', '2', '710')] ['ADryGunner_IsNeverTheBase_TheRiflemenGoInHalves', 'AMember_TakesPart_PlanningUnderMicroAutonomy_WithADoctrine_OnFoot_AndNotDry']
+fact: dry never sensed: [('Failed!', '3', '709')] ['ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend', 'ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain', 'AUnitThatRunsDry_InTheMiddleOfItsOrder_GoesToCover_AtOnce']
+supply: rounds alone send under the pacing: [('Failed!', '2', '710')] ['UnderThePacing_ABotsUnitLowOnRounds_KeepsToItsOrder_ButOneHurtStillGoes_AndStaysUntilFull', 'UnderThePacing_RoundsAlone_NeverMakeAUnitWounded']
+supply: rounds alone never send: [('Failed!', '4', '708')] ['ABotsUnitLowOnRounds_AtFullHealth_WithNothingInSight_WalksToTheNearestSupply', 'AResupplyForRounds_LastsUntilItIsFull_ThenTheOrderResumes', 'UnderThePacing_RoundsAlone_NeverMakeAUnitWounded', 'Wounded_IsEnteredLowOnRounds_AndHeldUntilFull']
+target: none with micro-autonomy off too: [('Failed!', '1', '711')] ['ADryUnit_PicksNoTarget_UnderMicroAutonomy']
+target: always picked: [('Failed!', '1', '711')] ['ADryUnit_PicksNoTarget_UnderMicroAutonomy']
+cover: a dry unit in it not held: [('Failed!', '1', '711')] ['ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain']
+cover: held standing: [('Failed!', '1', '711')] ['ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain']
+method: none: [('Failed!', '3', '709')] ['ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend', 'ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain', 'AUnitThatRunsDry_InTheMiddleOfItsOrder_GoesToCover_AtOnce']
+method: above resupply: [('Failed!', '1', '711')] ['ADryUnit_HurtWithASourceInRange_Resupplies_RatherThanHides']
+method: micro-autonomy off too: [('Failed!', '1', '711')] ['ADryUnit_WithMicroAutonomyOff_OrNoDoctrine_DoesWhatItDidBefore']
+method: any doctrine: [('Failed!', '1', '711')] ['ADryUnit_WithMicroAutonomyOff_OrNoDoctrine_DoesWhatItDidBefore']
+method: with no cover in reach: [('Failed!', '2', '710')] ['ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend', 'ADryUnit_WithNoCoverInReach_KeepsToItsOrder']
+method: not ended by rounds: [('Failed!', '1', '711')] ['ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain']
+method: not ended when cover goes: [('Failed!', '1', '711')] ['ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend']
+tally: dry every tick: [('Failed!', '1', '711')] ['AUnitsTally_SaysItWentDry_OnceARun_AndAgainAfterAFill']
+tally: never filled: [('Failed!', '1', '711')] ['AUnitsTally_SaysItWentDry_OnceARun_AndAgainAfterAFill']
+schema: unit_dry fields swapped: [('Failed!', '2', '710')] ['ThePlaytestHarnessKnowsEveryFieldOfEveryKind', 'UnitDryAndSquadRefill_AreAppendedAs42And43_AfterCoverRhythm']
+schema: squad_refill fields swapped: [('Failed!', '2', '710')] ['ThePlaytestHarnessKnowsEveryFieldOfEveryKind', 'UnitDryAndSquadRefill_AreAppendedAs42And43_AfterCoverRhythm']
+metrics: unit_dry default full: [('Failed!', '1', '711')] ['UnitDryAndSquadRefill_AreAppendedAs42And43_AfterCoverRhythm']
+metrics: squad_refill default members: [('Failed!', '1', '711')] ['UnitDryAndSquadRefill_AreAppendedAs42And43_AfterCoverRhythm']
+metrics: squad_refill fields: [('Failed!', '2', '710')] ['ThePlaytestHarnessKnowsEveryFieldOfEveryKind', 'UnitDryAndSquadRefill_AreAppendedAs42And43_AfterCoverRhythm']
