@@ -1024,6 +1024,11 @@ went, and captures, node-time and ground players killed per unit lost are within
     combined assault has the lead's staging point, so `Assembled` at each squad's own point is
     the count at the lead's, as before. `Wave` is 0 and `AttackOffset` zero for every squad, and
     the staging posts are under `SpacesSquad`, which reads the switch.
+  - **The suite** at `1f7738b`, `--unit-pacing off`, one scenario at a time, compared with E4's
+    by assertion: of 84, 72 pass, 11 fail and 1 is refused. Seven of the baseline's eight fail as
+    at E4, on the same assertions with the same values; `htn_squad_retreats` passes, retreating
+    in 2 of 4 seeds (1 at E4; 1, 3, 1 and 1 at the baseline and E1–E3: it moves with the start
+    tick). The other five are E4's pacing scenarios that need on.
   - **Left open.** *Sweeps*: with nothing known, each squad given an attack on one decision is
     sent to the same ground spawn (legacy's sweep, `CommandTarget.Sweep`). Those are separate
     assaults, not one the commander combines, so `FormTeams` does not take them as one; their
