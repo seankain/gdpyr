@@ -56,10 +56,11 @@ public class CommanderHtnTests
 		public bool ObserveZones = true;
 		private ushort _nextId = 1;
 
-		public Rig(IFactory factory = null, CommanderTraits? traits = null)
+		public Rig(IFactory factory = null, CommanderTraits? traits = null, bool teams = false,
+			int squads = SquadBoard.DefaultSquads)
 		{
 			Planning = new CommanderPlanning(traits ?? CommanderTraits.Default, factory ?? new PooledHtnFactory());
-			Commander = new Commander(Planning, Weights);
+			Commander = new Commander(Planning, Weights, squads) { Teams = teams };
 
 			Zones.Add(ZoneKind.ResourceNode, 0, NearNode, 10f);
 			Zones.Add(ZoneKind.ResourceNode, 1, FarNode, 10f);
@@ -177,14 +178,15 @@ public class CommanderHtnTests
 		public int Assault => Find(CommandRole.Assault, ready: true);
 	}
 
-	private static CommanderTraits With(int reconQuietTicks = SimConfig.TickRate * 20, int stageMaxTicks = SimConfig.TickRate * 30)
+	private static CommanderTraits With(int reconQuietTicks = SimConfig.TickRate * 20, int stageMaxTicks = SimConfig.TickRate * 30,
+		int teamStaggerTicks = 0)
 	{
 		CommanderTraits d = CommanderTraits.Default;
 		return new CommanderTraits(d.GarrisonUnits, d.AssaultSquadSize, d.RetreatShare, d.RetreatEnemyRatio,
 			d.EnemyNearMeters, d.ThreatMeters, d.ReinforceRatio, d.AttackRatio, d.ClusterMeters, d.StagingMeters,
 			d.AssembleMeters, d.AssembleShare, stageMaxTicks, reconQuietTicks, d.ReconStaleTicks, d.ResupplyShare,
 			d.ResupplyHysteresis, d.ClaimTicks, d.ArriveMeters, d.ReserveOffsetMeters, d.SweepIntervalTicks,
-			d.RefillHealTicks, d.SupplyStandoffMeters);
+			d.RefillHealTicks, d.SupplyStandoffMeters, teamStaggerTicks: teamStaggerTicks);
 	}
 
 	private static Vector3 Flat(Vector3 v) => new(v.X, 0f, v.Z);
@@ -1768,6 +1770,560 @@ public class CommanderHtnTests
 		guarded.C.Sense(CommandFact.Task, (byte)CommandTask.None);
 		guarded.Tick();
 		Assert.Equal(CommandGoal.Hold, guarded.Goal);
+	}
+
+	// ---- fire teams (docs/ENGAGEMENT.md §4.5, E5) ----------------------------------
+
+	/// <summary>Where the assault of the fire-team tests stands: off to the side of home, so its bearing from a node is its own.</summary>
+	private static readonly Vector3 AssaultAt = new(40f, 0f, 0f);
+
+	/// <summary>The squads attacking a zone, lowest slot first.</summary>
+	private static int[] Attacking(Rig rig, int zone) => Enumerable.Range(0, rig.Commander.Capacity)
+		.Where(s => rig.Squad(s).Active && rig.Squad(s).Task == CommandTask.Attack && rig.Squad(s).Zone == zone)
+		.ToArray();
+
+	/// <summary>
+	/// The garrison at home, then an assault squad: <paramref name="riflemen"/> in a row a
+	/// metre apart along x from <paramref name="at"/>, and a heavy gunner at its end.
+	/// </summary>
+	private static void GarrisonAndAssault(Rig rig, Vector3 at, int riflemen = 4, bool gunner = true)
+	{
+		rig.AddRiflemen(4);
+		for (int i = 0; i < riflemen; i++)
+		{
+			rig.Add(at + new Vector3(i, 0f, 0f));
+		}
+
+		if (gunner)
+		{
+			rig.AddGunner(at + new Vector3(riflemen, 0f, 0f));
+		}
+	}
+
+	/// <summary>Four riflemen and a heavy gunner sent at the far node, denied, under fire teams.</summary>
+	private static (Rig rig, int[] teams) TwoTeams(CommanderTraits? traits = null)
+	{
+		var rig = new Rig(traits: traits, teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(rig, AssaultAt);
+		rig.Decide();
+		return (rig, Attacking(rig, FarZone));
+	}
+
+	private static float Distance(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+
+	/// <summary>The angle at <paramref name="at"/> between the ways to <paramref name="a"/> and <paramref name="b"/>, in degrees.</summary>
+	private static float Angle(Vector3 at, Vector3 a, Vector3 b) =>
+		Mathf.RadToDeg(Mathf.Abs(new Vector2(a.X - at.X, a.Z - at.Z).AngleTo(new Vector2(b.X - at.X, b.Z - at.Z))));
+
+	private static Vector3 CentroidOf(Rig rig, params int[] squads)
+	{
+		ushort[] ids = squads.SelectMany(rig.Members).ToArray();
+		return ids.Aggregate(Vector3.Zero, (sum, id) => sum + rig.Units.Find(u => u.Id == id).Position) / ids.Length;
+	}
+
+	[Fact]
+	public void Teams_ASquadOfFiveOnFoot_GoesAsTwoTeams_OfThreeAndTwo_UnderOneLead()
+	{
+		(Rig rig, int[] teams) = TwoTeams();
+
+		Assert.Equal(2, teams.Length);
+		Assert.Equal(new[] { 2, 3 }, teams.Select(s => rig.Squad(s).Members).OrderBy(m => m).ToArray());
+		Assert.Equal(1, teams.Sum(s => rig.Squad(s).Gunners));
+		foreach (int s in teams)
+		{
+			CommandSquad team = rig.Squad(s);
+			Assert.Equal(CommandRole.Assault, team.Role);
+			Assert.True(team.Ready);
+			Assert.Equal(teams[0], team.Lead);
+			Assert.Equal(CommandTarget.Zone, team.Target);
+			Assert.Equal(CommandGoal.Stage, rig.Intent(s).Goal);
+			Assert.Equal(OrderKind.Attack, rig.Intent(s).Order);
+			Assert.Equal(SquadPhase.Gathering, rig.Intent(s).Phase);
+		}
+
+		// The garrison is never split, and stays at home.
+		Assert.Equal(4, rig.Squad(Commander.GarrisonSlot).Members);
+		Assert.Equal(CommandTask.Defend, rig.Squad(Commander.GarrisonSlot).Task);
+	}
+
+	[Fact]
+	public void WithoutTeams_TheSameSquad_GoesAsOne_FromOneStagingPoint()
+	{
+		var rig = new Rig();
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(rig, AssaultAt);
+		rig.Decide();
+
+		int[] attacking = Attacking(rig, FarZone);
+		Assert.Single(attacking);
+		CommandSquad squad = rig.Squad(attacking[0]);
+		Assert.Equal(5, squad.Members);
+		Assert.Equal(-1, squad.Lead);
+		Assert.Equal(Vector3.Zero, squad.AttackOffset);
+		Assert.Equal(FarNode, rig.Intent(attacking[0]).Point);
+		Assert.Equal(rig.Commander.Staging(FarNode, squad.Centroid), rig.Intent(attacking[0]).StagingPoint);
+	}
+
+	[Fact]
+	public void Teams_StageSixtyMetresOut_ThirtyDegreesApart_CentredOnTheAssault_EachOnItsOwnSide()
+	{
+		(Rig rig, int[] teams) = TwoTeams();
+		Vector3 a = rig.Intent(teams[0]).StagingPoint;
+		Vector3 b = rig.Intent(teams[1]).StagingPoint;
+
+		Assert.Equal(CommanderTraits.Default.StagingMeters, Distance(a, FarNode), 2);
+		Assert.Equal(CommanderTraits.Default.StagingMeters, Distance(b, FarNode), 2);
+		Assert.Equal(30f, Angle(FarNode, a, b), 1);
+		Assert.True(Distance(a, b) >= CommanderTraits.Default.TeamSeparationMeters);
+
+		// The arc is centred on the bearing from the node to the assault.
+		Assert.True(Angle(FarNode, (a + b) / 2f, CentroidOf(rig, teams)) < 0.5f);
+
+		// Each team takes the axis on its own side: neither crosses the other's way.
+		Vector3 ca = CentroidOf(rig, teams[0]);
+		Vector3 cb = CentroidOf(rig, teams[1]);
+		Assert.True(Distance(ca, a) + Distance(cb, b) < Distance(ca, b) + Distance(cb, a));
+	}
+
+	[Fact]
+	public void Teams_AttackPointsAreOnTheNode_EachTowardsItsOwnAxis_FurtherApartThanTheBoardMerges()
+	{
+		(Rig rig, int[] teams) = TwoTeams();
+		Vector3 pa = rig.Intent(teams[0]).Point;
+		Vector3 pb = rig.Intent(teams[1]).Point;
+
+		Assert.True(Distance(pa, pb) > SquadBoard.MergeRadiusMeters, $"{Distance(pa, pb)} m apart");
+		foreach (int s in teams)
+		{
+			Vector3 point = rig.Intent(s).Point;
+			Assert.Equal(FarNode + rig.Squad(s).AttackOffset, point);
+			Assert.InRange(Distance(point, FarNode), 10f / 3f, 10f - Commander.AttackPointInsideMeters);
+			Assert.True(Angle(FarNode, point, rig.Intent(s).StagingPoint) < 0.5f);
+		}
+	}
+
+	[Fact]
+	public void Teams_StrikeOnOneDecision_OnceTheWholeAssaultHasAssembled_EachAtItsOwnStagingPoint()
+	{
+		(Rig rig, int[] teams) = TwoTeams();
+
+		// One team at its staging point: under 80 % of the assault, so neither strikes.
+		rig.Move(teams[1], rig.Intent(teams[1]).StagingPoint);
+		rig.Decide();
+		Assert.All(teams, s => Assert.Equal(CommandGoal.Stage, rig.Intent(s).Goal));
+
+		// Both, each at its own: both strike on this decision, each at its own point.
+		rig.Move(teams[0], rig.Intent(teams[0]).StagingPoint);
+		rig.Decide();
+		Assert.All(teams, s => Assert.Equal(CommandGoal.Strike, rig.Intent(s).Goal));
+		Assert.All(teams, s => Assert.Equal(FarNode + rig.Squad(s).AttackOffset, rig.Intent(s).Point));
+	}
+
+	[Fact]
+	public void Teams_ASecondWave_StrikesItsStaggerAfterTheAssaultAssembled_EvenOnceTheFirstHasGone()
+	{
+		(Rig rig, int[] teams) = TwoTeams(With(teamStaggerTicks: 60));
+		Assert.Equal(new[] { 0, 1 }, teams.Select(s => rig.Squad(s).Wave).ToArray());
+
+		foreach (int s in teams)
+		{
+			rig.Move(s, rig.Intent(s).StagingPoint);
+		}
+
+		rig.Decide();
+		Assert.Equal(CommandGoal.Strike, rig.Intent(teams[0]).Goal);
+		Assert.Equal(CommandGoal.Stage, rig.Intent(teams[1]).Goal);
+
+		// The first wave goes, so the assault is no longer assembled; the second follows on time.
+		rig.Move(teams[0], rig.Intent(teams[0]).Point);
+		rig.Decide();
+		Assert.Equal(CommandGoal.Stage, rig.Intent(teams[1]).Goal);
+
+		rig.Decide();
+		Assert.Equal(CommandGoal.Strike, rig.Intent(teams[1]).Goal);
+	}
+
+	[Fact]
+	public void Teams_TwoSquadsOfFour_InACombinedAssault_AreTwoTeams_OnTheirOwnAxes()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		rig.AddRiflemen(12);
+		Guard(rig, FarNode, 2);
+		rig.Decide();
+
+		// Neither has more than four on foot: no new squad, but an axis each.
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(Assaults(rig), teams);
+		Assert.Equal(2, teams.Length);
+		Assert.All(teams, s => Assert.Equal(4, rig.Squad(s).Members));
+		Assert.All(teams, s => Assert.Equal(teams[0], rig.Squad(s).Lead));
+		Assert.True(Distance(rig.Intent(teams[0]).StagingPoint, rig.Intent(teams[1]).StagingPoint) >= 20f);
+		Assert.True(Distance(rig.Intent(teams[0]).Point, rig.Intent(teams[1]).Point) > SquadBoard.MergeRadiusMeters);
+
+		rig.Move(teams[0], rig.Intent(teams[0]).StagingPoint);
+		Guard(rig, FarNode, 2);
+		rig.Decide();
+		Assert.All(teams, s => Assert.Equal(CommandGoal.Stage, rig.Intent(s).Goal));
+
+		rig.Move(teams[1], rig.Intent(teams[1]).StagingPoint);
+		Guard(rig, FarNode, 2);
+		rig.Decide();
+		Assert.All(teams, s => Assert.Equal(CommandGoal.Strike, rig.Intent(s).Goal));
+	}
+
+	[Fact]
+	public void Teams_NearTheTarget_StageTwentyMetresApart_WhereThirtyDegreesWouldBeLess()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(rig, FarNode + new Vector3(0f, 0f, -25f));
+		rig.Decide();
+
+		// 25 m out, 30° is 12.9 m: the arc spreads to 20 m instead, and stages where the assault
+		// stands. Its units are within reach of their staging points already, so they strike.
+		int[] teams = Attacking(rig, FarZone);
+		Vector3 a = rig.Squad(teams[0]).StagingPoint;
+		Vector3 b = rig.Squad(teams[1]).StagingPoint;
+		float standing = Distance(CentroidOf(rig, teams), FarNode);
+		Assert.Equal(standing, Distance(a, FarNode), 2);
+		Assert.Equal(standing, Distance(b, FarNode), 2);
+		Assert.True(Distance(a, b) >= 20f - 1e-3f, $"{Distance(a, b)} m apart");
+		Assert.True(Angle(FarNode, a, b) > 30f);
+
+		// Wider apart, the attack points need less than a third of the node's radius to be
+		// clear of the board's merge radius; they are moved a third.
+		Assert.All(teams, s => Assert.True(Distance(rig.Squad(s).TaskPoint, FarNode) >= (10f / 3f) - 1e-3f));
+	}
+
+	[Fact]
+	public void Teams_FiveTeamsNearTheTarget_FanOutNoMoreThanHalfRound_AndStillTwentyMetresApart()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		rig.AddRiflemen(4);
+		for (int i = 0; i < 20; i++)
+		{
+			rig.Add(FarNode + new Vector3(i - 9.5f, 0f, -22f));
+		}
+
+		// Six players, 600, need 900: five squads of four, 1,000, and not four.
+		Guard(rig, FarNode, 6);
+		rig.Decide();
+
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(5, teams.Length);
+		Vector3 assault = CentroidOf(rig, teams);
+		Vector3[] staging = teams.Select(s => rig.Squad(s).StagingPoint).ToArray();
+		for (int i = 0; i < staging.Length; i++)
+		{
+			Assert.True(Angle(FarNode, staging[i], assault) <= 90f + 1e-2f);
+			for (int j = i + 1; j < staging.Length; j++)
+			{
+				Assert.True(Distance(staging[i], staging[j]) >= 20f - 1e-3f, $"{Distance(staging[i], staging[j])} m apart");
+			}
+		}
+	}
+
+	[Fact]
+	public void Teams_HeavyGunners_AreDealtOneToATeam()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		rig.AddRiflemen(4);
+
+		// Two squads of four riflemen and a gunner each; both gunners at the same end of the row.
+		for (int squad = 0; squad < 2; squad++)
+		{
+			for (int i = 0; i < 4; i++)
+			{
+				rig.Add(new Vector3(50f + (squad * 4) + i, 0f, 0f));
+			}
+
+			rig.AddGunner(new Vector3(30f + squad, 0f, 0f));
+		}
+
+		// Three players, 300, need 450: each squad is 290, the two together 580.
+		Guard(rig, FarNode, 3);
+		rig.Decide();
+
+		// Ten on foot: three teams, of four, three and three, and no team with both gunners.
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(new[] { 3, 3, 4 }, teams.Select(s => rig.Squad(s).Members).OrderBy(m => m).ToArray());
+		Assert.All(teams, s => Assert.True(rig.Squad(s).Gunners <= 1, $"squad {s} has {rig.Squad(s).Gunners} gunners"));
+		Assert.Equal(2, teams.Sum(s => rig.Squad(s).Gunners));
+	}
+
+	[Fact]
+	public void Teams_ATank_GoesWithTheTeamNearestIt_AndIsNotCountedOnFoot()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(rig, AssaultAt);
+		ushort tank = rig.Add(AssaultAt + new Vector3(30f, 0f, 0f), Tank, armour: true);
+		rig.Decide();
+
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(2, teams.Length);
+		ushort gunner = rig.Units.Single(u => u.Gunner).Id;
+		Assert.Equal(rig.Commander.SquadOf(gunner), rig.Commander.SquadOf(tank));
+
+		// Four on foot and a tank: one team.
+		var four = new Rig(teams: true);
+		four.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(four, AssaultAt, gunner: false);
+		four.Add(AssaultAt + new Vector3(30f, 0f, 0f), Tank, armour: true);
+		four.Decide();
+		int[] one = Attacking(four, FarZone);
+		Assert.Single(one);
+		Assert.Equal(5, four.Squad(one[0]).Members);
+	}
+
+	[Fact]
+	public void Teams_CarryTheirShareOfTheSquadsStrengthAtFormation()
+	{
+		var rig = new Rig(teams: true);
+		GarrisonAndAssault(rig, AssaultAt);
+
+		// Players too strong for anything at the ground spawn: the squad forms and waits.
+		Guard(rig, Threat, 5);
+		rig.Decide();
+		int assault = rig.Assault;
+		Assert.Equal(CommandTask.None, rig.Squad(assault).Task);
+		float formation = rig.Squad(assault).StrengthAtFormation;
+		Assert.Equal(4 * Rifleman + Gunner, formation);
+
+		// A rifleman hurt, then a node to take.
+		ushort hurt = rig.Members(assault).First(id => !rig.Units.Find(u => u.Id == id).Gunner);
+		rig.Set(hurt, u => u with { Strength = 20f });
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		Guard(rig, Threat, 5);
+		rig.Decide();
+
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(2, teams.Length);
+		float strength = teams.Sum(s => rig.Squad(s).Strength);
+		Assert.Equal(formation, teams.Sum(s => rig.Squad(s).StrengthAtFormation), 3);
+		Assert.All(teams, s => Assert.Equal(rig.Squad(s).Strength * formation / strength, rig.Squad(s).StrengthAtFormation, 3));
+	}
+
+	[Fact]
+	public void Teams_LeaveOneSlotFree_ForTheSquadProductionFormsNext()
+	{
+		// Three slots: the garrison, the assault and one free, which the assault does not take.
+		var three = new Rig(teams: true, squads: 3);
+		three.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(three, AssaultAt);
+		three.Decide();
+		int[] one = Attacking(three, FarZone);
+		Assert.Single(one);
+		Assert.Equal(5, three.Squad(one[0]).Members);
+
+		// Four: two free, one of which it takes.
+		var four = new Rig(teams: true, squads: 4);
+		four.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(four, AssaultAt);
+		four.Decide();
+		Assert.Equal(2, Attacking(four, FarZone).Length);
+	}
+
+	[Fact]
+	public void Teams_StageWhereUnitsCanWalk_AndShareATeamsAxis_WhenThatIsWithinTwentyMetresOfIt()
+	{
+		// Every point walkable a metre up: the staging points are those, and still apart.
+		(Rig rig, int[] teams) = TwoTeams();
+		var raised = new Rig(teams: true);
+		raised.Commander.Reachable = p => p + new Vector3(0f, 1f, 0f);
+		raised.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(raised, AssaultAt);
+		raised.Decide();
+		int[] lifted = Attacking(raised, FarZone);
+		Assert.Equal(2, lifted.Length);
+		for (int k = 0; k < 2; k++)
+		{
+			Assert.Equal(rig.Intent(teams[k]).StagingPoint + new Vector3(0f, 1f, 0f), raised.Intent(lifted[k]).StagingPoint);
+		}
+
+		// Everything walkable only at one place: the second team shares the first's axis, and
+		// the board makes them one squad.
+		var narrow = new Rig(teams: true);
+		var only = new Vector3(50f, 0f, 70f);
+		narrow.Commander.Reachable = _ => only;
+		narrow.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(narrow, AssaultAt);
+		narrow.Decide();
+		int[] shared = Attacking(narrow, FarZone);
+		Assert.Equal(2, shared.Length);
+		Assert.All(shared, s => Assert.Equal(only, narrow.Intent(s).StagingPoint));
+		Assert.Equal(narrow.Intent(shared[0]).Point, narrow.Intent(shared[1]).Point);
+	}
+
+	[Fact]
+	public void Teams_OnALiveContact_KeepTheirOffsetsAsItMoves()
+	{
+		var rig = new Rig(teams: true);
+		GarrisonAndAssault(rig, AssaultAt);
+		var at = new Vector3(100f, 0f, 0f);
+		rig.See(1, at);
+		rig.Decide();
+
+		int[] teams = Enumerable.Range(0, rig.Commander.Capacity)
+			.Where(s => rig.Squad(s).Active && rig.Squad(s).Target == CommandTarget.Contact).ToArray();
+		Assert.Equal(2, teams.Length);
+		Assert.True(Distance(rig.Squad(teams[0]).AttackOffset, rig.Squad(teams[1]).AttackOffset) > SquadBoard.MergeRadiusMeters);
+
+		at += new Vector3(0f, 0f, 10f);
+		rig.See(1, at);
+		rig.Decide();
+		foreach (int s in teams)
+		{
+			Assert.Equal(OwnerId.ForPeer(1), rig.Intent(s).TargetOwnerId);
+			Assert.Equal(at + rig.Squad(s).AttackOffset, rig.Intent(s).Point);
+		}
+	}
+
+	[Fact]
+	public void Teams_OnASmallNode_AttackAMetreInsideItsEdge()
+	{
+		var rig = new Rig(teams: true);
+		var small = new Vector3(80f, 0f, 60f);
+		int zone = rig.Zones.Add(ZoneKind.ResourceNode, 2, small, 3f);
+		rig.Zones.SetHolder(zone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(rig, AssaultAt);
+		rig.Decide();
+
+		int[] teams = Attacking(rig, zone);
+		Assert.Equal(2, teams.Length);
+		Assert.All(teams, s => Assert.True(Distance(rig.Intent(s).Point, small) <= 3f - Commander.AttackPointInsideMeters + 1e-3f));
+	}
+
+	[Fact]
+	public void Teams_AreContiguousAcrossTheWay_WhateverOrderTheirUnitsCameIn()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		rig.AddRiflemen(4);
+		foreach (float x in new[] { 0f, 4f, 1f, 3f })
+		{
+			rig.Add(AssaultAt + new Vector3(x, 0f, 0f));
+		}
+
+		rig.AddGunner(AssaultAt + new Vector3(2f, 0f, 0f));
+		rig.Decide();
+
+		// From the node, the row runs across the way: one team has its low end, the other its high end.
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(2, teams.Length);
+		float[][] xs = teams.Select(s => rig.Members(s).Select(id => rig.Units.Find(u => u.Id == id).Position.X).ToArray())
+			.ToArray();
+		Assert.True(xs[0].Max() < xs[1].Min() || xs[1].Max() < xs[0].Min(),
+			$"{string.Join(",", xs[0])} and {string.Join(",", xs[1])}");
+	}
+
+	[Fact]
+	public void Teams_TakeTheAxisOnTheirOwnSide_WhicheverSlotTheyAreIn()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		rig.AddRiflemen(4);
+
+		// The squad formed first stands at the far end of the row.
+		for (int i = 0; i < 4; i++)
+		{
+			rig.Add(AssaultAt + new Vector3(20f + i, 0f, 0f));
+		}
+
+		for (int i = 0; i < 4; i++)
+		{
+			rig.Add(AssaultAt + new Vector3(i, 0f, 0f));
+		}
+
+		Guard(rig, FarNode, 2);
+		rig.Decide();
+
+		int[] teams = Attacking(rig, FarZone);
+		Assert.Equal(2, teams.Length);
+		Vector3 a = rig.Intent(teams[0]).StagingPoint;
+		Vector3 b = rig.Intent(teams[1]).StagingPoint;
+		Vector3 ca = CentroidOf(rig, teams[0]);
+		Vector3 cb = CentroidOf(rig, teams[1]);
+		Assert.True(Distance(ca, a) + Distance(cb, b) < Distance(ca, b) + Distance(cb, a));
+	}
+
+	[Fact]
+	public void Teams_TheGarrison_InACombinedAssault_IsATeamOfItsOwn_AndNeverSplit()
+	{
+		var rig = new Rig(teams: true);
+		rig.Zones.SetHolder(FarZone, NodeHolder.GroundForce, contested: false);
+		GarrisonAndAssault(rig, AssaultAt);
+		ushort[] garrison = rig.Units.Take(4).Select(u => u.Id).ToArray();
+
+		// Three players, 300, need 450: the assault's 290 and the garrison's 200.
+		Guard(rig, FarNode, 3);
+		rig.Decide();
+
+		int[] squads = Attacking(rig, FarZone);
+		Assert.Equal(3, squads.Length);
+		Assert.Equal(Commander.GarrisonSlot, squads[0]);
+		Assert.Equal(CommandRole.Garrison, rig.Squad(Commander.GarrisonSlot).Role);
+		Assert.Equal(garrison.OrderBy(id => id), rig.Members(Commander.GarrisonSlot).OrderBy(id => id));
+		Assert.All(squads, s => Assert.Equal(Commander.GarrisonSlot, rig.Squad(s).Lead));
+		Assert.Equal(new[] { 2, 3 }, squads.Skip(1).Select(s => rig.Squad(s).Members).OrderBy(m => m).ToArray());
+		for (int i = 0; i < squads.Length; i++)
+		{
+			for (int j = i + 1; j < squads.Length; j++)
+			{
+				Assert.True(Distance(rig.Intent(squads[i]).StagingPoint, rig.Intent(squads[j]).StagingPoint) >= 20f);
+			}
+		}
+	}
+
+	[Fact]
+	public void Teams_WhoseNodeIsTaken_HaveNoOffsetNorWave()
+	{
+		(Rig rig, int[] teams) = TwoTeams(With(teamStaggerTicks: 60));
+		Assert.Contains(teams, s => rig.Squad(s).Wave > 0);
+		rig.Zones.SetHolder(FarZone, NodeHolder.Strategist, contested: false);
+
+		// Players too strong for either at the ground spawn: nothing else to take.
+		Guard(rig, Threat, 5);
+		rig.Decide();
+
+		Assert.All(teams, s => Assert.Equal(CommandTask.None, rig.Squad(s).Task));
+		Assert.All(teams, s => Assert.Equal(Vector3.Zero, rig.Squad(s).AttackOffset));
+		Assert.All(teams, s => Assert.Equal(0, rig.Squad(s).Wave));
+		Assert.All(teams, s => Assert.Equal(-1, rig.Squad(s).Lead));
+	}
+
+	[Fact]
+	public void WithTeams_TheSameRound_DecidesTheSame_AndSendsTeams()
+	{
+		var first = new List<string>();
+		var second = new List<string>();
+		int teamed = 0;
+		var rig = new Rig(teams: true);
+		Churn(rig, 2000, first, check: () =>
+		{
+			for (int s = 0; s < rig.Commander.Capacity; s++)
+			{
+				teamed += rig.Squad(s).Active && rig.Squad(s).AttackOffset != Vector3.Zero ? 1 : 0;
+			}
+		});
+		Churn(new Rig(teams: true), 2000, second);
+
+		Assert.Equal(first, second);
+		Assert.True(teamed > 0);
+	}
+
+	[Fact]
+	public void P8_WithTeams_ACommanderDecides_WithoutAllocating()
+	{
+		var rig = new Rig(teams: true);
+		Churn(rig, 800);
+
+		Assert.Equal(0, Churn(rig, 4000));
+		Assert.Equal(0, rig.Commander.Overflows);
 	}
 
 	// ---- P7, P8 ------------------------------------------------------------------

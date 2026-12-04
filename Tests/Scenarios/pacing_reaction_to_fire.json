@@ -1,0 +1,33 @@
+{
+  "name": "six riflemen in a line, one round every 4 s down its middle from out of their sight: units near-missed by one round feel it on different ticks",
+  "bot_ai": "htn",
+  "unit_pacing": "on",
+  "seeds": [1, 2, 3],
+  "duration_ticks": 1800,
+  "warmup_ticks": 60,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "shooter", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/one_round_every_4s.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [ { "ticks": 1740, "commands": [] } ] } }
+  ],
+
+  "spawns": [
+    { "peer": "shooter", "at": [-60, 1, 35], "look": [0, 0] },
+    { "unit": "infantry", "id": "r1", "team": "strategist", "at": [-65, 0.5, -15], "order": "none" },
+    { "unit": "infantry", "id": "r2", "team": "strategist", "at": [-63, 0.5, -15], "order": "none" },
+    { "unit": "infantry", "id": "r3", "team": "strategist", "at": [-61, 0.5, -15], "order": "none" },
+    { "unit": "infantry", "id": "r4", "team": "strategist", "at": [-59, 0.5, -15], "order": "none" },
+    { "unit": "infantry", "id": "r5", "team": "strategist", "at": [-57, 0.5, -15], "order": "none" },
+    { "unit": "infantry", "id": "r6", "team": "strategist", "at": [-55, 0.5, -15], "order": "none" }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.fire_felt.count", "op": ">=", "value": 2 },
+    { "metric": "events.fire_felt.delay.min", "op": ">=", "value": 0.15 },
+    { "metric": "events.fire_felt.delay.max", "op": "<=", "value": 0.61 },
+    { "metric": "events.fire_felt.delay.distinct", "op": ">=", "value": 2 }
+  ]
+}

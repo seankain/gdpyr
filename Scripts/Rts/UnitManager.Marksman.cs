@@ -225,8 +225,11 @@ public partial class UnitManager
 	/// <summary>
 	/// Whether a unit holding its fire (<see cref="UnitIntent.HoldFire"/>) leaves a target
 	/// <paramref name="targetDistance"/> off alone: anything beyond the plan's
-	/// <see cref="UnitPlanTraits.HoldFireMeters"/>.
+	/// <see cref="UnitPlanTraits.HoldFireMeters"/>, or for a drill holder resting this bound
+	/// (docs/ENGAGEMENT.md §4.6) its <see cref="UnitPlanTraits.RestFireMeters"/>.
 	/// </summary>
 	private static bool HoldsFire(UnitContext plan, bool hasTarget, float targetDistance) =>
-		plan is { Intent.HoldFire: true } && hasTarget && targetDistance > plan.Traits.HoldFireMeters;
+		plan is { Intent.HoldFire: true } && hasTarget
+		&& targetDistance > (plan.Intent.Goal == UnitGoal.DrillHold ? plan.Traits.RestFireMeters
+			: plan.Traits.HoldFireMeters);
 }

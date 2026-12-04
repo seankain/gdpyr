@@ -48,6 +48,20 @@ public class FireMemoryTests
 	}
 
 	[Fact]
+	public void TheWindowsFirstRound_IsKept_AndANewWindowHasItsOwn()
+	{
+		// docs/ENGAGEMENT.md §4.6: with the unit, the seed of how long it takes to feel it.
+		FireMemory memory = FiredAt(1000);
+		FiredUpon.Record(ref memory, FireKind.Hit, Muzzle, Shooter, 1100);
+		Assert.Equal(1000u, memory.FirstTick);
+		Assert.Equal(1100u, memory.LastTick);
+
+		uint next = 1100 + FiredUpon.WindowTicks + 1;
+		FiredUpon.Record(ref memory, FireKind.NearMiss, Muzzle, Shooter, next);
+		Assert.Equal(next, memory.FirstTick);
+	}
+
+	[Fact]
 	public void AHit_OutranksANearMiss_UntilTheWindowCloses()
 	{
 		FireMemory memory = FiredAt(1000, FireKind.Hit);

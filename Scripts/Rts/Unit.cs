@@ -88,6 +88,55 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	public bool HasRounds => Ammunition.CanFire(Rounds);
 
 	/// <summary>
+	/// Server-side: every round it has fired this life, resupplies or not, and how long it
+	/// had the trigger to pull (docs/ENGAGEMENT.md §5 E0, <c>unit_fire</c>). Never replicated.
+	/// </summary>
+	public UnitFireTally FireTally;
+
+	/// <summary>
+	/// Server-side, under <c>--unit-pacing on</c> and <c>--bot-ai htn</c>: where it is in
+	/// its bursts and pauses (docs/ENGAGEMENT.md §4.1). Never replicated.
+	/// </summary>
+	public FireDisciplineState Discipline;
+
+	/// <summary>How its kind paces its trigger (<see cref="UnitDefinition.ToFireDiscipline"/>).</summary>
+	public FireDisciplineTraits DisciplineTraits { get; private set; }
+
+	/// <summary>How its kind aims under hit tokens (<see cref="UnitDefinition.ToTokenAim"/>).</summary>
+	public TokenAimTraits AimTraits { get; private set; } = TokenAimTraits.None;
+
+	/// <summary>
+	/// Server-side, under <c>--unit-pacing on</c> and <c>--bot-ai htn</c>: the player it holds a
+	/// hit token on, as an <see cref="OwnerId"/>, and from which tick; 0 for none
+	/// (docs/ENGAGEMENT.md §4.2). Never replicated.
+	/// </summary>
+	public int HitTokenOwnerId;
+
+	/// <inheritdoc cref="HitTokenOwnerId"/>
+	public uint HitTokenFromTick;
+
+	/// <summary>The player it last gave a token on up, and when: it waits for the next from then.</summary>
+	public int HitTokenReleasedOwnerId;
+
+	/// <inheritdoc cref="HitTokenReleasedOwnerId"/>
+	public uint HitTokenReleasedTick;
+
+	/// <summary>Server-side: where it aims beside its target without a token, this burst (<see cref="MissRing"/>).</summary>
+	public MissRingState Ring;
+
+	/// <summary>
+	/// Server-side: the first tick of the last window of fire its plan felt
+	/// (<see cref="FireMemory.FirstTick"/>), so each is reported once (docs/ENGAGEMENT.md §4.6).
+	/// </summary>
+	public uint FeltWindowTick;
+
+	/// <inheritdoc cref="FeltWindowTick"/>
+	public bool HasFeltFire;
+
+	/// <summary>Dry (docs/ENGAGEMENT.md §4.4): no rounds left, and none coming from a reload. Server-side.</summary>
+	public bool IsDry => !HasRounds && !Weapon.IsReloading;
+
+	/// <summary>
 	/// Server-side: the peer whose order it is carrying out — a person, a computer
 	/// strategist or an agent's seat — or 0 for one nobody gave: a fresh unit walking
 	/// to its rally point, one a scenario placed. What tells a human's unit from a
@@ -429,6 +478,8 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 		Definition ??= UnitCatalog.Definition(DefinitionId);
 		Traits = UnitCatalog.TraitsFor(DefinitionId);
 		FlightTraits = UnitCatalog.FlightTraitsFor(DefinitionId);
+		DisciplineTraits = UnitCatalog.DisciplineFor(DefinitionId);
+		AimTraits = UnitCatalog.TokenAimFor(DefinitionId);
 		Health = Definition?.MaxHealth ?? 100f;
 
 		byte weaponId = Definition?.WeaponDefinitionId ?? WeaponCatalog.Rifle;

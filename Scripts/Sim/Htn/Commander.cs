@@ -187,6 +187,24 @@ public struct CommandSquad
 	public Vector3 FallbackPoint;
 
 	public uint FormedTick;
+
+	/// <summary>
+	/// A fire team's attack point's offset from its target (docs/ENGAGEMENT.md §4.5, E5):
+	/// towards its own axis, so that the board keeps the teams of one assault apart. Zero for
+	/// a squad that is not one of several teams.
+	/// </summary>
+	public Vector3 AttackOffset;
+
+	/// <summary>
+	/// Which wave of its assault a team strikes in, by slot: 0 for the first. A later wave
+	/// waits <see cref="CommanderTraits.TeamStaggerTicks"/> a wave after the assault has assembled.
+	/// </summary>
+	public int Wave;
+
+	/// <summary>Its assault has assembled, first on <see cref="AssembledTick"/>: what a later wave counts from.</summary>
+	public bool HasAssembled;
+
+	public uint AssembledTick;
 }
 
 /// <summary>
@@ -326,6 +344,29 @@ public sealed class Commander
 	/// <summary>Per squad, this decision: picked for the combined assault being put together.</summary>
 	private readonly bool[] _picked;
 
+	/// <summary>Fire teams (E5), reused each decision: the squads of the assault being formed, and which assaults have been.</summary>
+	private readonly int[] _group;
+	private readonly bool[] _grouped;
+
+	/// <summary>The team slots of the assault being split, and what each team's strength at formation adds up to.</summary>
+	private readonly int[] _teamSlot;
+	private readonly float[] _teamFormation;
+	private readonly int[] _teamGunners;
+	private readonly Vector3[] _teamSum;
+	private readonly int[] _teamCount;
+
+	/// <summary>Per squad: its strength at formation over its strength, which its units carry into their teams.</summary>
+	private readonly float[] _formationRatio;
+
+	/// <summary>The units being dealt into teams, in order across the assault's way, and their team.</summary>
+	private readonly int[] _dealt;
+	private readonly float[] _dealtKey;
+	private readonly int[] _dealtTeam;
+
+	/// <summary>The teams of an assault in order of their bearing from its target.</summary>
+	private readonly int[] _bearingOrder;
+	private readonly float[] _bearingKey;
+
 	/// <summary>The last tick a contact was live; the first decision's until one is, so a quiet start counts as quiet.</summary>
 	private uint _lastLiveTick;
 	private bool _started;
@@ -348,6 +389,16 @@ public sealed class Commander
 		_boundTarget = new CommandTarget[squads];
 		_sum = new Vector3[squads];
 		_picked = new bool[squads];
+		_group = new int[squads];
+		_grouped = new bool[squads];
+		_teamSlot = new int[squads];
+		_teamFormation = new float[squads];
+		_teamGunners = new int[squads];
+		_teamSum = new Vector3[squads];
+		_teamCount = new int[squads];
+		_formationRatio = new float[squads];
+		_bearingOrder = new int[squads];
+		_bearingKey = new float[squads];
 		for (int s = 0; s < squads; s++)
 		{
 			_contexts[s] = planning.CreateContext();
@@ -358,10 +409,29 @@ public sealed class Commander
 		_memberUnit = new ushort[members];
 		_memberSquad = new byte[members];
 		_unitSquad = new int[members];
+		_dealt = new int[members];
+		_dealtKey = new float[members];
+		_dealtTeam = new int[members];
 	}
 
 	/// <summary>Squad slots.</summary>
 	public int Capacity => _squads.Length;
+
+	/// <summary>
+	/// Whether assaults go as fire teams on separate axes (docs/ENGAGEMENT.md §4.5, E5): the
+	/// engine half sets it under <c>--unit-pacing on</c> with micro-autonomy on. Off, every
+	/// decision is the one made before E5.
+	/// </summary>
+	public bool Teams { get; set; }
+
+	/// <summary>
+	/// The nearest point units can walk to from a team's staging point, from the engine
+	/// half's navigation mesh; null takes the point as it is. A team whose reachable
+	/// staging point is within <see cref="CommanderTraits.TeamSeparationMeters"/> of another
+	/// team's shares that team's staging and attack points, so the board makes the two one
+	/// squad (docs/ENGAGEMENT.md §4.5, E5).
+	/// </summary>
+	public Func<Vector3, Vector3> Reachable { get; set; }
 
 	/// <summary>Units the last decision counted, past what it can hold. Anything but 0 is a sizing bug.</summary>
 	public int Overflows { get; private set; }
@@ -549,6 +619,7 @@ public sealed class Commander
 		AssignGarrison(world, zones, quiet);
 		AssignDefence(world, zones, contacts);
 		AssignAttacks(world, zones, contacts, quiet);
+		FormTeams(world, units, zones);
 		AssignScout(tick, zones);
 		AssignSupply(world, contacts);
 
@@ -1341,7 +1412,8 @@ public sealed class Commander
 
 			bool keep = squad.Target switch
 			{
-				CommandTarget.Contact => TryRemembered(contacts, squad.TargetOwnerId, tick, out squad.TaskPoint),
+				CommandTarget.Contact => TryRemembered(contacts, squad.TargetOwnerId, tick, out squad.TaskPoint)
+					&& Offset(ref squad),
 				CommandTarget.Zone => zones != null && squad.Zone < zones.Count && Takeable(zones.At(squad.Zone)),
 				CommandTarget.Sweep => !known && tick - squad.TaskTick < (uint)_traits.SweepIntervalTicks
 					&& Flat(squad.Centroid, squad.TaskPoint) > _traits.ArriveMeters,
@@ -1721,6 +1793,536 @@ public sealed class Commander
 		return point;
 	}
 
+	// ---- fire teams (docs/ENGAGEMENT.md §4.5, E5) ----------------------------
+
+	/// <summary>
+	/// How much further apart than <see cref="SquadBoard.MergeRadiusMeters"/> neighbouring
+	/// teams' attack points are at least, so the board never takes them for one order.
+	/// </summary>
+	public const float AttackPointMarginMeters = 0.5f;
+
+	/// <summary>A team's attack point is at least this far inside a node's capture radius: an attack on the node is still one.</summary>
+	public const float AttackPointInsideMeters = 1f;
+
+	/// <summary>How much nearer than the separation two reachable staging points are before they are one axis: rounding is not.</summary>
+	private const float ShareToleranceMeters = 0.01f;
+
+	/// <summary>
+	/// Under <see cref="Teams"/>, each assault given its target on this decision, alone or
+	/// combined, goes as fire teams: split when a squad in it has more than
+	/// <see cref="CommanderTraits.MaxTeamSize"/> on foot (<see cref="Split"/>), and, two teams
+	/// or more, each team staged on an axis of its own round the target with an attack point
+	/// of its own (<see cref="Axes"/>).
+	/// </summary>
+	private void FormTeams(in CommanderWorld world, ReadOnlySpan<CommandUnit> units, ZoneBoard zones)
+	{
+		if (!Teams)
+		{
+			return;
+		}
+
+		Array.Clear(_grouped);
+		for (int s = 0; s < _squads.Length; s++)
+		{
+			ref CommandSquad squad = ref _squads[s];
+			if (_grouped[s] || !squad.Active || squad.Task != CommandTask.Attack || squad.TaskTick != world.Tick)
+			{
+				continue;
+			}
+
+			int count = 0;
+			for (int t = 0; t < _squads.Length; t++)
+			{
+				if (_squads[t].Active && _squads[t].Task == CommandTask.Attack && Together(s, t))
+				{
+					_group[count++] = t;
+					_grouped[t] = true;
+				}
+			}
+
+			count = Split(world.Tick, units, count);
+			for (int k = 0; k < count; k++)
+			{
+				_grouped[_group[k]] = true;
+			}
+
+			Axes(zones, count);
+		}
+	}
+
+	/// <summary>Units of a squad on foot: a heavy gunner and a sniper count, a tank and a technical do not.</summary>
+	private static int OnFoot(in CommandSquad squad) => squad.Members - squad.Armour - squad.Scouts;
+
+	private bool Grouped(int squad, int count)
+	{
+		for (int k = 0; k < count; k++)
+		{
+			if (_group[k] == squad)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Splits the assault in <see cref="_group"/>'s first <paramref name="count"/> slots into
+	/// fire teams when a squad in it has more than <see cref="CommanderTraits.MaxTeamSize"/> on
+	/// foot: the fewest teams of at most that many, as far as free slots go — one is left for
+	/// the squad production forms next — their sizes one apart at most. The units on foot are
+	/// dealt in their order across the assault's way, a contiguous block a team, then a heavy
+	/// gunner moved to each team without one while another has two; a vehicle goes with the
+	/// team nearest it. The garrison is never split and takes no one: it is a team of its own.
+	/// Each team is an assault squad of its own, ready, with the task, and its strength at
+	/// formation is its units' share of their squads'. Returns how many squads the assault
+	/// is now, lowest slot first in <see cref="_group"/>.
+	/// </summary>
+	private int Split(uint tick, ReadOnlySpan<CommandUnit> units, int count)
+	{
+		int max = _traits.MaxTeamSize;
+		int onFoot = 0;
+		int slots = 0;
+		int first = -1;
+		bool over = false;
+		for (int k = 0; k < count; k++)
+		{
+			int t = _group[k];
+			if (t == GarrisonSlot)
+			{
+				continue;
+			}
+
+			int foot = OnFoot(_squads[t]);
+			onFoot += foot;
+			slots++;
+			over |= foot > max;
+			first = first < 0 ? t : first;
+		}
+
+		int free = 0;
+		for (int s = GarrisonSlot + 1; s < _squads.Length; s++)
+		{
+			free += _squads[s].Active ? 0 : 1;
+		}
+
+		int teams = Math.Min((onFoot + max - 1) / max, slots + Math.Max(free - 1, 0));
+		if (!over || teams < 2)
+		{
+			return count;
+		}
+
+		CommandSquad task = _squads[first];
+		for (int k = 0; k < count; k++)
+		{
+			ref CommandSquad squad = ref _squads[_group[k]];
+			_formationRatio[_group[k]] = squad.Strength > 0f ? squad.StrengthAtFormation / squad.Strength : 1f;
+		}
+
+		// The team slots: the assault's own, lowest first, then free ones.
+		int n = 0;
+		for (int k = 0; k < count && n < teams; k++)
+		{
+			if (_group[k] != GarrisonSlot)
+			{
+				_teamSlot[n++] = _group[k];
+			}
+		}
+
+		while (n < teams)
+		{
+			_teamSlot[n++] = Ensure(FreeSlot(), CommandRole.Assault, tick);
+		}
+
+		// The units on foot, across the way from the target to them.
+		Vector3 across = Across(task.TaskPoint, Centroid(units, count, onFootOnly: true));
+		int dealt = 0;
+		for (int i = 0; i < units.Length; i++)
+		{
+			int from = _unitSquad[i];
+			if (from < 0 || from == GarrisonSlot || !Grouped(from, count) || units[i].Armour || units[i].Scout)
+			{
+				continue;
+			}
+
+			Vector3 d = units[i].Position - task.TaskPoint;
+			_dealt[dealt] = i;
+			_dealtKey[dealt] = (d.X * across.X) + (d.Z * across.Z);
+			dealt++;
+		}
+
+		SortDealt(units, dealt);
+
+		// Contiguous blocks, the first ones a unit larger.
+		int size = dealt / teams;
+		int larger = dealt % teams;
+		Array.Clear(_teamGunners);
+		for (int p = 0, team = 0, left = size + (larger > 0 ? 1 : 0); p < dealt; p++, left--)
+		{
+			if (left == 0)
+			{
+				team++;
+				left = size + (team < larger ? 1 : 0);
+			}
+
+			_dealtTeam[p] = team;
+			_teamGunners[team] += units[_dealt[p]].Gunner ? 1 : 0;
+		}
+
+		SpreadGunners(units, dealt, teams);
+
+		// Strength at formation, centroids for the vehicles, and the units moved.
+		Array.Clear(_teamFormation);
+		Array.Clear(_teamSum);
+		Array.Clear(_teamCount);
+		for (int p = 0; p < dealt; p++)
+		{
+			int i = _dealt[p];
+			int team = _dealtTeam[p];
+			_teamFormation[team] += MathF.Max(units[i].Strength, 0f) * _formationRatio[_unitSquad[i]];
+			_teamSum[team] += units[i].Position;
+			_teamCount[team]++;
+			Move(units, i, _teamSlot[team]);
+		}
+
+		for (int i = 0; i < units.Length; i++)
+		{
+			int from = _unitSquad[i];
+			if (from < 0 || from == GarrisonSlot || !Grouped(from, count) || !(units[i].Armour || units[i].Scout))
+			{
+				continue;
+			}
+
+			int nearest = 0;
+			float best = float.MaxValue;
+			for (int team = 0; team < teams; team++)
+			{
+				float distance = _teamCount[team] > 0 ? Flat(units[i].Position, _teamSum[team] / _teamCount[team]) : float.MaxValue;
+				if (distance < best)
+				{
+					best = distance;
+					nearest = team;
+				}
+			}
+
+			_teamFormation[nearest] += MathF.Max(units[i].Strength, 0f) * _formationRatio[from];
+			Move(units, i, _teamSlot[nearest]);
+		}
+
+		// The assault's squads that are no team now are empty.
+		for (int k = 0; k < count; k++)
+		{
+			int t = _group[k];
+			bool kept = t == GarrisonSlot;
+			for (int team = 0; team < teams && !kept; team++)
+			{
+				kept = _teamSlot[team] == t;
+			}
+
+			if (!kept)
+			{
+				Close(t);
+			}
+		}
+
+		bool garrison = Grouped(GarrisonSlot, count);
+		int lead = garrison ? GarrisonSlot : int.MaxValue;
+		for (int team = 0; team < teams; team++)
+		{
+			lead = Math.Min(lead, _teamSlot[team]);
+		}
+
+		for (int team = 0; team < teams; team++)
+		{
+			ref CommandSquad squad = ref _squads[_teamSlot[team]];
+			squad.Active = true;
+			squad.Role = CommandRole.Assault;
+			squad.Ready = true;
+			squad.Task = task.Task;
+			squad.Target = task.Target;
+			squad.Zone = task.Zone;
+			squad.TargetOwnerId = task.TargetOwnerId;
+			squad.TaskPoint = task.TaskPoint;
+			squad.TaskTick = task.TaskTick;
+			squad.StagingPoint = task.StagingPoint;
+			squad.StrengthAtFormation = _teamFormation[team];
+			squad.Healable = task.Healable;
+			squad.Short = false;
+			squad.Depleted = false;
+			squad.FallingBack = false;
+		}
+
+		count = 0;
+		if (garrison)
+		{
+			_group[count++] = GarrisonSlot;
+			_squads[GarrisonSlot].Lead = lead;
+		}
+
+		for (int s = GarrisonSlot + 1; s < _squads.Length; s++)
+		{
+			for (int team = 0; team < teams; team++)
+			{
+				if (_teamSlot[team] == s)
+				{
+					_group[count++] = s;
+					_squads[s].Lead = lead;
+				}
+			}
+		}
+
+		Aggregate(units);
+		return count;
+	}
+
+	/// <summary>
+	/// Moves a heavy gunner from a team with two or more to the nearest team without one, in
+	/// exchange for that team's rifleman nearest it, until no team has two while another has
+	/// none.
+	/// </summary>
+	private void SpreadGunners(ReadOnlySpan<CommandUnit> units, int dealt, int teams)
+	{
+		while (true)
+		{
+			int from = -1;
+			for (int team = 0; team < teams && from < 0; team++)
+			{
+				from = _teamGunners[team] >= 2 ? team : -1;
+			}
+
+			int to = -1;
+			for (int team = 0; team < teams && from >= 0; team++)
+			{
+				if (_teamGunners[team] == 0 && (to < 0 || Math.Abs(team - from) < Math.Abs(to - from)))
+				{
+					to = team;
+				}
+			}
+
+			if (from < 0 || to < 0)
+			{
+				return;
+			}
+
+			// The gunner at the end of its block nearer the other team, and the rifleman at
+			// the end of the other's block nearer it.
+			int gunner = -1;
+			int rifleman = -1;
+			for (int p = 0; p < dealt; p++)
+			{
+				int q = to > from ? p : dealt - 1 - p;
+				if (_dealtTeam[q] == from && units[_dealt[q]].Gunner)
+				{
+					gunner = q;
+				}
+
+				if (rifleman < 0 && _dealtTeam[q] == to && !units[_dealt[q]].Gunner)
+				{
+					rifleman = q;
+				}
+			}
+
+			_dealtTeam[gunner] = to;
+			_dealtTeam[rifleman] = from;
+			_teamGunners[from]--;
+			_teamGunners[to]++;
+		}
+	}
+
+	/// <summary>Insertion sort of the dealt units by their place across the way; ties to the lower id.</summary>
+	private void SortDealt(ReadOnlySpan<CommandUnit> units, int dealt)
+	{
+		for (int p = 1; p < dealt; p++)
+		{
+			int unit = _dealt[p];
+			float key = _dealtKey[p];
+			int q = p - 1;
+			while (q >= 0 && (_dealtKey[q] > key || (_dealtKey[q] == key && units[_dealt[q]].Id > units[unit].Id)))
+			{
+				_dealt[q + 1] = _dealt[q];
+				_dealtKey[q + 1] = _dealtKey[q];
+				q--;
+			}
+
+			_dealt[q + 1] = unit;
+			_dealtKey[q + 1] = key;
+		}
+	}
+
+	/// <summary>Puts a unit in another squad. <see cref="Aggregate"/> counts it there afterwards.</summary>
+	private void Move(ReadOnlySpan<CommandUnit> units, int i, int squad)
+	{
+		int row = RowOf(units[i].Id);
+		if (row >= 0)
+		{
+			_memberSquad[row] = (byte)squad;
+		}
+
+		_unitSquad[i] = squad;
+	}
+
+	/// <summary>The centroid of the units of the squads in <see cref="_group"/>'s first <paramref name="count"/>, outside the garrison.</summary>
+	private Vector3 Centroid(ReadOnlySpan<CommandUnit> units, int count, bool onFootOnly)
+	{
+		Vector3 sum = Vector3.Zero;
+		int n = 0;
+		for (int i = 0; i < units.Length; i++)
+		{
+			int s = _unitSquad[i];
+			if (s < 0 || s == GarrisonSlot || !Grouped(s, count) || (onFootOnly && (units[i].Armour || units[i].Scout)))
+			{
+				continue;
+			}
+
+			sum += units[i].Position;
+			n++;
+		}
+
+		return n > 0 ? sum / n : Vector3.Zero;
+	}
+
+	/// <summary>
+	/// Each squad of the assault in <see cref="_group"/>'s first <paramref name="count"/>, two
+	/// or more, on an axis of its own (§4.5). The axes fan out round the target, centred on the
+	/// bearing from it to the assault's centroid, <see cref="CommanderTraits.AxisSpreadRadians"/>
+	/// apart, or more where the staging points would otherwise be nearer each other than
+	/// <see cref="CommanderTraits.TeamSeparationMeters"/>, and never more than half round it.
+	/// A team stages on its axis, as far from the target as the assault would have staged; it
+	/// takes the axis on its side, in their order round the target, so no two cross; and its
+	/// attack point is the target moved along its axis by
+	/// <see cref="CommanderTraits.AttackOffsetShare"/> of the node's radius, or further where
+	/// neighbours' points would be within <see cref="AttackPointMarginMeters"/> of the board's
+	/// merge radius, but <see cref="AttackPointInsideMeters"/> inside the node at least. Its wave
+	/// is its place in slot order.
+	/// </summary>
+	private void Axes(ZoneBoard zones, int count)
+	{
+		if (count < 2)
+		{
+			return;
+		}
+
+		ref CommandSquad first = ref _squads[_group[0]];
+		Vector3 target = first.TaskPoint;
+		Vector3 sum = Vector3.Zero;
+		int members = 0;
+		for (int k = 0; k < count; k++)
+		{
+			ref CommandSquad squad = ref _squads[_group[k]];
+			sum += squad.Centroid * squad.Members;
+			members += squad.Members;
+		}
+
+		if (members == 0)
+		{
+			return;
+		}
+
+		Vector3 centre = sum / members;
+		Vector3 away = centre - target;
+		away.Y = 0f;
+		float distance = away.Length();
+		Vector3 bearing = distance > 1e-3f ? away / distance : new Vector3(0f, 0f, 1f);
+
+		float separation = _traits.TeamSeparationMeters;
+		float radius = distance > _traits.StagingMeters + _traits.AssembleMeters ? _traits.StagingMeters : distance;
+		radius = MathF.Max(radius, separation);
+		float step = MathF.Max(_traits.AxisSpreadRadians,
+			radius > 0f ? 2f * MathF.Asin(MathF.Min(separation / (2f * radius), 1f)) : 0f);
+		if ((count - 1) * step > MathF.PI)
+		{
+			step = MathF.PI / (count - 1);
+			radius = MathF.Max(radius, separation / (2f * MathF.Sin(step * 0.5f)));
+		}
+
+		float reach = first.Target is CommandTarget.Zone or CommandTarget.Sweep && zones != null && first.Zone >= 0
+			&& first.Zone < zones.Count
+			? zones.At(first.Zone).RadiusMeters
+			: 0f;
+		float half = MathF.Sin(step * 0.5f);
+		float offset = MathF.Max(reach * _traits.AttackOffsetShare,
+			half > 1e-3f ? (SquadBoard.MergeRadiusMeters + AttackPointMarginMeters) / (2f * half) : 0f);
+		if (reach > 0f)
+		{
+			offset = MathF.Min(offset, MathF.Max(reach - AttackPointInsideMeters, 0f));
+		}
+
+		for (int k = 0; k < count; k++)
+		{
+			int t = _group[k];
+			Vector3 d = _squads[t].Centroid - target;
+			_bearingOrder[k] = t;
+			_bearingKey[k] = MathF.Atan2((bearing.X * d.Z) - (bearing.Z * d.X), (bearing.X * d.X) + (bearing.Z * d.Z));
+		}
+
+		for (int p = 1; p < count; p++)
+		{
+			int t = _bearingOrder[p];
+			float key = _bearingKey[p];
+			int q = p - 1;
+			while (q >= 0 && (_bearingKey[q] > key || (_bearingKey[q] == key && _bearingOrder[q] > t)))
+			{
+				_bearingOrder[q + 1] = _bearingOrder[q];
+				_bearingKey[q + 1] = _bearingKey[q];
+				q--;
+			}
+
+			_bearingOrder[q + 1] = t;
+			_bearingKey[q + 1] = key;
+		}
+
+		for (int k = 0; k < count; k++)
+		{
+			float angle = (k - ((count - 1) * 0.5f)) * step;
+			float cos = MathF.Cos(angle);
+			float sin = MathF.Sin(angle);
+			var axis = new Vector3((bearing.X * cos) - (bearing.Z * sin), 0f, (bearing.X * sin) + (bearing.Z * cos));
+
+			Vector3 staging = target + (axis * radius);
+			staging.Y = centre.Y;
+			staging = Reachable?.Invoke(staging) ?? staging;
+			Vector3 attack = axis * offset;
+
+			// A team whose reachable staging point is on top of a neighbour's shares its axis.
+			for (int j = 0; j < k; j++)
+			{
+				ref CommandSquad earlier = ref _squads[_bearingOrder[j]];
+				if (Flat(earlier.StagingPoint, staging) < separation - ShareToleranceMeters)
+				{
+					staging = earlier.StagingPoint;
+					attack = earlier.AttackOffset;
+					break;
+				}
+			}
+
+			ref CommandSquad team = ref _squads[_bearingOrder[k]];
+			team.StagingPoint = staging;
+			team.AttackOffset = attack;
+			team.TaskPoint = target + attack;
+		}
+
+		for (int k = 0; k < count; k++)
+		{
+			_squads[_group[k]].Wave = k;
+		}
+	}
+
+	/// <summary>The flat unit vector across the way from <paramref name="target"/> to <paramref name="from"/>, to the side a positive bearing turns to.</summary>
+	private static Vector3 Across(Vector3 target, Vector3 from)
+	{
+		float x = from.X - target.X;
+		float z = from.Z - target.Z;
+		float length = MathF.Sqrt((x * x) + (z * z));
+		return length > 1e-3f ? new Vector3(-z / length, 0f, x / length) : new Vector3(-1f, 0f, 0f);
+	}
+
+	/// <summary>A team's attack point on a contact that has moved: the contact, moved by the team's offset (E5). Always true.</summary>
+	private static bool Offset(ref CommandSquad squad)
+	{
+		squad.TaskPoint += squad.AttackOffset;
+		return true;
+	}
+
 	/// <summary>
 	/// The garrison is a standing Defend Zone squad at home (§5.3), counted as the
 	/// defence of the barracks zone it stands in, so that a threat there sends
@@ -1744,6 +2346,9 @@ public sealed class Commander
 		garrison.TargetOwnerId = OwnerId.None;
 		garrison.TaskPoint = world.Home;
 		garrison.Lead = -1;
+		garrison.AttackOffset = Vector3.Zero;
+		garrison.Wave = 0;
+		garrison.HasAssembled = false;
 	}
 
 	/// <summary>The barracks zone the garrison stands in: held, and home inside it; -1 for none.</summary>
@@ -1959,6 +2564,9 @@ public sealed class Commander
 		squad.TaskPoint = point;
 		squad.TaskTick = tick;
 		squad.Lead = -1;
+		squad.AttackOffset = Vector3.Zero;
+		squad.Wave = 0;
+		squad.HasAssembled = false;
 	}
 
 	private static void Drop(ref CommandSquad squad)
@@ -1968,6 +2576,9 @@ public sealed class Commander
 		squad.Zone = -1;
 		squad.TargetOwnerId = OwnerId.None;
 		squad.Lead = -1;
+		squad.AttackOffset = Vector3.Zero;
+		squad.Wave = 0;
+		squad.HasAssembled = false;
 	}
 
 	// ---- planning ----------------------------------------------------------
@@ -1995,7 +2606,14 @@ public sealed class Commander
 		context.TaskPoint = squad.TaskPoint;
 		context.TaskOwnerId = squad.TargetOwnerId;
 		context.StagingPoint = squad.StagingPoint;
-		context.Assembled = Assembled(s, squad.StagingPoint, units);
+		bool assembled = Assembled(s, units);
+		if (assembled && !squad.HasAssembled)
+		{
+			squad.HasAssembled = true;
+			squad.AssembledTick = world.Tick;
+		}
+
+		context.Assembled = Waited(squad, world.Tick, assembled);
 		context.FallbackPoint = squad.FallbackPoint;
 		context.AtFallback = Flat(squad.Centroid, squad.FallbackPoint) <= _traits.ArriveMeters;
 		context.HomePoint = world.Home;
@@ -2025,9 +2643,10 @@ public sealed class Commander
 	/// <summary>
 	/// At least <see cref="CommanderTraits.AssembleShare"/> of the assault is at its
 	/// staging point: of the squad, or of every squad in its combined assault, so that
-	/// they strike on the same decision.
+	/// they strike on the same decision. Each unit is counted at its own squad's staging
+	/// point: one for a combined assault, one a team for fire teams (E5).
 	/// </summary>
-	private bool Assembled(int s, Vector3 staging, ReadOnlySpan<CommandUnit> units)
+	private bool Assembled(int s, ReadOnlySpan<CommandUnit> units)
 	{
 		int members = 0;
 		int present = 0;
@@ -2040,13 +2659,28 @@ public sealed class Commander
 			}
 
 			members++;
-			if (Flat(units[i].Position, staging) <= _traits.AssembleMeters)
+			if (Flat(units[i].Position, _squads[squad].StagingPoint) <= _traits.AssembleMeters)
 			{
 				present++;
 			}
 		}
 
 		return members > 0 && present >= MathF.Ceiling(_traits.AssembleShare * members);
+	}
+
+	/// <summary>
+	/// Whether a team strikes now (E-D6): when its assault is assembled; a later wave, under a
+	/// <see cref="CommanderTraits.TeamStaggerTicks"/>, that many ticks a wave after its assault
+	/// first was, whether or not it still is.
+	/// </summary>
+	private bool Waited(in CommandSquad squad, uint tick, bool assembled)
+	{
+		if (squad.Wave <= 0 || _traits.TeamStaggerTicks <= 0)
+		{
+			return assembled;
+		}
+
+		return squad.HasAssembled && tick - squad.AssembledTick >= (uint)(squad.Wave * _traits.TeamStaggerTicks);
 	}
 
 	/// <summary>

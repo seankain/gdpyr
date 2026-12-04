@@ -97,6 +97,14 @@ public partial class GameModeDefinition : Resource
 	[Export]
 	public MicroAutonomy UnitAutonomy = MicroAutonomyNames.Default;
 
+	/// <summary>
+	/// Whether the strategist side's units pace their fire, spacing and ammunition
+	/// (docs/ENGAGEMENT.md §4), under <c>--bot-ai htn</c>; <c>--unit-pacing</c> overrides
+	/// it. Off until E8 measures on against it.
+	/// </summary>
+	[Export]
+	public UnitPacing UnitPacing = UnitPacingNames.Default;
+
 	/// <summary>The two baseline numbers above, in ticks.</summary>
 	public BaselineIncome StrategistBaseline =>
 		new(StrategistBaselineIncome, WeaponStats.SecondsToTicks(StrategistBaselineIntervalSeconds));

@@ -492,6 +492,13 @@ public sealed class GdpyrConnection : IDisposable
 	public string UnitAutonomy { get; private set; } = "off";
 
 	/// <summary>
+	/// Whether the strategist side's units pace their fire, spacing and ammunition,
+	/// <c>on</c> or <c>off</c> (docs/ENGAGEMENT.md §5). A server that does not say predates
+	/// it, and its units did not: <c>off</c>.
+	/// </summary>
+	public string UnitPacing { get; private set; } = "off";
+
+	/// <summary>
 	/// What the server's ground bots carry besides their primary, <c>default</c> or
 	/// <c>role</c> (docs/LOADOUT.md §8). A server that does not say predates the role
 	/// kits, and its bots carried the default kit.
@@ -561,6 +568,10 @@ public sealed class GdpyrConnection : IDisposable
 		UnitAutonomy = welcome.TryGetProperty("unit_autonomy", out JsonElement autonomy)
 			&& autonomy.ValueKind == JsonValueKind.String
 				? autonomy.GetString()
+				: "off";
+		UnitPacing = welcome.TryGetProperty("unit_pacing", out JsonElement pacing)
+			&& pacing.ValueKind == JsonValueKind.String
+				? pacing.GetString()
 				: "off";
 		BotKits = welcome.TryGetProperty("bot_kits", out JsonElement kits) && kits.ValueKind == JsonValueKind.String
 			? kits.GetString()

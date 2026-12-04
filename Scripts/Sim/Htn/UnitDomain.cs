@@ -394,6 +394,17 @@ public struct UnitIntent
 	/// empty (docs/TACTICS.md §5.2).
 	/// </summary>
 	public bool Reload;
+
+	/// <summary>
+	/// Walk with its squad spread across the way (docs/ENGAGEMENT.md §4.5): the squad's axis
+	/// runs from its centroid to <see cref="FormationPoint"/>, and the engine puts the unit on
+	/// its lane (<see cref="Gdpyr.Sim.Formation"/>) under <c>--unit-pacing on</c>. <see cref="Point"/> is
+	/// still where it ends: the same point, or a post of its own there.
+	/// </summary>
+	public bool Formation;
+
+	/// <inheritdoc cref="Formation"/>
+	public Vector3 FormationPoint;
 }
 
 /// <summary>
@@ -556,6 +567,53 @@ public readonly struct UnitPlanTraits
 	/// </summary>
 	public readonly float AmmoLowFraction;
 
+	/// <summary>
+	/// Hit tokens (docs/ENGAGEMENT.md §4.2, E-D2): at most this many units a player whose rounds
+	/// may hit them, and that many again inside <see cref="TokenCloseMeters"/>
+	/// (<see cref="HitTokensClose"/>, equal by default, so that raising it is a data change).
+	/// </summary>
+	public readonly int HitTokensPerTarget;
+
+	/// <inheritdoc cref="HitTokensPerTarget"/>
+	public readonly int HitTokensClose;
+
+	/// <inheritdoc cref="HitTokensPerTarget"/>
+	public readonly float TokenCloseMeters;
+
+	/// <summary>How long a holder keeps its token before a waiting unit may take it.</summary>
+	public readonly int TokenHoldTicks;
+
+	/// <summary>
+	/// Grenade rationing (docs/ENGAGEMENT.md §4.6): after one of a board squad's units throws,
+	/// how long before another of them may, whichever path throws.
+	/// </summary>
+	public readonly int SquadGrenadeTicks;
+
+	/// <summary>
+	/// A unit's own wait after a throw before it may throw again: this, give or take
+	/// <see cref="GrenadeIntervalSpreadTicks"/>, seeded per unit and throw
+	/// (<see cref="GrenadeSim.RationedIntervalTicks"/>).
+	/// </summary>
+	public readonly int GrenadeIntervalTicks;
+
+	/// <inheritdoc cref="GrenadeIntervalTicks"/>
+	public readonly int GrenadeIntervalSpreadTicks;
+
+	/// <summary>
+	/// A drill holder resting this bound (docs/ENGAGEMENT.md §4.6, <see cref="UnitContext.DrillCovers"/>)
+	/// fires at nothing further off than this: what is on top of it, it still shoots.
+	/// </summary>
+	public readonly float RestFireMeters;
+
+	/// <summary>
+	/// Under <c>--unit-pacing on</c>, how far apart round its squad's staging point a unit waits
+	/// (docs/ENGAGEMENT.md §4.5, E5), on posts as a defended ring's rather than on the point.
+	/// </summary>
+	public readonly float StagingPostMeters;
+
+	/// <summary>The widest that ring is: inside the commander's <c>AssembleMeters</c> (12 m), with a unit's arrival to spare.</summary>
+	public readonly float StagingPostMaxMeters;
+
 	public UnitPlanTraits(float healthOkFraction, float healthCriticalFraction, float healthHysteresis,
 		float engagedFriendMeters, float paceAheadMeters, float paceResumeMeters, int paceMaxWaitTicks,
 		float postSpacingMeters, float postMinRadiusMeters, float postLeashShare, int underFireTicks,
@@ -570,7 +628,10 @@ public readonly struct UnitPlanTraits
 		int suppressBurstTicks = SimConfig.TickRate, int suppressCycleTicks = SimConfig.TickRate * 2,
 		int beltReserveRounds = 30, int suppressMaxTicks = SimConfig.TickRate * 8,
 		int suppressRetryTicks = SimConfig.TickRate * 8, int guardWalkMaxTicks = SimConfig.TickRate * 12,
-		float ammoLowFraction = 0.25f)
+		float ammoLowFraction = 0.25f, int hitTokensPerTarget = 2, int hitTokensClose = 2, float tokenCloseMeters = 12f,
+		int tokenHoldTicks = SimConfig.TickRate * 3, int squadGrenadeTicks = SimConfig.TickRate * 8,
+		int grenadeIntervalTicks = SimConfig.TickRate * 6, int grenadeIntervalSpreadTicks = SimConfig.TickRate * 2,
+		float restFireMeters = 10f, float stagingPostMeters = 5f, float stagingPostMaxMeters = 10f)
 	{
 		HealthOkFraction = healthOkFraction;
 		HealthCriticalFraction = healthCriticalFraction;
@@ -614,7 +675,20 @@ public readonly struct UnitPlanTraits
 		SuppressRetryTicks = Math.Max(suppressRetryTicks, 0);
 		GuardWalkMaxTicks = Math.Max(guardWalkMaxTicks, 1);
 		AmmoLowFraction = Math.Clamp(ammoLowFraction, 0f, 1f);
+		HitTokensPerTarget = Math.Max(hitTokensPerTarget, 0);
+		HitTokensClose = Math.Max(hitTokensClose, 0);
+		TokenCloseMeters = MathF.Max(tokenCloseMeters, 0f);
+		TokenHoldTicks = Math.Max(tokenHoldTicks, 0);
+		SquadGrenadeTicks = Math.Max(squadGrenadeTicks, 0);
+		GrenadeIntervalTicks = Math.Max(grenadeIntervalTicks, 1);
+		GrenadeIntervalSpreadTicks = Math.Clamp(grenadeIntervalSpreadTicks, 0, GrenadeIntervalTicks - 1);
+		RestFireMeters = MathF.Max(restFireMeters, 0f);
+		StagingPostMeters = MathF.Max(stagingPostMeters, 0f);
+		StagingPostMaxMeters = MathF.Max(stagingPostMaxMeters, 0f);
 	}
+
+	/// <summary>The token rules, for <see cref="HitTokens.Assign"/>.</summary>
+	public HitTokenTraits Tokens => new(HitTokensPerTarget, HitTokensClose, TokenCloseMeters, TokenHoldTicks);
 
 	/// <summary>
 	/// §5.2's numbers. The health bands are the ground bot's. A unit more than 8 m
@@ -636,6 +710,9 @@ public readonly struct UnitPlanTraits
 	/// rounds of its belt for what it sees, and under an order that goes somewhere
 	/// suppresses for 8 s and then carries the order out for 8 s (§5.2). An escort walks to
 	/// its spot by a builder for 12 s at most before it covers it from where it stands (§5.10).
+	/// Two units a player hold hit tokens, at every range, for 3 s at a time
+	/// (docs/ENGAGEMENT.md §4.2). Under <c>--unit-pacing on</c> a board squad throws one
+	/// grenade in 8 s, and a unit waits 4–8 s after its own (§4.6).
 	/// </summary>
 	public static UnitPlanTraits Default => new(
 		healthOkFraction: 0.6f,
@@ -939,6 +1016,13 @@ public sealed class UnitContext : BaseContext
 	/// <inheritdoc cref="DrillAim"/>
 	public bool DrillFires;
 
+	/// <summary>
+	/// Its drill lets it cover the squad (<see cref="DrillDirective.Covers"/>): false for a
+	/// holder of the half that rests this bound (docs/ENGAGEMENT.md §4.6), which stays down
+	/// and fires at nothing further off than <see cref="UnitPlanTraits.RestFireMeters"/>.
+	/// </summary>
+	public bool DrillCovers = true;
+
 	/// <summary>Where a rush goes when its order is not a point to take: the squad's threat point.</summary>
 	public Vector3 DrillRushPoint;
 
@@ -1172,12 +1256,13 @@ public sealed class UnitContext : BaseContext
 	/// goes. None of it for a unit in no drill.
 	/// </summary>
 	public void SenseDrill(DrillPhase phase, DrillTask task, bool hasSpot, Vector3 spot, bool covered, bool fires,
-		Vector3 aim, Vector3 rush)
+		Vector3 aim, Vector3 rush, bool covers = true)
 	{
 		HasDrillPoint = hasSpot;
 		DrillPoint = spot;
 		DrillCovered = hasSpot && covered;
 		DrillFires = fires;
+		DrillCovers = covers;
 		DrillAim = aim;
 		DrillRushPoint = rush;
 		Sense(UnitFact.DrillPhase, (byte)phase);
@@ -1605,13 +1690,14 @@ public sealed class UnitContext : BaseContext
 				Intent.Move = UnitMove.Target;
 				Intent.Point = AdvancePoint;
 				Intent.StopToFight = true;
-				return TaskStatus.Continue;
+				return InFormation(AdvancePoint);
 
 			case UnitGoal.Support:
-				return Go(HasSupport ? SupportPoint : AdvancePoint, stopToFight: true);
+				Go(HasSupport ? SupportPoint : AdvancePoint, stopToFight: true);
+				return InFormation(Intent.Point);
 
 			case UnitGoal.Advance:
-				return KeepsPace() ? Hold() : Go(AdvancePoint, stopToFight: true);
+				return KeepsPace() ? Hold() : InFormation(Go(AdvancePoint, stopToFight: true), AdvancePoint);
 
 			case UnitGoal.AnswerCall:
 				return HasSupport ? Go(SupportPoint, stopToFight: true) : FollowOrder();
@@ -1621,8 +1707,9 @@ public sealed class UnitContext : BaseContext
 
 			case UnitGoal.TakePoint:
 				// Onto the point without stopping for what it sees: it fires on the way, and
-				// it is on the point that it stands to fight.
-				return KeepsPace() ? Hold() : Go(ObjectivePost, stopToFight: false);
+				// it is on the point that it stands to fight. Spread across the way to its
+				// centre, until it is near enough to go to its post.
+				return KeepsPace() ? Hold() : InFormation(Go(ObjectivePost, stopToFight: false), ObjectivePoint);
 
 			case UnitGoal.HoldPoint:
 				return Go(ObjectivePost, stopToFight: true);
@@ -1771,7 +1858,15 @@ public sealed class UnitContext : BaseContext
 			case UnitGoal.DrillHold:
 				// In its spot; while an element moves or assaults, firing at the threat point to
 				// cover it, and down between whiles — behind its box, or in the open, smaller.
-				if (Get(UnitFact.DrillPhase) is (byte)DrillPhase.Bound or (byte)DrillPhase.Grenades
+				// A holder of the half resting this bound stays down and holds its fire but for
+				// what is on top of it (docs/ENGAGEMENT.md §4.6).
+				bool resting = !DrillCovers && Get(UnitFact.DrillPhase) is (byte)DrillPhase.Bound
+					or (byte)DrillPhase.Grenades or (byte)DrillPhase.Rush;
+				if (resting)
+				{
+					Intent.HoldFire = true;
+				}
+				else if (Get(UnitFact.DrillPhase) is (byte)DrillPhase.Bound or (byte)DrillPhase.Grenades
 					or (byte)DrillPhase.Rush)
 				{
 					FireAtThreat();
@@ -1779,7 +1874,7 @@ public sealed class UnitContext : BaseContext
 
 				TaskStatus holding = ToDrillSpot();
 				Intent.Crouch = Intent.Move == UnitMove.Hold && !Intent.FireAt
-					&& Get(UnitFact.Contact) != (byte)UnitContact.Own;
+					&& (resting || Get(UnitFact.Contact) != (byte)UnitContact.Own);
 				return holding;
 
 			case UnitGoal.DrillRush:
@@ -2098,6 +2193,17 @@ public sealed class UnitContext : BaseContext
 		Intent.Move = UnitMove.Hold;
 		Intent.StopToFight = true;
 		return TaskStatus.Continue;
+	}
+
+	/// <summary>The walk just written, spread with its squad across the way to <paramref name="shared"/> (docs/ENGAGEMENT.md §4.5).</summary>
+	private TaskStatus InFormation(Vector3 shared) => InFormation(TaskStatus.Continue, shared);
+
+	/// <inheritdoc cref="InFormation(Vector3)"/>
+	private TaskStatus InFormation(TaskStatus status, Vector3 shared)
+	{
+		Intent.Formation = true;
+		Intent.FormationPoint = shared;
+		return status;
 	}
 
 	private static float Flat(Vector3 a, Vector3 b)

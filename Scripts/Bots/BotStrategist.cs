@@ -320,6 +320,10 @@ public sealed class BotStrategist
 
 		// TODO(control points 1, docs/CONTROL_POINTS.md §6): keep tanks back from the ground
 		// force while it has a drone ready (combat.Drones.CanLaunch): a tank's one defence is distance.
+		// Fire teams on separate axes (docs/ENGAGEMENT.md §4.5, E5): paced, and the side's
+		// units under micro-autonomy, whose staging posts and spacing the teams rely on.
+		_commander.Teams = units.PacesFire && units.AutonomyDefault == MicroAutonomy.On;
+		_commander.Reachable ??= Reachable;
 		_commander.Decide(world, _commandUnits.AsSpan(0, count), _zones, contacts);
 		Deploy(combat, units);
 
@@ -334,6 +338,23 @@ public sealed class BotStrategist
 		{
 			AssaultCount += s == Commander.GarrisonSlot ? 0 : _commander.SquadAt(s).Members;
 		}
+	}
+
+	/// <summary>
+	/// The nearest point on the navigation mesh to a team's staging point (E5): an arc round a
+	/// target can end off the mesh, where its units would stop short and never count as
+	/// assembled. The point itself when there is no mesh.
+	/// </summary>
+	private static Vector3 Reachable(Vector3 point)
+	{
+		UnitManager units = UnitManager.Instance;
+		if (units == null || !units.IsInsideTree())
+		{
+			return point;
+		}
+
+		Vector3 walkable = NavigationServer3D.MapGetClosestPoint(units.GetTree().Root.World3D.NavigationMap, point);
+		return walkable == Vector3.Zero ? point : walkable;
 	}
 
 	/// <summary>

@@ -90,6 +90,13 @@ public struct DrillDirective
 
 	/// <inheritdoc cref="SpotTask"/>
 	public int SpotSerial;
+
+	/// <summary>
+	/// It may fire at the threat point to cover the squad. False only for a holder, in a
+	/// bound, the grenades or the rush, of the half that rests this bound
+	/// (<see cref="SquadDrill.Paced"/>, docs/ENGAGEMENT.md §4.6).
+	/// </summary>
+	public bool Covers;
 }
 
 /// <summary>One place on a squad's list (docs/TACTICS.md §4.2): where an enemy is, was seen last, or fired from.</summary>
@@ -477,6 +484,7 @@ public sealed class SquadDrill
 	private readonly DrillEntry[] _fired = new DrillEntry[DrillBoard.FiredCapacity];
 	private readonly CoverSpot[] _choices = new CoverSpot[FireChoices];
 	private readonly Vector3[] _claims;
+	private readonly Vector3[] _squadClaims;
 
 	public SquadDrill(DrillPlanning planning, int squads = SquadBoard.DefaultSquads, int members = SimConfig.MaxUnits)
 	{
@@ -494,6 +502,7 @@ public sealed class SquadDrill
 		_previous = new DrillDirective[Board.MemberCapacity];
 		_order = new int[Board.MemberCapacity];
 		_claims = new Vector3[ClaimCapacity + Board.MemberCapacity];
+		_squadClaims = new Vector3[ClaimCapacity + Board.MemberCapacity];
 	}
 
 	/// <summary>The most spots the side can have taken that a search is asked to keep clear of: a cover spot, a hide spot and a drill spot a unit.</summary>
@@ -504,6 +513,17 @@ public sealed class SquadDrill
 	public DrillTraits Traits => _planning.Traits;
 
 	public DrillPlanning Planning => _planning;
+
+	/// <summary>
+	/// The engagement pacing's spacing (docs/ENGAGEMENT.md §4.5–§4.6, E4), under
+	/// <c>--unit-pacing on</c>: open bound points <see cref="Formation.OpenRankMeters"/> apart,
+	/// not <see cref="DrillTraits.OpenRankMeters"/>; every spot the drill finds kept
+	/// <see cref="Formation.CoverSeparationMeters"/> from the squad's own claims, and at most
+	/// <see cref="Formation.CoverPerBox"/> of the squad behind one box; and in a bound, the
+	/// grenades and the rush, only the half of the holders whose parity matches the bound's
+	/// serial covers it (<see cref="DrillDirective.Covers"/>). Off, the drill is as it was.
+	/// </summary>
+	public bool Paced { get; set; }
 
 	/// <summary>A squad's drill context, for the debugger and the tests.</summary>
 	public DrillContext ContextOf(int squad) => squad >= 0 && squad < _contexts.Length ? _contexts[squad] : null;
@@ -545,7 +565,19 @@ public sealed class SquadDrill
 	/// <see cref="DrillPhase.None"/> for a squad that does not drill.
 	/// </summary>
 	public DrillPhase Decide(int squad, uint tick, in DrillOrder order, ReadOnlySpan<DrillMember> members,
-		ContactMemory memory, Func<int, bool> alive, CoverBoard cover, ReadOnlySpan<Vector3> claimed)
+		ContactMemory memory, Func<int, bool> alive, CoverBoard cover, ReadOnlySpan<Vector3> claimed) =>
+		Decide(squad, tick, order, members, memory, alive, cover, claimed, default);
+
+	/// <summary>
+	/// <see cref="Decide(int, uint, in DrillOrder, ReadOnlySpan{DrillMember}, ContactMemory, Func{int, bool}, CoverBoard, ReadOnlySpan{Vector3})"/>,
+	/// with the spots the squad's own members have taken outside the drill
+	/// (<paramref name="squadClaimed"/>: their cover and hide spots) apart from everyone
+	/// else's (<paramref name="claimed"/>): <see cref="Paced"/> keeps the squad's spots apart
+	/// by more. Unpaced, the two are one list.
+	/// </summary>
+	public DrillPhase Decide(int squad, uint tick, in DrillOrder order, ReadOnlySpan<DrillMember> members,
+		ContactMemory memory, Func<int, bool> alive, CoverBoard cover, ReadOnlySpan<Vector3> claimed,
+		ReadOnlySpan<Vector3> squadClaimed)
 	{
 		if (squad < 0 || squad >= _contexts.Length)
 		{
@@ -678,10 +710,11 @@ public sealed class SquadDrill
 
 		AssignTasks(members, directives, phase, moving, context.Is(DrillFact.HasGunner), context.RiflesBase,
 			lifted && suppress == 0);
+		AssignCover(directives, phase, context.Intent.BoundSerial, sense.HasElementB, Paced);
 		if (inContact)
 		{
 			AssignSpots(members, directives, threat, assault, centroid, order.Toward, context.Intent.BoundSerial, cover,
-				claimed);
+				claimed, squadClaimed);
 		}
 		else
 		{
@@ -893,15 +926,52 @@ public sealed class SquadDrill
 	}
 
 	/// <summary>
+	/// Which holders cover the squad (docs/ENGAGEMENT.md §4.6): in a bound, the grenades and
+	/// the rush, holder <c>h</c> in unit id order covers when <c>h</c> and its half's bound
+	/// count have one parity, so half the holders cover one bound and the other half the
+	/// next. Its half's count is the bound's serial (<see cref="DrillIntent.BoundSerial"/>),
+	/// halved when two halves leapfrog — each holds every other bound. A lone holder covers
+	/// every bound, and of an odd number the larger half covers first. Everyone else, and
+	/// every holder unpaced, covers.
+	/// </summary>
+	private void AssignCover(Span<DrillDirective> directives, DrillPhase phase, int serial, bool twoHalves, bool paced)
+	{
+		int count = twoHalves ? serial >> 1 : serial;
+		bool covering = phase is DrillPhase.Bound or DrillPhase.Grenades or DrillPhase.Rush;
+		int holders = 0;
+		for (int i = 0; i < directives.Length; i++)
+		{
+			holders += directives[i].Task == DrillTask.Hold ? 1 : 0;
+		}
+
+		int h = 0;
+		for (int k = 0; k < directives.Length; k++)
+		{
+			ref DrillDirective d = ref directives[_order[k]];
+			if (d.Task != DrillTask.Hold || !covering)
+			{
+				d.Covers = true;
+				continue;
+			}
+
+			d.Covers = !paced || holders == 1 || ((h + count) & 1) == 0;
+			h++;
+		}
+	}
+
+	/// <summary>
 	/// Where each member's task takes it (§5.5). A fire position is kept while it is still in
 	/// the band and its box still hides it from the threat point, and found otherwise. Cover
 	/// from the threat point likewise. A bound spot is found once per bound, from where the
 	/// member stands then, and kept for it. Holding keeps whatever spot it has. A rush, an
 	/// overwatch and nothing at all have none. Every spot is claimed against the rest of the
-	/// squad and against <paramref name="claimed"/>.
+	/// squad and against <paramref name="claimed"/> and <paramref name="squadClaimed"/>;
+	/// <see cref="Paced"/>, the squad's own by <see cref="Formation.CoverSeparationMeters"/>
+	/// and <see cref="Formation.CoverPerBox"/> a box.
 	/// </summary>
 	private void AssignSpots(ReadOnlySpan<DrillMember> members, Span<DrillDirective> directives, Vector3 threat,
-		Vector3 assault, Vector3 centroid, Vector3 toward, int serial, CoverBoard cover, ReadOnlySpan<Vector3> claimed)
+		Vector3 assault, Vector3 centroid, Vector3 toward, int serial, CoverBoard cover, ReadOnlySpan<Vector3> claimed,
+		ReadOnlySpan<Vector3> squadClaimed)
 	{
 		DrillTraits traits = Traits;
 		int movers = 0;
@@ -927,7 +997,7 @@ public sealed class SquadDrill
 				continue;
 			}
 
-			ReadOnlySpan<Vector3> claims = Claims(claimed, directives, i);
+			ReadOnlySpan<Vector3> claims = Claims(claimed, squadClaimed, directives, i, out ReadOnlySpan<Vector3> squad);
 			CoverQuery query = m.Body;
 			query.From = m.Position;
 			query.Threat = threat;
@@ -936,6 +1006,8 @@ public sealed class SquadDrill
 			query.HasToward = false;
 			query.MinProgressMeters = 0f;
 			query.StaySameSide = false;
+			query.SquadSeparationMeters = Paced ? Formation.CoverSeparationMeters : 0f;
+			query.SquadPerBox = Paced ? Formation.CoverPerBox : 0;
 
 			switch (d.Task)
 			{
@@ -947,7 +1019,7 @@ public sealed class SquadDrill
 					query.MaxThreatMeters = traits.FireMaxMeters;
 					if (!(d.HasSpot && d.SpotTask == DrillTask.FirePosition && KeepsFire(d.Spot, query, cover)))
 					{
-						int found = cover.FindSpots(query, claims, _choices);
+						int found = cover.FindSpots(query, claims, squad, _choices);
 						int pick = found > 0 ? 0 : -1;
 						for (int c = 0; c < found; c++)
 						{
@@ -991,12 +1063,12 @@ public sealed class SquadDrill
 					query.MaxOffLineMeters = GroundOffLineMeters;
 					if (!(d.HasSpot && d.SpotTask == DrillTask.Ground && cover.ProtectingBox(d.Spot, query) >= 0))
 					{
-						bool found = cover.TryFindSpot(query, claims, out CoverSpot spot);
+						bool found = cover.TryFindSpot(query, claims, squad, out CoverSpot spot);
 						if (!found)
 						{
 							query.MustFire = false;
 							query.SearchMeters = GroundHideMeters;
-							found = cover.TryFindSpot(query, claims, out spot);
+							found = cover.TryFindSpot(query, claims, squad, out spot);
 						}
 
 						// None in reach: whatever spot it has, while that hides it.
@@ -1025,11 +1097,11 @@ public sealed class SquadDrill
 						query.MaxBackMeters = 0f;
 						query.MaxOffLineMeters = traits.BoundOffLineMeters;
 						query.MinProgressMeters = traits.BoundProgressMeters;
-						bool found = cover.TryFindSpot(query, claims, out CoverSpot spot);
+						bool found = cover.TryFindSpot(query, claims, squad, out CoverSpot spot);
 						if (!found)
 						{
 							query.MustFire = false;
-							found = cover.TryFindSpot(query, claims, out spot);
+							found = cover.TryFindSpot(query, claims, squad, out spot);
 						}
 
 						Vector3 at = found ? spot.Position
@@ -1050,21 +1122,33 @@ public sealed class SquadDrill
 		}
 	}
 
-	/// <summary>The engine's claims, and every other member's spot as this decision has it.</summary>
-	private ReadOnlySpan<Vector3> Claims(ReadOnlySpan<Vector3> claimed, ReadOnlySpan<DrillDirective> directives,
-		int self)
+	/// <summary>
+	/// The claims a member's search keeps clear of: the engine's, and every other member's
+	/// spot as this decision has it. <see cref="Paced"/>, the squad's own — its members'
+	/// cover and hide spots and their drill spots — come back apart in
+	/// <paramref name="squad"/>; unpaced, every claim is in the one list and
+	/// <paramref name="squad"/> is empty.
+	/// </summary>
+	private ReadOnlySpan<Vector3> Claims(ReadOnlySpan<Vector3> claimed, ReadOnlySpan<Vector3> squadClaimed,
+		ReadOnlySpan<DrillDirective> directives, int self, out ReadOnlySpan<Vector3> squad)
 	{
 		int count = Math.Min(claimed.Length, ClaimCapacity);
 		claimed[..count].CopyTo(_claims);
-		for (int i = 0; i < directives.Length && count < _claims.Length; i++)
+		Vector3[] own = Paced ? _squadClaims : _claims;
+		int owned = Paced ? 0 : count;
+		int room = Math.Min(squadClaimed.Length, ClaimCapacity - (Paced ? 0 : count));
+		squadClaimed[..Math.Max(room, 0)].CopyTo(own.AsSpan(owned));
+		owned += Math.Max(room, 0);
+		for (int i = 0; i < directives.Length && owned < own.Length; i++)
 		{
 			if (i != self && directives[i].HasSpot)
 			{
-				_claims[count++] = directives[i].Spot;
+				own[owned++] = directives[i].Spot;
 			}
 		}
 
-		return _claims.AsSpan(0, count);
+		squad = Paced ? _squadClaims.AsSpan(0, owned) : ReadOnlySpan<Vector3>.Empty;
+		return Paced ? _claims.AsSpan(0, count) : _claims.AsSpan(0, owned);
 	}
 
 	private static void Place(ref DrillDirective d, bool has, Vector3 spot, bool covered, DrillTask task, int serial)
@@ -1096,7 +1180,7 @@ public sealed class SquadDrill
 		DrillTraits traits = Traits;
 		float meters = MathF.Min(traits.OpenBoundMeters, MathF.Max(Flat(from, toward) - 1f, 0f));
 		var across = new Vector3(-axis.Z, 0f, axis.X);
-		float offset = (rank - ((Math.Max(movers, 1) - 1) * 0.5f)) * traits.OpenRankMeters;
+		float offset = (rank - ((Math.Max(movers, 1) - 1) * 0.5f)) * (Paced ? Formation.OpenRankMeters : traits.OpenRankMeters);
 		for (int halve = 0; halve < 3 && meters > 0.5f; halve++)
 		{
 			Vector3 at = from + (axis * meters) + (across * offset);

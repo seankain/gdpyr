@@ -299,6 +299,12 @@ public enum AiValueKey : byte
 
 	/// <summary>Ground: rearms given up on (docs/LOADOUT.md §8).</summary>
 	FailedRearms = 36,
+
+	/// <summary>
+	/// Unit: the player it holds a hit token on, as an owner id (docs/ENGAGEMENT.md §4.2);
+	/// absent without one.
+	/// </summary>
+	HitToken = 37,
 }
 
 public struct AiMarker

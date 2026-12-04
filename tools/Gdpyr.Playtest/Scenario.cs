@@ -453,6 +453,14 @@ public sealed class Scenario
 	public string UnitAutonomy;
 
 	/// <summary>
+	/// Whether the strategist side's units pace their fire, spacing and ammunition,
+	/// <c>on</c> or <c>off</c> (docs/ENGAGEMENT.md §5); null for the server's default.
+	/// <c>--unit-pacing</c> on the command line overrides it, which is how one file's
+	/// claims are checked with the pacing and without it.
+	/// </summary>
+	public string UnitPacing;
+
+	/// <summary>
 	/// The map the server plays, a catalog id, passed as <c>--map</c>
 	/// (docs/LEVEL_EDITOR.md §9.6); null for the catalog's default, the greybox. A name
 	/// only: whether the server's build has it is the server's to say, and it says so by
@@ -589,6 +597,17 @@ public sealed class Scenario
 				}
 
 				scenario.UnitAutonomy = named;
+			}
+
+			if (root.TryGetProperty("unit_pacing", out JsonElement unitPacing))
+			{
+				string named = unitPacing.ValueKind == JsonValueKind.String ? unitPacing.GetString() : null;
+				if (named is not ("on" or "off"))
+				{
+					throw new ScenarioException($"'{scenario.Name}': 'unit_pacing' is \"on\" or \"off\"");
+				}
+
+				scenario.UnitPacing = named;
 			}
 
 			if (root.TryGetProperty("map", out JsonElement map))

@@ -116,6 +116,23 @@ public class ScenarioTests
 	}
 
 	[Fact]
+	public void AScenarioMayNameItsUnitPacing()
+	{
+		// docs/ENGAGEMENT.md §5: a claim about the pacing names it, and the harness starts
+		// its server with it unless --unit-pacing says otherwise.
+		Scenario on = Scenario.Parse("""
+			{ "unit_pacing": "on", "assert": [ { "metric": "events.kill.count", "op": ">=", "value": 1 } ] }
+			""");
+		Assert.Equal("on", on.UnitPacing);
+		Assert.Null(Scenario.Parse(Minimal).UnitPacing);
+
+		ScenarioException error = Assert.Throws<ScenarioException>(() => Scenario.Parse("""
+			{ "unit_pacing": true, "assert": [ { "metric": "events.kill.count", "op": ">=", "value": 1 } ] }
+			"""));
+		Assert.Contains("unit_pacing", error.Message);
+	}
+
+	[Fact]
 	public void AScenarioMayNameItsMap()
 	{
 		// docs/LEVEL_EDITOR.md §9.6: a catalog id, passed to the server as --map.
@@ -248,6 +265,13 @@ public class ScenarioTests
 					if (metric != null && metric.StartsWith("events.", StringComparison.Ordinal))
 					{
 						Assert.True(empty.TryValue(metric, out _, out _),
+							$"{System.IO.Path.GetFileName(file)}: {metric}");
+					}
+
+					// The pacing summary answers only to its own names (docs/ENGAGEMENT.md §5 E0).
+					if (metric != null && metric.StartsWith("pacing.", StringComparison.Ordinal))
+					{
+						Assert.True(Array.IndexOf(EpisodeMetrics.PacingNames, metric) >= 0,
 							$"{System.IO.Path.GetFileName(file)}: {metric}");
 					}
 				}
@@ -741,6 +765,95 @@ public class ScenarioTests
 		Assert.Equal(1d, soft);
 		Assert.True(metrics.TryValue("events.unit_lost[tier<1].unit", out double unit, out _));
 		Assert.Equal(3d, unit);
+	}
+
+	[Fact]
+	public void ThePacingSummary_TakesTheLastRecordOfEachLife()
+	{
+		// docs/ENGAGEMENT.md §5 E0: fire_taken is cumulative over a life, so a sum over
+		// records would count each round once per record.
+		var metrics = new EpisodeMetrics(7) { StartTick = 0, EndTick = 3000 };
+		Assert.False(metrics.TryValue("pacing.hits_per_round", out _, out _));
+		metrics.Event("fire_taken", 100, Fields(("peer", 3), ("hits", 1), ("near_misses", 4), ("seen_to_hit", 2),
+			("seen_to_round", 0.5), ("most_lines", 3), ("rounds_at", 10), ("life", 40)));
+		metrics.Event("fire_taken", 200, Fields(("peer", 3), ("hits", 2), ("near_misses", 9), ("seen_to_hit", 2),
+			("seen_to_round", 0.5), ("most_lines", 5), ("rounds_at", 20), ("life", 40)));
+		metrics.Event("fire_taken", 900, Fields(("peer", 3), ("hits", 0), ("near_misses", 3), ("seen_to_hit", -1),
+			("seen_to_round", 1.5), ("most_lines", 2), ("rounds_at", 10), ("life", 700)));
+		metrics.Event("fire_taken", 950, Fields(("peer", 4), ("hits", 1), ("near_misses", 0), ("seen_to_hit", 4),
+			("seen_to_round", 0.25), ("most_lines", 1), ("rounds_at", 2), ("life", 800)));
+
+		Value(metrics, "pacing.lives", 3d);
+		Value(metrics, "pacing.hits", 3d);
+		Value(metrics, "pacing.near_misses", 12d);
+		Value(metrics, "pacing.rounds_at", 32d);
+		Value(metrics, "pacing.hits_per_round", 3d / 32d);
+		Value(metrics, "pacing.near_misses_per_hit", 4d);
+		Value(metrics, "pacing.most_lines", 5d);
+		Value(metrics, "pacing.seen_to_hit.mean", 3d);
+		Value(metrics, "pacing.seen_to_hit.max", 4d);
+		Value(metrics, "pacing.seen_to_round.min", 0.25d);
+
+		Assert.False(metrics.TryValue("pacing.hit", out _, out _));
+		Assert.Contains("pacing.lives", metrics.Names);
+	}
+
+	[Fact]
+	public void ThePacingSummary_TakesEachUnitsLastFireRecord()
+	{
+		var metrics = new EpisodeMetrics(7) { StartTick = 0, EndTick = 3000 };
+		Assert.False(metrics.TryValue("pacing.fire_rate", out _, out _));
+		Assert.False(metrics.TryValue("pacing.rounds_per_life", out _, out _));
+		Assert.False(metrics.TryValue("pacing.crouched_share", out _, out _));
+		Value(metrics, "pacing.unit_deaths", 0d);
+
+		// end: 0 alive, 1 dead, 2 dead and dry.
+		metrics.Event("unit_fire", 100, Fields(("unit", 1), ("tier", 0), ("rounds_fired", 6), ("trigger_seconds", 1),
+			("engaged_seconds", 2), ("crouched_seconds", 1), ("end", 0), ("cover_seconds", 0)));
+		metrics.Event("unit_fire", 160, Fields(("unit", 1), ("tier", 0), ("rounds_fired", 12), ("trigger_seconds", 2),
+			("engaged_seconds", 4), ("crouched_seconds", 1), ("end", 0), ("cover_seconds", 2)));
+		metrics.Event("unit_fire", 170, Fields(("unit", 2), ("tier", 0), ("rounds_fired", 30), ("trigger_seconds", 6),
+			("engaged_seconds", 6), ("crouched_seconds", 0), ("end", 2), ("cover_seconds", 0)));
+		metrics.Event("unit_fire", 400, Fields(("unit", 3), ("tier", 0), ("rounds_fired", 0), ("trigger_seconds", 0),
+			("engaged_seconds", 0), ("crouched_seconds", 0), ("end", 1), ("cover_seconds", 0)));
+
+		Value(metrics, "pacing.fire_rate", 42d / 8d);
+		Value(metrics, "pacing.crouched_share", 1d / 10d);
+		Value(metrics, "pacing.cover_share", 2d / 10d);
+		Value(metrics, "pacing.unit_deaths", 2d);
+		Value(metrics, "pacing.rounds_per_life", 15d);
+		Value(metrics, "pacing.dry_at_death", 1d);
+	}
+
+	[Fact]
+	public void Distinct_CountsTheDifferentValuesOfAField_FilteredOrNot_AndOnlyForEvents()
+	{
+		// docs/ENGAGEMENT.md §5 E1: "units near-missed by one round start reacting on different ticks".
+		var metrics = new EpisodeMetrics(7) { StartTick = 0, EndTick = 3000 };
+		Value(metrics, "events.fire_felt.delay.distinct", 0d);
+
+		metrics.Event("fire_felt", 100, Fields(("unit", 1), ("tier", 0), ("fire", 1), ("delay", 0.25), ("x", 0), ("z", 0)));
+		metrics.Event("fire_felt", 102, Fields(("unit", 2), ("tier", 0), ("fire", 1), ("delay", 0.5), ("x", 0), ("z", 0)));
+		metrics.Event("fire_felt", 400, Fields(("unit", 1), ("tier", 0), ("fire", 2), ("delay", 0.25), ("x", 0), ("z", 0)));
+
+		Value(metrics, "events.fire_felt.delay.distinct", 2d);
+		Value(metrics, "events.fire_felt.distinct", 2d);
+		Value(metrics, "events.fire_felt.unit.distinct", 2d);
+		Value(metrics, "events.fire_felt[fire=1].delay.distinct", 2d);
+		Value(metrics, "events.fire_felt[fire=2].delay.distinct", 1d);
+
+		Assert.False(metrics.TryValue("events.fire_felt.nothing.distinct", out _, out _));
+		Assert.False(metrics.TryValue("events.no_such_kind.distinct", out _, out _));
+
+		metrics.Sample("self.alive", 100, 1d);
+		metrics.Sample("self.alive", 200, 0d);
+		Assert.False(metrics.TryValue("observation.self.alive.distinct", out _, out _));
+	}
+
+	private static void Value(EpisodeMetrics metrics, string metric, double expected)
+	{
+		Assert.True(metrics.TryValue(metric, out double value, out _), metric);
+		Assert.Equal(expected, value, 6);
 	}
 
 	[Fact]

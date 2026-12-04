@@ -62,6 +62,71 @@ public partial class CombatManager
 		}
 	}
 
+	/// <summary>
+	/// The engagement pacing's counters (docs/ENGAGEMENT.md §5 E0): one chord of a unit's
+	/// round, a hit on <paramref name="victim"/> and a near miss on every other living ground
+	/// player it passed within <see cref="NearMiss.Meters"/> of, or whose capsule its blast
+	/// reached. Every player, not only bots that perceive fire: counting changes nothing
+	/// anybody feels. Under <c>--bot-ai htn</c> only; no ray.
+	/// </summary>
+	private void CountUnitRound(int ownerId, Vector3 from, Vector3 to, PlayerCombat victim, float blastRadius,
+		uint tick)
+	{
+		if (!OwnerId.IsUnit(ownerId) || Rts.UnitManager.Instance is not { CountsPacing: true } units)
+		{
+			return;
+		}
+
+		for (int i = 0; i < _ordered.Count; i++)
+		{
+			PlayerCombat player = _ordered[i];
+			if (player.Team != Team.GroundForce || !player.IsAlive)
+			{
+				continue;
+			}
+
+			if (player == victim)
+			{
+				units.CountUnitHit(player.PeerId, tick);
+				if (blastRadius <= 0f)
+				{
+					units.NoteTokenlessHit(ownerId, player, tick);
+				}
+			}
+			else if (player.History.TrySample(tick, out HitCapsule body)
+				&& (NearMiss.InReach(body, to, blastRadius) || NearMiss.Passes(body, from, to)))
+			{
+				units.CountUnitNearMiss(player.PeerId, tick);
+			}
+		}
+	}
+
+	/// <summary>
+	/// A unit's hand grenade lay still at <paramref name="point"/>: counted for every living
+	/// ground player within <see cref="GrenadeVolleys.RadiusMeters"/> of it, for the
+	/// engagement pacing's volleys (docs/ENGAGEMENT.md §5 E0). Smoke is not a grenade that
+	/// counts. Under <c>--bot-ai htn</c> only.
+	/// </summary>
+	private void CountUnitGrenadeRest(int ownerId, in ProjectileStats stats, Vector3 point, uint tick)
+	{
+		if (!OwnerId.IsUnit(ownerId) || stats.MakesSmoke
+			|| Rts.UnitManager.Instance is not { CountsPacing: true } units)
+		{
+			return;
+		}
+
+		const float reach = GrenadeVolleys.RadiusMeters * GrenadeVolleys.RadiusMeters;
+		for (int i = 0; i < _ordered.Count; i++)
+		{
+			PlayerCombat player = _ordered[i];
+			if (player.Team == Team.GroundForce && player.IsAlive && player.Character != null
+				&& player.Character.SimPosition.DistanceSquaredTo(point) <= reach)
+			{
+				units.CountUnitGrenadeNear(player.PeerId, point, tick);
+			}
+		}
+	}
+
 	/// <summary>Ground bots a strategist round has come near in the last <paramref name="windowTicks"/>. Server-side, for the debug HUD.</summary>
 	public int BotsFiredUpon(uint tick, int windowTicks)
 	{

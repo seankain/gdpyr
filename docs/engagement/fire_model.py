@@ -12,6 +12,9 @@ Mirrors, engine-free:
     Scenes/fps_controller.tscn sets neither), so the capsule's axis runs 0.5-1.5 m.
   - The rifle (Weapons/rifle/rifle.tres): 600 rpm, 30-round magazine, 2.2 s reload; an
     empty magazine reloads itself on the next pull (WeaponSim.Step).
+  - FireDiscipline (Scripts/Sim/FireDiscipline.cs): bursts with a pause between, and the
+    reload inside a pause. Its tests step the same rule against WeaponSim and find 2.72
+    rounds/s for bursts of 3-5 and pauses of 0.7-1.3 s; this prints 2.74 for their means.
   - Hits to kill: 4.954, LR0's expected 5.56 hits on the default kit
     (docs/loadout-v2/lr0-result.md).
 
@@ -75,20 +78,24 @@ def p_hit(d, cone_deg, seed=1):
 
 
 def rate(burst_rounds=None, pause_s=0.0):
-    """Sustained rounds a second: full auto when burst_rounds is None."""
+    """Sustained rounds a second: full auto when burst_rounds is None.
+
+    In bursts the reload falls inside the pause after the magazine's last burst
+    (FireDiscipline: a pause reloads a magazine short of the shortest burst), so a magazine
+    costs its bursts and pauses and only the part of the reload the pause does not cover."""
     interval = 60.0 / RPM
     if burst_rounds is None:
         return MAG / ((MAG - 1) * interval + RELOAD)
     burst_s = (burst_rounds - 1) * interval
     bursts = MAG / burst_rounds
-    return MAG / (bursts * (burst_s + pause_s) + RELOAD)
+    return MAG / (bursts * (burst_s + pause_s) + max(0.0, RELOAD - pause_s))
 
 
 def ttk(shooters, rounds_per_s, p):
     return HTK / (shooters * rounds_per_s * p)
 
 
-def miss_model(d, cone_deg, inner, outer, floor, guard, seed=2):
+def miss_model(d, cone_deg, inner, outer, floor, guard, drift=0.0, burst=(3, 5), seed=2):
     """The proposed miss for a shooter without a hit token (ENGAGEMENT.md §4.2).
 
     Aim at the chest moved by an offset uniform over an annulus [inner, outer] in the plane
@@ -96,14 +103,37 @@ def miss_model(d, cone_deg, inner, outer, floor, guard, seed=2):
     be is a strike by the feet, where it is seen); then the unit's cone; then, with the
     guard, a round that would still strike the target is deflected to just outside the
     capsule (the engine's analytic test, no ray). Returns (P(hit), and of all rounds: within
-    NearMiss.Meters of the axis, heard, stopped short)."""
+    NearMiss.Meters of the axis, heard, stopped short).
+
+    With no drift every round's offset is drawn afresh. With a drift (MissRing.Next), the
+    offset is drawn once a burst of `burst` rounds, and each round after the first moves it
+    by a step uniform over a disc of radius `drift` (Spread.Disc), put back onto the ring
+    along its bearing when it leaves it (MissRing.IntoRing).
+
+    Rounds fly straight here. The engine's fall (a rifle round drops about 7 cm by 39 m) is
+    met by its guard raising the capsule's top by the fall (MissRing.Guarded): a round that
+    would have dropped onto the head is turned to pass 0.7 m from the axis instead, a near
+    miss and heard either way, so the shares below are the same."""
     rng = random.Random(seed)
     hits = near = heard = short = 0
+    left = 0
+    oy = oz = 0.0
     for _ in range(SAMPLES):
-        r = math.sqrt(inner * inner + rng.random() * (outer * outer - inner * inner))
-        a = rng.random() * 2.0 * math.pi
-        y = max(CHEST + r * math.sin(a), floor)
-        z = r * math.cos(a)
+        if drift <= 0.0 or left == 0:
+            r = math.sqrt(inner * inner + rng.random() * (outer * outer - inner * inner))
+            a = rng.random() * 2.0 * math.pi
+            oz, oy = r * math.cos(a), r * math.sin(a)
+            left = rng.randint(*burst) if drift > 0.0 else 1
+        else:
+            step = drift * math.sqrt(rng.random())
+            a = rng.random() * 2.0 * math.pi
+            oz, oy = oz + step * math.cos(a), oy + step * math.sin(a)
+            r = math.hypot(oz, oy)
+            k = min(max(r, inner), outer) / r
+            oz, oy = oz * k, oy * k
+        left -= 1
+        y = max(CHEST + oy, floor)
+        z = oz
         hit, stopped, axis, ear = shoot(d, cone_deg, rng, aim_y=y, aim_z=z)
         if hit and guard:
             hit, axis, ear = False, CAP_R + 0.2, min(ear, 1.0)
@@ -179,10 +209,11 @@ def main():
     for d in (15, 30):
         h, n2, f2, s2 = today_misses(d, 2.5)
         rows.append([f"{d} m", "today: 2.5° at the chest", f"{h:.2f}", f"{n2:.2f}", f"{f2:.2f}", f"{s2:.2f}"])
-        for guard in (False, True):
-            h, n2, f2, s2 = miss_model(d, 2.5, 0.7, 1.6, 0.4, guard)
+        for guard, drift in ((False, 0.0), (True, 0.0), (True, 0.15)):
+            h, n2, f2, s2 = miss_model(d, 2.5, 0.7, 1.6, 0.4, guard, drift)
             label = "miss ring 0.7–1.6 m, floor 0.4 m, 2.5°" + (", guarded" if guard else ", no guard")
-            rows.append([f"{d} m", label, f"{h:.2f}", f"{n2:.2f}", f"{f2:.2f}", f"{s2:.2f}"])
+            label += f", bursts of 3–5 walking {drift} m a round" if drift > 0.0 else ""
+            rows.append([f"{d} m", label, f"{h:.2f}", f"{n2:.3f}", f"{f2:.2f}", f"{s2:.2f}"])
     print(table(["Range", "Shot", "Hit", "Near miss", "Heard", "Short"], rows))
 
 

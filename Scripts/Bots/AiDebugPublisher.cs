@@ -506,6 +506,11 @@ public sealed class AiDebugPublisher
 		inspect.Add(AiValueKey.Waiting, plan.Waiting ? 1 : 0);
 		inspect.Add(AiValueKey.StopToFight, plan.Intent.StopToFight ? 1 : 0);
 		inspect.Add(AiValueKey.FailedResupplies, plan.FailedResupplies);
+		if (unit.HitTokenOwnerId != 0)
+		{
+			inspect.Add(AiValueKey.HitToken, unit.HitTokenOwnerId);
+		}
+
 		return inspect;
 	}
 

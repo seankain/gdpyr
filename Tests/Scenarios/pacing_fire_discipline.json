@@ -1,0 +1,45 @@
+{
+  "name": "six riflemen 35 m from a player who peeks over a sandbag wall, out of a grenade's reach: they fire in bursts, and notice the player before the first; two at a time may hit them",
+  "bot_ai": "htn",
+  "unit_pacing": "on",
+  "seeds": [1, 2, 3],
+  "duration_ticks": 1800,
+  "warmup_ticks": 60,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "peeker", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/peek_over_wall.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 1740, "commands": [
+          { "cmd": "order", "kind": "defend", "units": ["r1", "r2", "r3", "r4", "r5", "r6"], "target": [-60, 15] }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-60, 0.5, 48.6], "yaw": 3.14159 },
+    { "peer": "peeker", "at": [-60, 1, 50], "look": [0, 0] },
+    { "unit": "infantry", "id": "r1", "team": "strategist", "at": [-65, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "id": "r2", "team": "strategist", "at": [-63, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "id": "r3", "team": "strategist", "at": [-61, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "id": "r4", "team": "strategist", "at": [-59, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "id": "r5", "team": "strategist", "at": [-57, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "id": "r6", "team": "strategist", "at": [-55, 0.5, 15], "order": "none" }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.grenade_thrown.count", "op": "==", "value": 0 },
+    { "metric": "pacing.rounds_at", "op": ">=", "value": 1 },
+    { "metric": "pacing.fire_rate", "op": ">=", "value": 1.5 },
+    { "metric": "pacing.fire_rate", "op": "<=", "value": 3.0 },
+    { "metric": "pacing.seen_to_round.min", "op": ">=", "value": 0.3 },
+
+    { "metric": "events.hit_token[act=1].count", "op": ">=", "value": 1 },
+    { "metric": "events.hit_token.holders.max", "op": "<=", "value": 2 },
+    { "metric": "events.hit_token[act=2].count", "op": "==", "value": 0 },
+    { "metric": "pacing.hits_per_round", "op": "<=", "value": 0.048 },
+    { "metric": "pacing.hits", "op": "percentile", "p": 50, "cmp": "<=", "value": 0.0705, "relative_to": "pacing.near_misses" }
+  ]
+}

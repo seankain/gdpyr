@@ -385,6 +385,112 @@ public class CoverTests
 		}
 	}
 
+	// ---- a squad's spacing (docs/ENGAGEMENT.md §4.5, E4) ----------------------------
+
+	/// <summary>A wall twelve metres across: eight slots 1.3 m apart along its back, from x = −4.55 to 4.55.</summary>
+	private static readonly Vector3 LongWall = new(12f, 1.15f, 0.8f);
+
+	private static CoverQuery InASquad(CoverQuery query, float separation = 4f, int perBox = 2)
+	{
+		query.SquadSeparationMeters = separation;
+		query.SquadPerBox = perBox;
+		return query;
+	}
+
+	[Fact]
+	public void ASquadMatesClaim_ExcludesFourMetres_AndAnyoneElsesOnePointOne()
+	{
+		var board = WallAtOrigin(LongWall);
+		CoverQuery query = InASquad(Rifleman(new Vector3(0f, 0f, -4f), new Vector3(0f, 0f, 20f)));
+		Assert.True(board.TryFindSpot(query, default, default, out CoverSpot first));
+		ReadOnlySpan<Vector3> one = stackalloc Vector3[] { first.Position };
+
+		// Anyone else's: the next slot along, 1.3 m off.
+		Assert.True(board.TryFindSpot(query, one, default, out CoverSpot other));
+		Assert.InRange(Flat(first.Position, other.Position), CoverBoard.ClaimMeters, 4f);
+
+		// A squad-mate's: nothing nearer than 4 m, and the nearest slot that far.
+		Assert.True(board.TryFindSpot(query, default, one, out CoverSpot mate));
+		Assert.True(Flat(first.Position, mate.Position) >= 4f);
+		Assert.True(Flat(first.Position, mate.Position) < 4f + CoverBoard.SlotSpacingMeters);
+	}
+
+	[Fact]
+	public void ABoxHoldsNoMoreThanTwoOfOneSquad_ButAnyNumberOfOthers()
+	{
+		var board = WallAtOrigin(LongWall);
+		Assert.Equal(1, board.AddLevel(new Vector3(16f, LongWall.Y * 0.5f, 0f), 0f, LongWall));
+		CoverQuery query = InASquad(Rifleman(new Vector3(0f, 0f, -4f), new Vector3(0f, 0f, 20f)), separation: 0f);
+		query.SearchMeters = 30f;
+		ReadOnlySpan<Vector3> two = stackalloc Vector3[] { new(-4.55f, 0f, -0.8f), new(4.55f, 0f, -0.8f) };
+
+		// Two of its squad behind the near wall already: the far one.
+		Assert.True(board.TryFindSpot(query, default, two, out CoverSpot spot));
+		Assert.Equal(1, spot.Object);
+
+		// One of its squad, or two of anyone else: the near one.
+		Assert.True(board.TryFindSpot(query, default, two[..1], out spot));
+		Assert.Equal(0, spot.Object);
+		Assert.True(board.TryFindSpot(query, two, default, out spot));
+		Assert.Equal(0, spot.Object);
+
+		// Every choice for one body obeys it too.
+		Span<CoverSpot> spots = stackalloc CoverSpot[16];
+		int found = board.FindSpots(query, default, two, spots);
+		Assert.True(found > 0);
+		for (int i = 0; i < found; i++)
+		{
+			Assert.Equal(1, spots[i].Object);
+		}
+	}
+
+	[Fact]
+	public void AQueryWithNoSquad_FindsWhatItFoundBefore_AndSquadClaimsAreClaims()
+	{
+		var board = new CoverBoard();
+		for (int i = 0; i < 12; i++)
+		{
+			board.AddLevel(new Vector3((i % 4) * 6f, 0.6f, (i / 4) * 6f), i * 0.4f, LowWall);
+		}
+
+		Span<CoverSpot> before = stackalloc CoverSpot[6];
+		Span<CoverSpot> after = stackalloc CoverSpot[6];
+		Span<Vector3> claim = stackalloc Vector3[1];
+		for (int i = 0; i < 60; i++)
+		{
+			CoverQuery query = Rifleman(new Vector3(i % 20, 0f, (i % 7) - 3f), new Vector3(9f, 0f, 40f), mustFire: i % 2 == 0);
+			bool found = board.TryFindSpot(query, default, out CoverSpot spot);
+			claim[0] = spot.Position;
+
+			// A ground bot's query: no squad, no separation, no limit.
+			Assert.Equal(found, board.TryFindSpot(query, default, default, out CoverSpot same));
+			Assert.Equal(spot.Position, same.Position);
+			int count = board.FindSpots(query, default, before);
+			Assert.Equal(count, board.FindSpots(query, default, default, after));
+			for (int k = 0; k < count; k++)
+			{
+				Assert.Equal(before[k].Position, after[k].Position);
+				Assert.Equal(before[k].Object, after[k].Object);
+			}
+
+			// With no separation, a squad-mate's claim is anyone's.
+			bool again = board.TryFindSpot(query, claim, out CoverSpot next);
+			Assert.Equal(again, board.TryFindSpot(query, default, claim, out CoverSpot nextSquad));
+			Assert.Equal(next.Position, nextSquad.Position);
+		}
+	}
+
+	[Fact]
+	public void APointInsideABox_OrWithinABodyOfIt_IsInside()
+	{
+		var board = WallAtOrigin(LowWall);
+		Assert.True(board.IsInside(Vector3.Zero, 0f));
+		Assert.True(board.IsInside(new Vector3(2.3f, 0f, 0f), 0.4f));
+		Assert.False(board.IsInside(new Vector3(2.5f, 0f, 0f), 0.4f));
+		Assert.False(board.IsInside(new Vector3(0f, 0f, 1f), 0.4f));
+		Assert.False(new CoverBoard().IsInside(Vector3.Zero, 1f));
+	}
+
 	[Fact]
 	public void NothingIsFoundBeyondTheSearch()
 	{
@@ -532,6 +638,8 @@ public class CoverTests
 				CoverQuery query = Rifleman(new Vector3(i % 50, 0f, (i % 30) - 10f), new Vector3(20f, 0f, 60f));
 				board.TryFindSpot(query, claims, out _);
 				board.FindSpots(query, claims, found);
+				board.TryFindSpot(InASquad(query), claims[..8], claims[8..], out _);
+				board.FindSpots(InASquad(query), claims[..8], claims[8..], found);
 				board.Protects(query.From, query);
 			}
 		}

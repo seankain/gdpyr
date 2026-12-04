@@ -426,7 +426,100 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.CoveringFire, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.DrillCover, AgentEventSchema.Last);
+	}
+
+	[Fact]
+	public void FireFelt_IsAppendedAs38_AfterE0sKinds()
+	{
+		// docs/ENGAGEMENT.md §5 E1.
+		Assert.Equal(38, (int)AgentEventKind.FireFelt);
+		Assert.Equal("fire_felt", AgentEventSchema.NameOf(AgentEventKind.FireFelt));
+		Assert.Equal(new[] { "unit", "tier", "fire", "delay", "x", "z" },
+			AgentEventSchema.FieldsOf(AgentEventKind.FireFelt).ToArray());
+		Assert.Equal("delay", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("fire_felt"));
+	}
+
+	[Fact]
+	public void HitToken_IsAppendedAs39_AfterFireFelt()
+	{
+		// docs/ENGAGEMENT.md §5 E2.
+		Assert.Equal(39, (int)AgentEventKind.HitToken);
+		Assert.Equal("hit_token", AgentEventSchema.NameOf(AgentEventKind.HitToken));
+		Assert.Equal(new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act", "" },
+			AgentEventSchema.FieldsOf(AgentEventKind.HitToken).ToArray());
+		Assert.Equal("holders", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("hit_token"));
+		Assert.Contains("hit_token", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.HitToken).ToArray()[..7],
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["hit_token"]);
+	}
+
+	[Fact]
+	public void DrillCover_IsAppendedAs40_AfterHitToken()
+	{
+		// docs/ENGAGEMENT.md §5 E4.
+		Assert.Equal(40, (int)AgentEventKind.DrillCover);
+		Assert.Equal("drill_cover", AgentEventSchema.NameOf(AgentEventKind.DrillCover));
+		Assert.Equal(new[] { "squad", "serial", "holders", "fired", "over", "covering" },
+			AgentEventSchema.FieldsOf(AgentEventKind.DrillCover).ToArray());
+		Assert.Equal("fired", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("drill_cover"));
+		Assert.Contains("drill_cover", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.DrillCover).ToArray(),
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["drill_cover"]);
+	}
+
+	[Fact]
+	public void ThePacingKinds_AreAppendedAs33To37_WithTheirFields()
+	{
+		// docs/ENGAGEMENT.md §5 E0: appended after covering_fire, so every kind before keeps its number.
+		(AgentEventKind Kind, string Name, string[] Fields, string Default)[] expected =
+		{
+			(AgentEventKind.FireTaken, "fire_taken",
+				new[] { "peer", "hits", "near_misses", "seen_to_hit", "seen_to_round", "most_lines", "rounds_at", "life" },
+				"hits"),
+			(AgentEventKind.GrenadeVolley, "grenade_volley", new[] { "peer", "grenades", "", "x", "z", "" }, "grenades"),
+			(AgentEventKind.SquadSpacing, "squad_spacing",
+				new[] { "squad", "members", "largest_group", "nearest", "engaged", "first" }, "largest_group"),
+			(AgentEventKind.UnitFire, "unit_fire",
+				new[]
+				{
+					"unit", "tier", "rounds_fired", "trigger_seconds", "engaged_seconds", "crouched_seconds", "end",
+					"cover_seconds",
+				}, "rounds_fired"),
+			(AgentEventKind.AmmoTrip, "ammo_trip", new[] { "unit", "tier", "rounds", "x", "z", "" }, "rounds"),
+		};
+
+		for (int i = 0; i < expected.Length; i++)
+		{
+			Assert.Equal(33 + i, (int)expected[i].Kind);
+			Assert.Equal(expected[i].Name, AgentEventSchema.NameOf(expected[i].Kind));
+			Assert.Equal(expected[i].Fields, AgentEventSchema.FieldsOf(expected[i].Kind).ToArray());
+			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
+		}
+	}
+
+	[Fact]
+	public void AFireTakenRecord_SerializesAllEightFields()
+	{
+		var buffer = new ArrayBufferWriter<byte>(256);
+		using (var writer = new Utf8JsonWriter(buffer))
+		{
+			AgentJson.WriteEvent(writer, AgentEvent.Make(AgentEventKind.FireTaken, 900, 3, 2, 11, 1.5f, 0.5f, 4f,
+				40, 600f));
+		}
+
+		using JsonDocument document = JsonDocument.Parse(buffer.WrittenMemory);
+		JsonElement root = document.RootElement;
+		Assert.Equal("fire_taken", root.GetProperty("kind").GetString());
+		Assert.Equal(3, root.GetProperty("peer").GetInt32());
+		Assert.Equal(2, root.GetProperty("hits").GetInt32());
+		Assert.Equal(11, root.GetProperty("near_misses").GetInt32());
+		Assert.Equal(1.5f, root.GetProperty("seen_to_hit").GetSingle());
+		Assert.Equal(0.5f, root.GetProperty("seen_to_round").GetSingle());
+		Assert.Equal(4f, root.GetProperty("most_lines").GetSingle());
+		Assert.Equal(40, root.GetProperty("rounds_at").GetInt32());
+		Assert.Equal(600f, root.GetProperty("life").GetSingle());
+		Assert.Equal(10, CountProperties(root));
 	}
 
 	[Fact]

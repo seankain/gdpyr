@@ -113,8 +113,37 @@ public sealed class EpisodeMetrics
 			{
 				yield return $"counters.{name}";
 			}
+
+			if (_events.ContainsKey("fire_taken"))
+			{
+				foreach (string name in PacingNames)
+				{
+					yield return name;
+				}
+			}
 		}
 	}
+
+	/// <summary>
+	/// The per-episode summary of the ground players' lives under unit fire
+	/// (docs/ENGAGEMENT.md §5 E0), from the last <c>fire_taken</c> record of each (peer, life):
+	/// lives counted; unit hits, near misses and rounds fired at them, summed; hits per round
+	/// at them and near misses per hit; the most units with a line to one player; and the
+	/// seconds from first seen to the first round at them and to the first hit, over the lives
+	/// that had one. And from the last <c>unit_fire</c> record of each unit: the units' rate of
+	/// fire — every round they fired over every second they had the trigger to pull — the
+	/// shares of their engaging seconds they spent crouched and in cover, and of the units that
+	/// died, how many, their mean rounds fired, and how many died dry.
+	/// </summary>
+	public static readonly string[] PacingNames =
+	{
+		"pacing.lives", "pacing.hits", "pacing.near_misses", "pacing.rounds_at", "pacing.hits_per_round",
+		"pacing.near_misses_per_hit", "pacing.most_lines",
+		"pacing.seen_to_hit.mean", "pacing.seen_to_hit.min", "pacing.seen_to_hit.max",
+		"pacing.seen_to_round.mean", "pacing.seen_to_round.min", "pacing.seen_to_round.max",
+		"pacing.fire_rate", "pacing.crouched_share", "pacing.cover_share", "pacing.unit_deaths",
+		"pacing.rounds_per_life", "pacing.dry_at_death",
+	};
 
 	/// <summary>
 	/// The field an <c>events.&lt;kind&gt;.&lt;agg&gt;</c> shorthand aggregates, per
@@ -152,6 +181,14 @@ public sealed class EpisodeMetrics
 		"unit_strike" => "killed",
 		"operative" => "phase",
 		"covering_fire" => "tier",
+		"fire_taken" => "hits",
+		"grenade_volley" => "grenades",
+		"squad_spacing" => "largest_group",
+		"unit_fire" => "rounds_fired",
+		"ammo_trip" => "rounds",
+		"fire_felt" => "delay",
+		"hit_token" => "holders",
+		"drill_cover" => "fired",
 		_ => null,
 	};
 
@@ -254,6 +291,11 @@ public sealed class EpisodeMetrics
 			}
 		}
 
+		if (metric.StartsWith("pacing.", StringComparison.Ordinal))
+		{
+			return TryPacing(metric, out value, out tick);
+		}
+
 		if (metric.StartsWith("counters.", StringComparison.Ordinal))
 		{
 			if (!_counters.TryGetValue(metric[9..], out int counter))
@@ -284,6 +326,11 @@ public sealed class EpisodeMetrics
 		if (!IsAggregate(aggregate))
 		{
 			return false;
+		}
+
+		if (aggregate == "distinct")
+		{
+			return TryDistinct(name, out value, out tick);
 		}
 
 		if (TryRead(name, aggregate, out value, out tick))
@@ -320,8 +367,199 @@ public sealed class EpisodeMetrics
 		return AgentEventKinds.Contains(kind);
 	}
 
+	/// <summary>
+	/// One of <see cref="PacingNames"/>. A ratio with nothing under it — hits per round with
+	/// no round fired at anybody — answers to nothing, as a typo does, rather than reading 0.
+	/// </summary>
+	private bool TryPacing(string metric, out double value, out uint tick)
+	{
+		value = 0d;
+		tick = EndTick;
+		if (Array.IndexOf(PacingNames, metric) < 0)
+		{
+			return false;
+		}
+
+		if (metric is "pacing.fire_rate" or "pacing.crouched_share" or "pacing.cover_share" or "pacing.unit_deaths"
+			or "pacing.rounds_per_life" or "pacing.dry_at_death")
+		{
+			return TryUnitFire(metric, out value, out tick);
+		}
+
+		var last = new Dictionary<(double Peer, double Life), IReadOnlyDictionary<string, double>>();
+		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
+		{
+			if (record.Kind == "fire_taken" && record.Fields != null
+				&& record.Fields.TryGetValue("peer", out double peer) && record.Fields.TryGetValue("life", out double life))
+			{
+				last[(peer, life)] = record.Fields;
+				tick = record.Tick;
+			}
+		}
+
+		double hits = 0d, nearMisses = 0d, roundsAt = 0d, mostLines = 0d;
+		var seenToHit = new Series();
+		var seenToRound = new Series();
+		foreach (IReadOnlyDictionary<string, double> fields in last.Values)
+		{
+			hits += fields.GetValueOrDefault("hits");
+			nearMisses += fields.GetValueOrDefault("near_misses");
+			roundsAt += fields.GetValueOrDefault("rounds_at");
+			mostLines = Math.Max(mostLines, fields.GetValueOrDefault("most_lines"));
+			if (fields.TryGetValue("seen_to_hit", out double toHit) && toHit >= 0d)
+			{
+				seenToHit.Add(toHit, tick);
+			}
+
+			if (fields.TryGetValue("seen_to_round", out double toRound) && toRound >= 0d)
+			{
+				seenToRound.Add(toRound, tick);
+			}
+		}
+
+		switch (metric)
+		{
+			case "pacing.lives":
+				value = last.Count;
+				return true;
+			case "pacing.hits":
+				value = hits;
+				return true;
+			case "pacing.near_misses":
+				value = nearMisses;
+				return true;
+			case "pacing.rounds_at":
+				value = roundsAt;
+				return true;
+			case "pacing.most_lines":
+				value = mostLines;
+				return true;
+			case "pacing.hits_per_round":
+				value = roundsAt > 0d ? hits / roundsAt : 0d;
+				return roundsAt > 0d;
+			case "pacing.near_misses_per_hit":
+				value = hits > 0d ? nearMisses / hits : 0d;
+				return hits > 0d;
+		}
+
+		Series series = metric.StartsWith("pacing.seen_to_hit.", StringComparison.Ordinal) ? seenToHit : seenToRound;
+		if (series.Count == 0)
+		{
+			return false;
+		}
+
+		value = metric[(metric.LastIndexOf('.') + 1)..] switch
+		{
+			"mean" => series.Sum / series.Count,
+			"min" => series.Min,
+			_ => series.Max,
+		};
+		return true;
+	}
+
+	/// <summary>The <c>unit_fire</c> half of <see cref="PacingNames"/>, from each unit's last record.</summary>
+	private bool TryUnitFire(string metric, out double value, out uint tick)
+	{
+		value = 0d;
+		tick = EndTick;
+		var last = new Dictionary<double, IReadOnlyDictionary<string, double>>();
+		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
+		{
+			if (record.Kind == "unit_fire" && record.Fields != null && record.Fields.TryGetValue("unit", out double unit))
+			{
+				last[unit] = record.Fields;
+				tick = record.Tick;
+			}
+		}
+
+		double rounds = 0d, seconds = 0d, engaged = 0d, crouched = 0d, cover = 0d;
+		double deaths = 0d, roundsOfDead = 0d, dry = 0d;
+		foreach (IReadOnlyDictionary<string, double> fields in last.Values)
+		{
+			rounds += fields.GetValueOrDefault("rounds_fired");
+			seconds += fields.GetValueOrDefault("trigger_seconds");
+			engaged += fields.GetValueOrDefault("engaged_seconds");
+			crouched += fields.GetValueOrDefault("crouched_seconds");
+			cover += fields.GetValueOrDefault("cover_seconds");
+
+			// end: 0 alive, 1 dead, 2 dead and dry.
+			double end = fields.GetValueOrDefault("end");
+			if (end > 0d)
+			{
+				deaths++;
+				roundsOfDead += fields.GetValueOrDefault("rounds_fired");
+				dry += end > 1d ? 1d : 0d;
+			}
+		}
+
+		switch (metric)
+		{
+			case "pacing.fire_rate":
+				value = seconds > 0d ? rounds / seconds : 0d;
+				return seconds > 0d;
+			case "pacing.crouched_share":
+				value = engaged > 0d ? crouched / engaged : 0d;
+				return engaged > 0d;
+			case "pacing.cover_share":
+				value = engaged > 0d ? cover / engaged : 0d;
+				return engaged > 0d;
+			case "pacing.unit_deaths":
+				value = deaths;
+				return true;
+			case "pacing.dry_at_death":
+				value = dry;
+				return true;
+			default:
+				value = deaths > 0d ? roundsOfDead / deaths : 0d;
+				return deaths > 0d;
+		}
+	}
+
+	/// <summary>
+	/// <c>events.&lt;kind&gt;[.&lt;field&gt;].distinct</c>: how many different values the field
+	/// took over every record of the kind; the kind's own field when none is named. Nothing
+	/// recorded reads zero, as a count does; a kind or field nothing answers to fails, and so
+	/// does any name that is not an event's.
+	/// </summary>
+	private bool TryDistinct(string name, out double value, out uint tick)
+	{
+		value = 0d;
+		tick = EndTick;
+		if (!name.StartsWith("events.", StringComparison.Ordinal))
+		{
+			return false;
+		}
+
+		string rest = name[7..];
+		int split = rest.IndexOf('.');
+		string kind = split < 0 ? rest : rest[..split];
+		string field = split < 0 ? DefaultFieldOf(kind) : rest[(split + 1)..];
+		if (field == null || !AgentEventFields.TryGetValue(kind, out string[] known) || Array.IndexOf(known, field) < 0)
+		{
+			return false;
+		}
+
+		var seen = new HashSet<double>();
+		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
+		{
+			if (record.Kind == kind && record.Fields != null && record.Fields.TryGetValue(field, out double sample))
+			{
+				seen.Add(sample);
+				tick = record.Tick;
+			}
+		}
+
+		value = seen.Count;
+		return true;
+	}
+
+	/// <summary>
+	/// The aggregates a metric can end in. <c>distinct</c> — how many different values a field
+	/// took, so "units near-missed by one round start reacting on different ticks" can be
+	/// said (docs/ENGAGEMENT.md §5 E1) — is the events' only: an observation series fails it.
+	/// </summary>
 	private static bool IsAggregate(string name) =>
-		name is "count" or "sum" or "mean" or "min" or "max" or "last" or "first";
+		name is "count" or "sum" or "mean" or "min" or "max" or "last" or "first" or "distinct";
 
 	/// <summary>
 	/// Every event kind the game emits (docs/AGENT_API.md §8), so that
@@ -336,6 +574,8 @@ public sealed class EpisodeMetrics
 		"grenade_thrown", "unit_task", "squad_drill", "kit", "resupply",
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
+		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
+		"drill_cover",
 	};
 
 	/// <summary>
@@ -378,6 +618,19 @@ public sealed class EpisodeMetrics
 		["unit_strike"] = new[] { "unit", "end", "killed", "x", "z" },
 		["operative"] = new[] { "unit", "phase", "act", "x", "z" },
 		["covering_fire"] = new[] { "unit", "tier", "x", "z" },
+		["fire_taken"] = new[]
+			{ "peer", "hits", "near_misses", "seen_to_hit", "seen_to_round", "most_lines", "rounds_at", "life" },
+		["grenade_volley"] = new[] { "peer", "grenades", "x", "z" },
+		["squad_spacing"] = new[] { "squad", "members", "largest_group", "nearest", "engaged", "first" },
+		["unit_fire"] = new[]
+		{
+			"unit", "tier", "rounds_fired", "trigger_seconds", "engaged_seconds", "crouched_seconds", "end",
+			"cover_seconds",
+		},
+		["ammo_trip"] = new[] { "unit", "tier", "rounds", "x", "z" },
+		["fire_felt"] = new[] { "unit", "tier", "fire", "delay", "x", "z" },
+		["hit_token"] = new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act" },
+		["drill_cover"] = new[] { "squad", "serial", "holders", "fired", "over", "covering" },
 	};
 
 	/// <summary>
@@ -451,6 +704,7 @@ public sealed class EpisodeMetrics
 		}
 
 		var series = new Series();
+		HashSet<double> distinct = aggregate == "distinct" ? new HashSet<double>() : null;
 		int matched = 0;
 		uint matchedTick = EndTick;
 		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
@@ -465,6 +719,7 @@ public sealed class EpisodeMetrics
 			if (field != null && record.Fields != null && record.Fields.TryGetValue(field, out double sample))
 			{
 				series.Add(sample, record.Tick);
+				distinct?.Add(sample);
 			}
 		}
 
@@ -488,6 +743,7 @@ public sealed class EpisodeMetrics
 			"min" => series.Min,
 			"max" => series.Max,
 			"first" => series.First,
+			"distinct" => distinct.Count,
 			_ => series.Last,
 		};
 		tick = aggregate switch
@@ -609,6 +865,10 @@ public sealed class EpisodeMetrics
 				value = series.First;
 				tick = series.FirstTick;
 				return true;
+
+			case "distinct":
+				// The events' only (IsAggregate).
+				return false;
 
 			default:
 				value = series.Last;

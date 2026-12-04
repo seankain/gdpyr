@@ -44,7 +44,7 @@ public partial class UnitManager
 		bool hasLine, Vector3 lineTo, int squad)
 	{
 		bool may = unit.Autonomy == MicroAutonomy.On && unit.Traits.Doctrine != UnitDoctrine.None
-			&& unit.TargetOwnerId == OwnerId.None && GrenadeSim.AiReady(unit.Grenades, tick)
+			&& unit.TargetOwnerId == OwnerId.None && GrenadeReady(unit, tick) && !SquadHoldsGrenade(unit, tick)
 			&& tick >= unit.NoArcUntilTick
 			&& order.Kind is not (OrderKind.Build or OrderKind.Embark or OrderKind.Unload);
 		if (!may)
@@ -122,7 +122,7 @@ public partial class UnitManager
 		Vector3 eye = unit.EyePosition;
 		var situation = new ThrowSituation(
 			hasGrenade: unit.Grenades.HasAny,
-			ready: GrenadeSim.AiReady(unit.Grenades, tick),
+			ready: GrenadeReady(unit, tick),
 			distanceMeters: eye.DistanceTo(feet),
 			targetSpeed: 0f,
 			targetInCover: true,
@@ -130,6 +130,7 @@ public partial class UnitManager
 
 		if (CombatManager.Instance is not { } combat || unit.Posture != UnitPosture.Standing
 			|| claims.IsClaimedByOther(unit.ThrowKey, tick, unit.UnitId)
+			|| SquadHoldsGrenade(unit, tick)
 			|| !GrenadeSim.ShouldThrow(situation)
 			|| !GrenadeSim.TrySolveOver(eye, feet, HandGrenadeRound, Cover, KillReachMeters, out Vector3 aim, out _)
 			|| !GrenadeSim.TrySpend(ref unit.Grenades, tick, GrenadeSim.ThrowIntervalTicks))
@@ -138,8 +139,46 @@ public partial class UnitManager
 		}
 
 		claims.Claim(unit.ThrowKey, tick, unit.UnitId);
+		NoteSquadGrenade(unit, tick);
 		HiddenThrows++;
 		LaunchGrenade(unit, combat, tick, aim, hidden: true);
+	}
+
+	/// <summary>
+	/// Whether a unit's grenades are rationed (docs/ENGAGEMENT.md §4.6): a planning unit under
+	/// <c>--unit-pacing on</c>, micro-autonomy on or off (E-D1). Its reflex throw then claims its
+	/// target as a throw at a hidden enemy does, its board squad throws one grenade in
+	/// <see cref="UnitPlanTraits.SquadGrenadeTicks"/> by either path, and its own wait after a throw
+	/// is seeded (<see cref="GrenadeSim.RationedIntervalTicks"/>). A throw refused for any of
+	/// these is not made and starts no wait: the unit fires on and asks again on its next scan.
+	/// </summary>
+	private bool RationsGrenades(Unit unit) => PacesFire && unit.Plan != null && _planning != null;
+
+	/// <summary>Whether a unit's own pacing lets it consider a throw: <see cref="GrenadeSim.AiReady(in GrenadeState, uint)"/>, with a rationed unit's seeded wait.</summary>
+	private bool GrenadeReady(Unit unit, uint tick)
+	{
+		if (!RationsGrenades(unit))
+		{
+			return GrenadeSim.AiReady(unit.Grenades, tick);
+		}
+
+		UnitPlanTraits traits = _planning.Traits;
+		return GrenadeSim.AiReady(unit.Grenades, tick, GrenadeSim.RationedIntervalTicks(OwnerId.ForUnit(unit.UnitId),
+			unit.Grenades.Thrown, traits.GrenadeIntervalTicks, traits.GrenadeIntervalSpreadTicks));
+	}
+
+	/// <summary>Whether a rationed unit's board squad threw within <see cref="UnitPlanTraits.SquadGrenadeTicks"/>. Never for one that is not rationed.</summary>
+	private bool SquadHoldsGrenade(Unit unit, uint tick) =>
+		RationsGrenades(unit)
+		&& !Squads.MayThrowGrenade(Squads.SquadOf(unit.UnitId), tick, _planning.Traits.SquadGrenadeTicks);
+
+	/// <summary>A rationed unit's throw, recorded against its board squad.</summary>
+	private void NoteSquadGrenade(Unit unit, uint tick)
+	{
+		if (RationsGrenades(unit))
+		{
+			Squads.NoteGrenade(Squads.SquadOf(unit.UnitId), tick);
+		}
 	}
 
 	/// <summary>A unit's grenade leaving its hand along <paramref name="aim"/>, with its throwing error, and the agent stream told.</summary>

@@ -165,6 +165,58 @@ public static class Hitbox
 		return (pa - ba * projection).LengthSquared();
 	}
 
+	/// <summary>How many times <see cref="Deflect"/> turns a round before it gives up.</summary>
+	public const int MaxDeflections = 4;
+
+	/// <summary>
+	/// The miss ring's guard (docs/ENGAGEMENT.md §4.2): a round leaving <paramref name="from"/>
+	/// along <paramref name="direction"/> whose segment of <paramref name="length"/> crosses
+	/// <paramref name="capsule"/>, grown by <paramref name="grow"/>, is turned across the line of
+	/// fire, on the side it was already on, until it passes <paramref name="clearance"/> outside
+	/// that grown radius from the axis; any other round is returned unchanged. Growing it covers
+	/// a capsule that may be anywhere within <paramref name="grow"/> of this one — where the
+	/// player is now as well as where the lead puts them. No ray: the analytic test against the
+	/// one capsule, and arithmetic. The capsule's axis is taken as upright, as a standing or
+	/// crouched body's is, so the turn is horizontal and a round keeps the height it had.
+	/// A segment that starts inside the capsule cannot be turned out of it and is returned
+	/// after <see cref="MaxDeflections"/> tries.
+	/// </summary>
+	public static Vector3 Deflect(in HitCapsule capsule, Vector3 from, Vector3 direction, float length, float clearance,
+		float grow = 0f)
+	{
+		Vector3 axis = capsule.Center;
+		grow = MathF.Max(grow, 0f);
+		float want = capsule.Radius + grow + MathF.Max(clearance, 0f);
+		for (int i = 0; i < MaxDeflections; i++)
+		{
+			if (!SegmentIntersects(capsule, from, from + (direction * length), grow, out _))
+			{
+				return direction;
+			}
+
+			// Straight up or down: nothing across the line of fire to turn it by.
+			Vector3 flat = new(direction.X, 0f, direction.Z);
+			float flatLength = flat.Length();
+			if (flatLength < 1e-6f)
+			{
+				return direction;
+			}
+
+			Vector3 along = flat / flatLength;
+			Vector3 across = new(-along.Z, 0f, along.X);
+
+			// Where the round passes the axis, and how far across the line of fire it is there.
+			float ahead = new Vector3(axis.X - from.X, 0f, axis.Z - from.Z).Dot(along);
+			Vector3 at = from + (direction * (ahead / flatLength));
+			float side = new Vector3(at.X - axis.X, 0f, at.Z - axis.Z).Dot(across);
+			float sign = side >= 0f ? 1f : -1f;
+			Vector3 moved = at + (across * ((sign * want) - side));
+			direction = (moved - from).Normalized();
+		}
+
+		return direction;
+	}
+
 	/// <summary>
 	/// Intersects the segment <paramref name="from"/> → <paramref name="to"/> with
 	/// <paramref name="box"/>, its half extents grown by <paramref name="extraRadius"/> —
