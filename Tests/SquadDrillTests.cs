@@ -612,6 +612,9 @@ public class SquadDrillTests
 		/// <summary>Members, by index, that never fire: no shot from where they are.</summary>
 		public readonly HashSet<int> Silent = new();
 
+		/// <summary>Spots the squad's own members hold outside the drill: their cover and hide spots.</summary>
+		public Vector3[] SquadClaims = Array.Empty<Vector3>();
+
 		public Field(DrillMember[] members, IFactory factory = null, DrillTraits? traits = null)
 		{
 			Drill = new SquadDrill(new DrillPlanning(traits ?? Traits, factory));
@@ -648,7 +651,7 @@ public class SquadDrillTests
 			}
 
 			DrillPhase phase = Drill.Decide(squad, Tick, Order, Members, Memory, owner => !Dead.Contains(owner), Cover,
-				ReadOnlySpan<Vector3>.Empty);
+				ReadOnlySpan<Vector3>.Empty, SquadClaims);
 			if (Walk)
 			{
 				Step(squad, phase);
@@ -1023,6 +1026,245 @@ public class SquadDrillTests
 		}
 	}
 
+	// ---- paced (docs/ENGAGEMENT.md §4.5–§4.6, E4) ------------------------------------
+
+	/// <summary>
+	/// Every decision of a squad walking in until it rushes: the phase, the bound's serial,
+	/// and each holder's id and whether it covers, in unit id order.
+	/// </summary>
+	private static List<(DrillPhase Phase, int Serial, (ushort Id, bool Covers)[] Holders)> WalkIn(bool paced,
+		int riflemen = 6, bool gunner = true, bool reversed = false)
+	{
+		DrillMember[] members = Squad(riflemen, gunner, Point + new Vector3(0f, 0f, -30f));
+		if (reversed)
+		{
+			// Handed over in no particular order: the turns still go by unit id.
+			Array.Reverse(members);
+		}
+
+		var field = new Field(members);
+		field.See(3, Point + new Vector3(0f, 0f, 2f));
+		field.Drill.Paced = paced;
+		var decisions = new List<(DrillPhase, int, (ushort, bool)[])>();
+		for (int t = 0; t < SimConfig.TickRate * 60 && field.Drill.Board.PhaseOf(0) != DrillPhase.Rush; t += Interval)
+		{
+			DrillPhase phase = field.Decide();
+			var holders = Enumerable.Range(0, field.Members.Length).Select(field.Directive)
+				.Where(d => d.Task == DrillTask.Hold).OrderBy(d => d.UnitId).Select(d => (d.UnitId, d.Covers)).ToArray();
+			decisions.Add((phase, field.Drill.ContextOf(0).Intent.BoundSerial, holders));
+		}
+
+		return decisions;
+	}
+
+	[Theory]
+	[InlineData(6, true, false)]
+	[InlineData(7, true, false)]
+	[InlineData(7, true, true)]
+	[InlineData(4, false, false)]
+	[InlineData(5, false, false)]
+	public void Paced_HalfTheHoldersCoverABound_AndTheOtherHalfTheirHalfsNext(int riflemen, bool gunner, bool reversed)
+	{
+		var decisions = WalkIn(paced: true, riflemen, gunner, reversed);
+		var bounds = decisions.Where(d => d.Phase == DrillPhase.Bound && d.Holders.Length > 0).ToArray();
+		Assert.True(bounds.Select(d => d.Serial).Distinct().Count() >= 3, $"{bounds.Length} bounding decisions");
+
+		foreach (var (_, serial, holders) in bounds)
+		{
+			// At most half, rounded up: a lone holder covers every bound.
+			int covering = holders.Count(h => h.Covers);
+			Assert.InRange(covering, holders.Length / 2, (holders.Length + 1) / 2);
+			for (int h = 0; h < holders.Length; h++)
+			{
+				Assert.Equal(holders.Length == 1 || ((h + (serial >> 1)) & 1) == 0, holders[h].Covers);
+			}
+		}
+
+		// A member covers every other bound it holds through.
+		foreach (ushort id in bounds.SelectMany(d => d.Holders).Select(h => h.Id).Distinct())
+		{
+			var held = bounds.Where(d => d.Holders.Length > 1 && d.Holders.Any(h => h.Id == id))
+				.GroupBy(d => d.Serial).OrderBy(g => g.Key)
+				.Select(g => g.Last().Holders.First(h => h.Id == id).Covers).ToArray();
+			for (int k = 1; k < held.Length; k++)
+			{
+				Assert.NotEqual(held[k - 1], held[k]);
+			}
+		}
+	}
+
+	[Fact]
+	public void Paced_ALoneHolder_CoversEveryBound()
+	{
+		// Two riflemen: the halves leapfrog one apiece, so each bound has one holder, whatever
+		// the parity of its half's count.
+		var bounds = WalkIn(paced: true, riflemen: 2, gunner: false)
+			.Where(d => d.Phase == DrillPhase.Bound && d.Holders.Length == 1).ToArray();
+		Assert.Contains(bounds, d => ((d.Serial >> 1) & 1) == 0);
+		Assert.Contains(bounds, d => ((d.Serial >> 1) & 1) == 1);
+		Assert.All(bounds, d => Assert.True(d.Holders[0].Covers, $"serial {d.Serial}"));
+	}
+
+	[Fact]
+	public void Unpaced_EveryHolderCoversEveryBound()
+	{
+		var decisions = WalkIn(paced: false);
+		Assert.Contains(decisions, d => d.Phase == DrillPhase.Bound && d.Holders.Length > 1);
+		Assert.All(decisions, d => Assert.All(d.Holders, h => Assert.True(h.Covers)));
+	}
+
+	[Fact]
+	public void Paced_NoOneWhoDoesNotHold_IsKeptFromCovering()
+	{
+		Field field = Approaching();
+		field.Drill.Paced = true;
+		for (int t = 0; t < SimConfig.TickRate * 60 && field.Drill.Board.PhaseOf(0) != DrillPhase.Rush; t += Interval)
+		{
+			field.Decide();
+			Assert.All(Enumerable.Range(0, field.Members.Length).Select(field.Directive)
+				.Where(d => d.Task != DrillTask.Hold), d => Assert.True(d.Covers));
+		}
+	}
+
+	/// <summary>Five four-metre walls in a row 2 m apart, 4 m ahead of the squad: three slots behind each.</summary>
+	private static Field BehindARowOfWalls(bool paced)
+	{
+		Field field = Approaching();
+		field.Drill.Paced = paced;
+		field.Walk = false;
+		for (int w = -2; w <= 2; w++)
+		{
+			field.Wall(new Vector3(w * 6f, 0.5f, field.Members[1].Position.Z + 4f));
+		}
+
+		for (int i = 1; i < field.Members.Length; i++)
+		{
+			field.Fire(i, Point + new Vector3(0f, 0f, 2f));
+		}
+
+		Assert.Equal(DrillPhase.GoToGround, field.Decide());
+		return field;
+	}
+
+	[Fact]
+	public void Paced_TheSquadsSpots_AreFourMetresApart_AndAtMostTwoBehindABox()
+	{
+		Field field = BehindARowOfWalls(paced: true);
+		var spots = Enumerable.Range(0, field.Members.Length).Select(field.Directive).Where(d => d.HasSpot)
+			.Select(d => d.Spot).ToArray();
+		Assert.True(spots.Length >= 3, $"{spots.Length} spots");
+		for (int a = 0; a < spots.Length; a++)
+		{
+			for (int b = a + 1; b < spots.Length; b++)
+			{
+				Assert.True(Flat(spots[a], spots[b]) >= Formation.CoverSeparationMeters, $"{spots[a]} and {spots[b]}");
+			}
+		}
+
+		for (int box = 0; box < field.Cover.Count; box++)
+		{
+			Footprint footprint = field.Cover.FootprintOf(box);
+			Assert.True(spots.Count(s => footprint.DistanceTo(s) <= CoverBoard.AdjacentMeters) <= Formation.CoverPerBox);
+		}
+
+		// Unpaced, the same squad stands closer.
+		Field unpaced = BehindARowOfWalls(paced: false);
+		var near = Enumerable.Range(0, unpaced.Members.Length).Select(unpaced.Directive).Where(d => d.HasSpot)
+			.Select(d => d.Spot).ToArray();
+		Assert.Contains(near, a => near.Any(b => a != b && Flat(a, b) < Formation.CoverSeparationMeters));
+	}
+
+	[Fact]
+	public void Paced_ABlockHidingOnTwoFaces_TakesTwoOfTheSquad()
+	{
+		// A face holds at most eight slots 1.3 m apart, so 4 m apart no face takes more than
+		// two of a squad: the per-box limit tells only on a box that hides on two faces. A
+		// ten-metre block with the threat off its corner hides on its near face and its side;
+		// 4 m apart, three of the squad fit round it.
+		int OnTheBlock(bool paced)
+		{
+			var field = new Field(Squad(6, gunner: true, Point + new Vector3(0f, 0f, -30f)));
+			var threat = new Vector3(-25f, 0.5f, -40f);
+			field.See(3, threat);
+			field.Drill.Paced = paced;
+			field.Walk = false;
+			Assert.Equal(0, field.Cover.AddLevel(new Vector3(0f, 0.5f + (Sandbags.Y * 0.5f), -57f), 0f,
+				new Vector3(10f, Sandbags.Y, 10f)));
+			for (int i = 1; i < field.Members.Length; i++)
+			{
+				field.Fire(i, threat);
+			}
+
+			Assert.Equal(DrillPhase.GoToGround, field.Decide());
+			Footprint footprint = field.Cover.FootprintOf(0);
+			var spots = Enumerable.Range(0, field.Members.Length).Select(field.Directive)
+				.Where(d => d.HasSpot && footprint.DistanceTo(d.Spot) <= CoverBoard.AdjacentMeters)
+				.Select(d => d.Spot).ToArray();
+			if (paced)
+			{
+				Assert.All(spots, a => Assert.All(spots.Where(b => b != a),
+					b => Assert.True(Flat(a, b) >= Formation.CoverSeparationMeters)));
+			}
+
+			return spots.Length;
+		}
+
+		Assert.Equal(Formation.CoverPerBox, OnTheBlock(paced: true));
+		Assert.True(OnTheBlock(paced: false) > Formation.CoverPerBox);
+	}
+
+	[Fact]
+	public void Paced_ASquadMatesSpotOutsideTheDrill_KeepsTheDrillsSpotsFourMetresOff()
+	{
+		Field probe = BehindARowOfWalls(paced: true);
+		Vector3 taken = probe.Directive(1).Spot;
+
+		Field field = Approaching();
+		field.Drill.Paced = true;
+		field.Walk = false;
+		for (int w = -2; w <= 2; w++)
+		{
+			field.Wall(new Vector3(w * 6f, 0.5f, field.Members[1].Position.Z + 4f));
+		}
+
+		for (int i = 1; i < field.Members.Length; i++)
+		{
+			field.Fire(i, Point + new Vector3(0f, 0f, 2f));
+		}
+
+		field.SquadClaims = new[] { taken };
+		field.Decide();
+		Assert.All(Enumerable.Range(0, field.Members.Length).Select(field.Directive).Where(d => d.HasSpot),
+			d => Assert.True(Flat(d.Spot, taken) >= Formation.CoverSeparationMeters, $"{d.Spot}"));
+	}
+
+	[Fact]
+	public void Paced_OpenBoundPoints_AreFiveMetresApartAcrossTheAxis_NotThree()
+	{
+		float[] Gaps(bool paced)
+		{
+			Field field = Approaching();
+			field.Drill.Paced = paced;
+			field.Walk = false;
+			field.Decide();
+			field.Members[0].LastShotTick = field.Tick + (uint)Interval;
+			Assert.Equal(DrillPhase.Bound, field.Decide());
+
+			var moving = Enumerable.Range(1, 6).Where(i => field.Directive(i).Task == DrillTask.Bound).ToArray();
+			Assert.Equal(3, moving.Length);
+
+			// The offset each adds across the axis (+X here) to where it stands, in rank order.
+			return moving.Select(i => field.Directive(i).Spot.X - field.Members[i].Position.X).OrderBy(x => x)
+				.Zip(moving.Select(i => field.Directive(i).Spot.X - field.Members[i].Position.X).OrderBy(x => x).Skip(1),
+					(a, b) => b - a).ToArray();
+		}
+
+		Assert.All(Gaps(paced: true), g => Assert.Equal(Formation.OpenRankMeters, g, 1));
+		Assert.All(Gaps(paced: false), g => Assert.Equal(Traits.OpenRankMeters, g, 1));
+	}
+
+	private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+
 	[Fact]
 	public void TheSquadWalksIn_BoundByBound_AndAssaultsTheEnemyOnThePoint()
 	{
@@ -1358,13 +1600,14 @@ public class SquadDrillTests
 
 		/// <summary>One scan: what its drill tells it, and whether its order is onto the point.</summary>
 		public void Scan(DrillPhase phase, DrillTask task, Vector3? spot = null, bool covered = true, bool fires = true,
-			bool objective = true, SquadPhase squad = SquadPhase.Moving, Vector3? fireCover = null, Vector3? cover = null)
+			bool objective = true, SquadPhase squad = SquadPhase.Moving, Vector3? fireCover = null, Vector3? cover = null,
+			bool covers = true)
 		{
 			C.HasFireCoverPoint = fireCover.HasValue;
 			C.FireCoverPoint = fireCover ?? Vector3.Zero;
 			C.HasCoverPoint = cover.HasValue;
 			C.CoverPoint = cover ?? Vector3.Zero;
-			C.SenseDrill(phase, task, spot.HasValue, spot ?? Vector3.Zero, covered, fires, Aim, RushTo);
+			C.SenseDrill(phase, task, spot.HasValue, spot ?? Vector3.Zero, covered, fires, Aim, RushTo, covers);
 			C.Encode(new UnitSense
 			{
 				HealthFraction = 1f,
@@ -1496,6 +1739,43 @@ public class SquadDrillTests
 		unit.Scan(DrillPhase.SetBase, DrillTask.Hold, Short);
 		unit.Tick();
 		Assert.False(unit.C.Intent.Crouch);
+	}
+
+	[Theory]
+	[InlineData(DrillPhase.Bound)]
+	[InlineData(DrillPhase.Grenades)]
+	[InlineData(DrillPhase.Rush)]
+	public void AHolderResting_StaysDown_AndHoldsItsFireButForWhatIsOnTopOfIt(DrillPhase phase)
+	{
+		// docs/ENGAGEMENT.md §4.6: the half not covering this bound.
+		Squaddie unit = MovedOnto(DrillPhase.SetBase, DrillTask.Hold, Short);
+		unit.Scan(phase, DrillTask.Hold, Short, covers: false);
+		unit.Tick();
+		Assert.Equal(UnitGoal.DrillHold, unit.Goal);
+		Assert.False(unit.C.Intent.FireAt);
+		Assert.True(unit.C.Intent.HoldFire);
+		Assert.True(unit.C.Intent.Crouch);
+
+		// With a target of its own it still stays down: what it shoots is inside its rest range.
+		unit.HasTarget = true;
+		unit.Scan(phase, DrillTask.Hold, Short, covers: false);
+		unit.Tick();
+		Assert.True(unit.C.Intent.Crouch);
+		Assert.True(unit.C.Intent.HoldFire);
+		Assert.Equal(10f, unit.C.Traits.RestFireMeters);
+
+		// Its turn: it covers.
+		unit.HasTarget = false;
+		unit.Scan(phase, DrillTask.Hold, Short);
+		unit.Tick();
+		Assert.True(unit.C.Intent.FireAt);
+		Assert.False(unit.C.Intent.HoldFire);
+
+		// Between bounds it is no holder that rests: down, as every holder is.
+		unit.Scan(DrillPhase.SetBase, DrillTask.Hold, Short, covers: false);
+		unit.Tick();
+		Assert.False(unit.C.Intent.HoldFire);
+		Assert.True(unit.C.Intent.Crouch);
 	}
 
 	[Fact]

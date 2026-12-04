@@ -141,7 +141,8 @@ public partial class UnitManager
 	/// <summary>
 	/// Keeps a unit's spot against the query's threat while the box beside it
 	/// still hides it from there and it is still within reach; otherwise finds the
-	/// best one nobody else has. Returns false, and lets the claim go, when there is
+	/// best one nobody else has — under <c>--unit-pacing on</c>, apart from its squad
+	/// (<see cref="FindUnitCover"/>). Returns false, and lets the claim go, when there is
 	/// none. A kept spot is what stops a squad shuffling between walls every scan.
 	/// </summary>
 	private bool UpdateUnitCover(Unit unit, in CoverQuery query, out CoverSpot spot)
@@ -156,7 +157,7 @@ public partial class UnitManager
 			}
 		}
 
-		if (Cover.TryFindSpot(query, CoverClaims(unit, unit.Team), out spot))
+		if (FindUnitCover(unit, query, out spot))
 		{
 			unit.HasCoverSpot = true;
 			unit.CoverSpot = spot.Position;

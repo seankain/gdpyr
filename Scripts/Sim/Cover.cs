@@ -93,6 +93,20 @@ public struct CoverQuery
 	/// the box's end — along the line the fire is coming down (docs/TACTICS.md §5.1).
 	/// </summary>
 	public bool StaySameSide;
+
+	/// <summary>
+	/// For a seeker in a squad (docs/ENGAGEMENT.md §4.5): a spot this near a squad-mate's
+	/// claimed spot is not taken. Anyone else's claim excludes
+	/// <see cref="CoverBoard.ClaimMeters"/>, and so does a squad-mate's while this is no more
+	/// than that. Zero for none: a ground bot's query.
+	/// </summary>
+	public float SquadSeparationMeters;
+
+	/// <summary>
+	/// For a seeker in a squad: no box that already has this many squad-mates' claims
+	/// beside it (within <see cref="CoverBoard.AdjacentMeters"/> of it). Zero for no limit.
+	/// </summary>
+	public int SquadPerBox;
 }
 
 /// <summary>A place to stand behind one cover box.</summary>
@@ -508,17 +522,37 @@ public sealed class CoverBoard
 	/// and the earlier slot, so the answer is the same every time.
 	/// </summary>
 	public bool TryFindSpot(in CoverQuery query, ReadOnlySpan<Vector3> claimed, out CoverSpot spot) =>
-		Search(query, claimed, default, out spot);
+		Search(query, claimed, default, default, out spot);
+
+	/// <summary>
+	/// <see cref="TryFindSpot(in CoverQuery, ReadOnlySpan{Vector3}, out CoverSpot)"/> for a seeker in a
+	/// squad (docs/ENGAGEMENT.md §4.5): <paramref name="squad"/> is its squad-mates' claimed
+	/// spots, kept <see cref="CoverQuery.SquadSeparationMeters"/> from and counted against
+	/// <see cref="CoverQuery.SquadPerBox"/>; <paramref name="claimed"/> is everyone else's.
+	/// </summary>
+	public bool TryFindSpot(in CoverQuery query, ReadOnlySpan<Vector3> claimed, ReadOnlySpan<Vector3> squad,
+		out CoverSpot spot) =>
+		Search(query, claimed, squad, default, out spot);
 
 	/// <summary>
 	/// Up to <paramref name="spots"/>.Length spots for one query, best first, each at
 	/// least <see cref="ClaimMeters"/> from the others and from
 	/// <paramref name="claimed"/>: how many bodies a place can hide from one threat.
 	/// </summary>
-	public int FindSpots(in CoverQuery query, ReadOnlySpan<Vector3> claimed, Span<CoverSpot> spots)
+	public int FindSpots(in CoverQuery query, ReadOnlySpan<Vector3> claimed, Span<CoverSpot> spots) =>
+		FindSpots(query, claimed, default, spots);
+
+	/// <summary>
+	/// <see cref="FindSpots(in CoverQuery, ReadOnlySpan{Vector3}, Span{CoverSpot})"/> for a seeker in a squad, as
+	/// <see cref="TryFindSpot(in CoverQuery, ReadOnlySpan{Vector3}, ReadOnlySpan{Vector3}, out CoverSpot)"/>: the
+	/// spots are choices for one body, so they are kept apart from each other by
+	/// <see cref="ClaimMeters"/> alone.
+	/// </summary>
+	public int FindSpots(in CoverQuery query, ReadOnlySpan<Vector3> claimed, ReadOnlySpan<Vector3> squad,
+		Span<CoverSpot> spots)
 	{
 		int found = 0;
-		while (found < spots.Length && Search(query, claimed, spots[..found], out CoverSpot spot))
+		while (found < spots.Length && Search(query, claimed, squad, spots[..found], out CoverSpot spot))
 		{
 			spots[found++] = spot;
 		}
@@ -526,8 +560,11 @@ public sealed class CoverBoard
 		return found;
 	}
 
-	private bool Search(in CoverQuery query, ReadOnlySpan<Vector3> claimed, ReadOnlySpan<CoverSpot> taken,
-		out CoverSpot best)
+	/// <summary>Whether <paramref name="at"/>, with <paramref name="radiusMeters"/> round it, is inside any box on the board, measured flat.</summary>
+	public bool IsInside(Vector3 at, float radiusMeters) => IsInsideOther(-1, at, MathF.Max(radiusMeters, 0f));
+
+	private bool Search(in CoverQuery query, ReadOnlySpan<Vector3> claimed, ReadOnlySpan<Vector3> squad,
+		ReadOnlySpan<CoverSpot> taken, out CoverSpot best)
 	{
 		best = default;
 		best.Object = -1;
@@ -536,6 +573,7 @@ public sealed class CoverBoard
 		float search = MathF.Max(query.SearchMeters, 0f);
 		float body = MathF.Max(query.BodyRadiusMeters, 0f);
 		float fromThreat = Flat(query.From, query.Threat);
+		float separation = MathF.Max(query.SquadSeparationMeters, ClaimMeters);
 
 		for (int i = 0; i < Capacity; i++)
 		{
@@ -546,6 +584,11 @@ public sealed class CoverBoard
 
 			Footprint footprint = FootprintOf(i);
 			if (footprint.DistanceTo(query.From) > search + body + GapMeters)
+			{
+				continue;
+			}
+
+			if (query.SquadPerBox > 0 && SquadBeside(footprint, squad) >= query.SquadPerBox)
 			{
 				continue;
 			}
@@ -604,7 +647,8 @@ public sealed class CoverBoard
 					}
 
 					float score = walk + (RetreatWeight * MathF.Max(range - fromThreat, 0f));
-					if (score >= bestScore || IsClaimed(at, claimed, taken) || IsInsideOther(i, at, body))
+					if (score >= bestScore || IsClaimed(at, claimed, taken) || IsNear(at, squad, separation)
+						|| IsInsideOther(i, at, body))
 					{
 						continue;
 					}
@@ -972,6 +1016,33 @@ public sealed class CoverBoard
 		}
 
 		return false;
+	}
+
+	/// <summary>Whether any of <paramref name="spots"/> is nearer <paramref name="at"/> than <paramref name="meters"/>, measured flat.</summary>
+	private static bool IsNear(Vector3 at, ReadOnlySpan<Vector3> spots, float meters)
+	{
+		float near = meters * meters;
+		for (int c = 0; c < spots.Length; c++)
+		{
+			if (FlatSquared(at, spots[c]) < near)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>How many of a squad's claimed spots are beside a box: within <see cref="AdjacentMeters"/> of its footprint.</summary>
+	private static int SquadBeside(in Footprint footprint, ReadOnlySpan<Vector3> squad)
+	{
+		int count = 0;
+		for (int c = 0; c < squad.Length; c++)
+		{
+			count += footprint.DistanceTo(squad[c]) <= AdjacentMeters ? 1 : 0;
+		}
+
+		return count;
 	}
 
 	private static bool IsClaimed(Vector3 at, ReadOnlySpan<Vector3> claimed, ReadOnlySpan<CoverSpot> taken)

@@ -426,7 +426,7 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.HitToken, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.DrillCover, AgentEventSchema.Last);
 	}
 
 	[Fact]
@@ -452,6 +452,20 @@ public class AgentEventTests
 		Assert.Contains("hit_token", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
 		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.HitToken).ToArray()[..7],
 			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["hit_token"]);
+	}
+
+	[Fact]
+	public void DrillCover_IsAppendedAs40_AfterHitToken()
+	{
+		// docs/ENGAGEMENT.md §5 E4.
+		Assert.Equal(40, (int)AgentEventKind.DrillCover);
+		Assert.Equal("drill_cover", AgentEventSchema.NameOf(AgentEventKind.DrillCover));
+		Assert.Equal(new[] { "squad", "serial", "holders", "fired", "over", "covering" },
+			AgentEventSchema.FieldsOf(AgentEventKind.DrillCover).ToArray());
+		Assert.Equal("fired", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("drill_cover"));
+		Assert.Contains("drill_cover", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.DrillCover).ToArray(),
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["drill_cover"]);
 	}
 
 	[Fact]

@@ -127,6 +127,7 @@ def pacing_measures(events):
         own = [e["t"] for e in unit_throws if e["thrower"] == thrower]
         own_gaps += [(b - a) / TICK_RATE for a, b in zip(own, own[1:])]
     tokens = [e for e in events if e["event"] == "hit_token"]
+    covers = [e for e in events if e["event"] == "drill_cover"]
     given = [e for e in tokens if e["act"] == 1]
     return {
         "lives under unit fire": len(lives),
@@ -169,6 +170,11 @@ def pacing_measures(events):
         "first contacts with a group over 3": sum(1 for e in first if e["largest_group"] > 3),
         "nearest squad-mate at first contact, mean m": statistics.mean(first_nearest) if first_nearest else None,
         "nearest squad-mate while engaged, mean m (each second)": statistics.mean(nearest) if nearest else None,
+        "nearest squad-mate at first contact, min m (E4)": min(first_nearest, default=None),
+        "drill bounds with holders (E4)": len(covers),
+        "drill bounds, most holders firing beyond half (E4)": max((e["over"] for e in covers), default=None),
+        "drill bounds, holders firing / holders (E4)": ratio(sum(e["fired"] for e in covers),
+                                                             sum(e["holders"] for e in covers)),
     }
 
 

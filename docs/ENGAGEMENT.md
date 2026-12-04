@@ -1,8 +1,8 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E3 built (§5): the `--unit-pacing` switch, the counters and the baseline at
-`df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, and grenade
-rationing, under `--unit-pacing on`.** Planned from the code at
+Status: **E0–E4 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+`df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
+rationing, and spacing, under `--unit-pacing on`.** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -594,8 +594,8 @@ threefold, and no tick has more than *K* units holding a token on one player.
     aims as before; `AssignHitTokens` and `NoteTokenlessHit` return at once. Off, the 35 m
     scenario's rounds, hits and near misses equal E1's off run's in every seed, and the node's
     hits per round are E0's (0.111, 0.092–0.123); its near misses per hit are 4.36
-    (3.4–4.88) against E0's 4.46 (3.70–4.88). The suite under off at this commit is still to be
-    run; it is recorded with E0's and E1's.
+    (3.4–4.88) against E0's 4.46 (3.70–4.88). The suite under off at this commit is recorded
+    with E1's and E3's, at the end of E3.
   - **Cost.** One pass over the units a tick for the tokens. Each ring round makes one capsule
     test, plus the fall's integration to the target (about 60 steps at 39 m). A round at a place
     makes one height test a ground player, and works out the fall only for a player whose head
@@ -717,7 +717,7 @@ threefold, and no tick has more than *K* units holding a token on one player.
     `ThrowAtHidden` claimed before E3 and still does. Off, `pacing_grenade_rationing` is E0's
     stationary fight: six grenades within 0.15 s of the first sight, and the seat killed by rifle
     fire 2.70–2.77 s after it (E0: 2.7–2.8 s). `tactics_grenade_behind_wall` is the same on and off,
-    tick for tick. The suite under off at this commit is recorded with E1's and E2's.
+    tick for tick. The suite under off at this commit is recorded with E1's and E2's, below.
   - **Left open.** Under on, a unit throws on the first scan that sees the seat, before E1's
     reaction time lets a round go: the reaction time holds the trigger only. At 25 m that one
     grenade kills the seat 3 s later in every seed. §4.6 lists first fire and grenades
@@ -727,6 +727,24 @@ threefold, and no tick has more than *K* units holding a token on one player.
     `pacing_grenade_rationing`, as E2's are, rather than in the E0 scenario, which stays the
     baseline. `GrenadeSim.ShouldThrow` is unchanged: the rationing sits around it, in
     `AiReady`'s wait, the claims and the board.
+  - **The suites of E1–E3**, `--unit-pacing off`, one scenario at a time, each at its phase's
+    commit, compared with the baseline's above by assertion. None of the three fails an
+    assertion the baseline passed, outside the pacing scenarios.
+
+    | | E1 (`dc9a217`) | E2 (`2add057`) | E3 (`0947a13`) |
+    |---|---|---|---|
+    | scenarios · pass · fail · refused | 81 · 72 · 8 · 1 | 82 · 71 · 10 · 1 | 83 · 71 · 11 · 1 |
+    | the baseline's eight | seven, on the same assertions; `htn_squad_retreats` passes (3 of 4 seeds) | all eight, on the same assertions | all eight, on the same assertions |
+    | pacing scenarios that need on, failing off | `pacing_fire_discipline`, `pacing_reaction_to_fire` | E1's two and `pacing_hit_tokens` | E2's three and `pacing_grenade_rationing` |
+
+    Two of the eight move with the start tick (E3, above). `htn_squad_retreats` retreats in 1, 3, 1
+    and 1 of 4 seeds at the baseline, E1, E2 and E3. `htn_locker_runner_kit` fails at each commit, on
+    values that differ: at the baseline, E1 and E3 the runner took no kit in seed 1; at E2, starting
+    on tick 4 against the baseline's 3, it took one in seed 1 and none in seed 2. The kit it took
+    reports a primary of 25, `WeaponCatalog.PumpHesh`, the launcher kit's receiver since Loadout
+    v2 LR2 (`b89e26a`); the scenario's `events.kit.primary.min == 4` was written before LR2, so
+    it fails whenever a kit is taken. That is the scenario's, not E2's: off, E2 takes the path
+    it took before (above). It is left as it is, with the other seven.
 
 ### E4 — Spacing (1.5 days)
 
@@ -735,6 +753,143 @@ per-box tests in `CoverTests`; the holders' parity in `SquadDrillTests`. Done wh
 `pacing_squad_takes_node`, the largest group within 5 m at first contact is at most 3, the mean
 distance to the nearest squad-mate while engaged is at least 4 m, at most half the holders fire in
 any one bound, and `tactics_move_to_node` still captures in every seed.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4624 passed, 0 failed (4592 at E3; 32 new: 11 in `FormationTests`, 15 in
+    `SquadDrillTests`, 4 in `CoverTests`, 1 in `UnitHtnTests` and 1 in `AgentEventTests`).
+    `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors. Of three full runs in this tree, one
+    failed two allocation tests, `HtnDebugTests.PlanningWithHistory_AllocatesNothingOnTheTick`
+    (E3 saw it fail once in five) and
+    `MarksmanTests.PeekingAndMovingOn_AllocatesNothingOnTheTick_WithThePooledFactory`; both
+    passed alone and in the other two runs.
+  - **What is built.**
+    - `Formation` (new, `Scripts/Sim/Formation.cs`), pure. One axis per squad, from its census
+      centroid to the point it walks to. A member's rank is its place across that axis
+      (`SquadCensus.AcrossRank`: the squad-mates further to the left, ties to the lower id), and
+      its lane runs parallel to the axis at `Offset(rank, count, …)`, `FormationMeters` (5 m)
+      from the next. A member walks to the point on its lane `LeadMeters` (10 m) beyond
+      whichever is further on of itself and the centroid, and never past the line across the
+      shared point: the squad spreads in its first steps, not at the end of its walk, and no
+      member turns back to reach its lane. `TryPlace` gives a member with a post of its own
+      (`TakePoint`'s `ObjectivePost`) that post once it is within the lead of the point's line.
+      `Allows` drops a lane's point inside a cover box, with the body's radius round it, or
+      outside a leashed unit's leash.
+    - The unit domain marks a walk as one in formation (`UnitIntent.Formation`,
+      `FormationPoint`, the shared point): `Advance`, `Support`, `TakePoint` and `EngageFocus`'s
+      walk towards its target. The engine (`UnitManager.Formation.cs`, `InFormation`) puts the
+      walk on the unit's lane for a unit on foot, its micro-autonomy on, of a board squad of two
+      or more, under the switch. A dropped point leaves the walk as it was.
+    - `CoverQuery.SquadSeparationMeters` and `SquadPerBox`, and `CoverBoard.TryFindSpot` and
+      `FindSpots` overloads that take the squad's claims apart from everyone else's: a
+      squad-mate's claim excludes 4 m, anyone else's `ClaimMeters` (1.1 m), and a box with two
+      squad-mates' claims beside it (within `AdjacentMeters`, 1.5 m, of its footprint) is
+      skipped. The unit's own cover search (`FindUnitCover`) and the drill's ground and bound
+      spots (`SquadDrill.Paced`) pass them under the switch. Ground bots' queries pass neither.
+    - The drill, paced: open bound points `Formation.OpenRankMeters` (5 m) apart across the
+      axis, the trait's 3 m otherwise. `DrillDirective.Covers`: in the bound, the grenades and
+      the rush, holder `h` in unit-id order covers when `h` and its half's bound count have one
+      parity. A holder that does not cover (`UnitContext.DrillCovers` false) holds its fire
+      (`HoldFire`) at anything beyond `RestFireMeters` (10 m, a new trait) and stays crouched.
+    - `drill_cover` (40) on the stream: a squad, a bound serial, its holders, how many fired
+      while holding, how many fired beyond half (`over`), and how many were told to cover. A
+      holder's rounds count from one scan (`UnitTargetRefreshTicks`) after the decision it was
+      first seen holding on, and only while it still holds. The first build counted from the
+      decision on, into the rush, and reported 5 of 8 holders firing in one rush: it counted
+      rounds fired in the scan before a holder read that it rests, and after it had started to
+      rush. `baseline.py` reads the record.
+    - `[pacing] formation` on the server log, every 30 s while it grows: the unit-ticks whose
+      walk was put on a lane, and those whose lane's point was dropped.
+  - **The tests test something.** Thirty-nine rules were removed one at a time: the offset's
+    spacing, centring, clamp and direction; the lane's lead, where it is measured from, its stop
+    at the point's line and its offset; a member's own post; the box and the leash; the rank's
+    order, its ties and its squad; the cover search's separation, its squad claims, its per-box
+    limit, that limit's bound and what counts as beside a box; the drill's open rank, its
+    separation, its per-box limit and the engine's squad claims; the holders' turns (all
+    covering, the serial for the half's count, a lone holder, which half first, the unit-id
+    order, and unpaced); a resting holder's fire, its crouch and its 10 m; and each of the four
+    walks in formation. Each failed at least one of the 381 tests of `FormationTests`,
+    `CoverTests`, `SquadDrillTests`, `UnitHtnTests` and `SquadCensusTests`
+    (`docs/engagement/e4-mutations.txt`), except two in the first run, and a test was added for
+    each (383 tests). *The drill's per-box limit*: no test had a box that could take three of a
+    squad 4 m apart (below); the new test has a ten-metre block with the threat off its corner.
+    *A lone holder*: no test had a bound with one holder on an odd half's count; the new test
+    has two riflemen, whose halves leapfrog one apiece.
+  - **Decisions settled.**
+    - *The formation's axis*: one per squad, from its census centroid to the shared point, as
+      recommended. Lanes are parallel, so they never cross. A member's walk onto its lane can
+      cross a neighbour's when they start at different depths: the rank is the order across the
+      axis, not along it. `FormationTests` checks members abreast, which never cross.
+    - *`FormationMeters`*: 5 m.
+    - *A dropped offset*: the walk goes to the shared point (the unit's own point), as before; no
+      other slot is searched for. In `pacing_squad_spacing` a lane's point was computed on 4,864,
+      5,113 and 4,979 unit-ticks a seed and dropped on 221, 138 and 137 (4.5 %, 2.7 %, 2.8 %).
+    - *`SquadSeparationMeters`*: 4 m. *`OpenRankMeters`*: 5 m. *`SquadPerBox`*: 2. A face holds
+      slots 1.3 m apart, at most eight (`SlotSpacingMeters`, `MaxSlotsPerFace`): 4 m apart, a
+      4 m sandbag wall's face (three slots) takes one of a squad, a face of about 6 m or more
+      takes two, and no face takes three. The per-box limit tells only on a box that hides on
+      two faces.
+    - *Holders' parity*: the half's own bound count, not the serial: with two halves
+      leapfrogging, each half holds on every other serial, so the serial's parity would pick the
+      same holders every time; its count is `BoundSerial >> 1`. A lone holder covers every bound.
+      Of an odd number the larger half covers first (count 0, holders 0, 2, 4, …). Half is
+      rounded up: `over` counts holders firing beyond `(holders + 1) / 2`.
+    - *A resting holder* fires at a threat within `RestFireMeters` (10 m), as a unit holding its
+      fire does within `HoldFireMeters`: the parity rests its fire, not its life.
+    - *A person's units with micro-autonomy on*: the same spacing (E-D7). `SpacesSquad` reads the
+      switch, the unit's autonomy and its board squad, not its owner.
+    - *`WaitForSquad`*: no formation. Without staging it holds, so it walks nowhere; with
+      staging it walks to its staging point, which E5 gives posts of their own.
+  - **Scenarios**, seeds 1–3 each. `pacing_squad_spacing` is new: `pacing_squad_takes_node` with
+    `unit_pacing` on and E4's claims. The E0 scenario stays E0's baseline, run off. The columns
+    are from one build.
+
+    | `pacing_squad_spacing` | on | off |
+    |---|---|---|
+    | largest group within 5 m at first contact | 2, every seed | 7, every seed |
+    | nearest squad-mate at first contact, m | 6.21, 6.2, 7.0 | 2.68, 2.65, 2.47 |
+    | nearest squad-mate while engaged, mean m (each second) | 9.22–10.1 | 6.2–6.24 |
+    | stretches of covering fire (a serial each) · holders firing / holders | 4 · 1/4, 2/4, 4/8, 4/8, every seed | 3 · 3/4, 4/4, 8/8, every seed |
+    | the seats' deaths after the round starts, s · by | 12.4–12.7 and 20.5–20.7 · the grenades (108–135) | 7.9–8.2 and 8.6–8.7 · rifle fire (43 a hit) |
+    | the node taken by the strategist, s | 29.3–29.7 | 27.2–27.4 |
+
+    `pacing_squad_spacing` passes on, and fails off on the group, the nearest squad-mate and
+    the holders. On, the second record under serial 3 is a second grenades phase, entered from
+    holding the point without a new bound. The node is taken 2 s later on than off: the seats
+    live 4.5 and 12 s longer, under E1–E3.
+
+    `tactics_move_to_node` under on captures the node in 3 of 3 seeds, at 20.3 s, and has no
+    assault phase in any, as off. It fails a second claim under on: units kill at least 5 ground
+    bots in half the seeds. That claim fails under on at E3 as well. At `84fded5` (E3) and at
+    E4 both runs started on the same ticks, so each seed is one fight at both commits until E4's
+    first difference:
+
+    | `tactics_move_to_node`, on | E3 (`84fded5`) | E4 |
+    |---|---|---|
+    | ground bots killed by units, seeds 1 · 2 · 3 | 3 · 4 · 8 | 2 · 2 · 1 |
+    | units lost (of 7) | 7 · 7 · 7 | 7 · 7 · 7 |
+    | the last unit lost, s | 35.9 · 61.3 · 97.8 | 81.0 · 56.1 · 34.6 |
+
+    Under both, the ground bots counter-attack after the capture. At E3 one hand grenade or HESH
+    round killed two or three units on one tick five times, in every seed; at E4 once, a hand
+    grenade killing three in seed 2. Three runs at one start tick are three fights, not a
+    distribution; whether spacing costs the squad its defence of a node is for E5's permutation test over the
+    bot-only rounds and E8's playtests.
+  - **Off is unchanged.** With the switch off `SpacesSquad` is false, so a walk ends where it
+    did and a cover search takes the old overload; the drill is not `Paced`, so its claims are
+    merged as before, its open rank is the trait's and every holder covers. `drill_cover` is
+    counted off as on: off, every holder is told to cover, and all of them fired in the rush.
+  - **Differences from the plan above.**
+    - *The claims are in a scenario of their own*, `pacing_squad_spacing`, as E2's and E3's are;
+      `pacing_squad_takes_node` stays E0's baseline, run off.
+    - *The nearest squad-mate is claimed at first contact*, at least 4 m in every seed, not as
+      the mean while engaged: that mean is 6.2 m off, above the plan's 4 m, so it would not tell
+      on from off.
+    - *The lane is ahead of the squad, not at the shared point*: an offset added to the shared
+      point alone brings the squad together on the way and spreads it at the end.
+    - *`TakePoint`* goes to its post within `LeadMeters` of the point's line, rather than "before
+      it is near its post".
+    - *New on the stream*: `drill_cover` (40). The engine counts the holders' rounds, not the
+      drill.
 
 ### E5 — Fire teams on separate axes (2 days)
 

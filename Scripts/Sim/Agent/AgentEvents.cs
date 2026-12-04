@@ -182,6 +182,15 @@ public enum AgentEventKind : byte
 	/// <c>--bot-ai htn</c> only.
 	/// </summary>
 	HitToken = 39,
+
+	/// <summary>
+	/// A board squad's drill finished a stretch of one bound's covering fire — a bound, the
+	/// grenades or the rush under one bound serial (docs/ENGAGEMENT.md §4.6): its holders, how
+	/// many it told to cover, and how many fired a round while holding. Under
+	/// <c>--unit-pacing on</c> half the holders rest each bound, so at most half of them,
+	/// rounded up, fire. <c>--bot-ai htn</c> only.
+	/// </summary>
+	DrillCover = 40,
 }
 
 /// <summary>
@@ -379,6 +388,10 @@ public static class AgentEventSchema
 		// 1 took a token, 0 gave one up, 2 hit the player with a bullet while it held no token
 		// on them.
 		new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act", "" },             // HitToken
+		// The board squad's slot, the bound's serial, the members that held in it, how many
+		// of them fired a round while holding, how many of those beyond half the holders
+		// rounded up (0 when at most half fired), and how many it told to cover.
+		new[] { "squad", "serial", "holders", "fired", "over", "covering" },                     // DrillCover
 	};
 
 	private static readonly string[] Kinds =
@@ -390,6 +403,7 @@ public static class AgentEventSchema
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
+		"drill_cover",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>

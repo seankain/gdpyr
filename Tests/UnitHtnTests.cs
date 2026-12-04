@@ -1220,6 +1220,48 @@ public class UnitHtnTests
 	}
 
 	[Fact]
+	public void TheWalksASquadMakesTogether_AreInFormation_ToThePointTheyShare()
+	{
+		// docs/ENGAGEMENT.md §4.5: the engine spreads them across the way under --unit-pacing on.
+		Squaddie taking = TakingThePoint(Anchor);
+		taking.Tick();
+		Assert.Equal(UnitGoal.TakePoint, taking.Goal);
+		Assert.True(taking.C.Intent.Formation);
+		Assert.Equal(Objective, taking.C.Intent.FormationPoint);
+		Assert.Equal(Objective + PostOffset, taking.C.Intent.Point);
+
+		Squaddie advancing = Ordered(OrderKind.Attack, Objective);
+		advancing.Tick();
+		Assert.Equal(UnitGoal.Advance, advancing.Goal);
+		Assert.True(advancing.C.Intent.Formation);
+		Assert.Equal(advancing.C.Intent.Point, advancing.C.Intent.FormationPoint);
+
+		advancing.See(new Vector3(10f, 1f, 50f));
+		advancing.Tick();
+		Assert.Equal(UnitGoal.EngageFocus, advancing.Goal);
+		Assert.True(advancing.C.Intent.Formation);
+		Assert.Equal(advancing.C.AdvancePoint, advancing.C.Intent.FormationPoint);
+
+		Squaddie supporting = Ordered(OrderKind.Attack, Objective);
+		supporting.C.HasSupport = true;
+		supporting.C.SupportPoint = new Vector3(30f, 0.5f, 70f);
+		supporting.Sense(UnitFact.FriendEngaged, true);
+		supporting.Tick();
+		Assert.Equal(UnitGoal.Support, supporting.Goal);
+		Assert.True(supporting.C.Intent.Formation);
+		Assert.Equal(supporting.C.SupportPoint, supporting.C.Intent.FormationPoint);
+
+		// Waiting at its staging point, it gathers there: no formation.
+		Squaddie waiting = Ordered(OrderKind.Attack, Objective);
+		waiting.C.HasStaging = true;
+		waiting.C.StagingPoint = new Vector3(0f, 0.5f, 50f);
+		waiting.Sense(UnitFact.SquadPhase, SquadPhase.Gathering);
+		waiting.Tick();
+		Assert.Equal(UnitGoal.WaitForSquad, waiting.Goal);
+		Assert.False(waiting.C.Intent.Formation);
+	}
+
+	[Fact]
 	public void SomethingSeenOnTheWay_DoesNotStopIt_OrPullItOff()
 	{
 		// docs/HTN_BOTS.md §5.3: a squad sent at the far node stood 50-60 m short of it

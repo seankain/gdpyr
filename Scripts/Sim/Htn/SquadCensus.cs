@@ -37,6 +37,7 @@ public sealed class SquadCensus
 	/// <summary>The units this count found, and their squads. Packed at the front.</summary>
 	private readonly ushort[] _memberUnit;
 	private readonly byte[] _memberSquad;
+	private readonly Vector3[] _memberPosition;
 	private int _members;
 
 	/// <summary>The targets members hold: squad, owner and how many of its members hold it. Packed.</summary>
@@ -59,6 +60,7 @@ public sealed class SquadCensus
 
 		_memberUnit = new ushort[members];
 		_memberSquad = new byte[members];
+		_memberPosition = new Vector3[members];
 		_targetSquad = new byte[members];
 		_targetOwner = new int[members];
 		_targetCount = new int[members];
@@ -100,6 +102,7 @@ public sealed class SquadCensus
 
 		_memberUnit[_members] = unitId;
 		_memberSquad[_members] = (byte)squad;
+		_memberPosition[_members] = position;
 		_members++;
 
 		_alive[squad]++;
@@ -203,6 +206,42 @@ public sealed class SquadCensus
 		}
 
 		return found ? rank : -1;
+	}
+
+	/// <summary>
+	/// A unit's place in its squad across an axis (docs/ENGAGEMENT.md §4.5), 0 to
+	/// <see cref="AliveIn"/> − 1: how many of the squad's counted units stand further
+	/// against <paramref name="across"/>, measured flat, ties to the lower id. Lanes in
+	/// this order keep neighbours neighbours (<see cref="Formation"/>). -1 for a unit not
+	/// counted.
+	/// </summary>
+	public int AcrossRank(int squad, ushort unitId, Vector3 across)
+	{
+		int self = -1;
+		for (int i = 0; i < _members && self < 0; i++)
+		{
+			self = _memberSquad[i] == squad && _memberUnit[i] == unitId ? i : -1;
+		}
+
+		if (self < 0)
+		{
+			return -1;
+		}
+
+		float mine = (_memberPosition[self].X * across.X) + (_memberPosition[self].Z * across.Z);
+		int rank = 0;
+		for (int i = 0; i < _members; i++)
+		{
+			if (i == self || _memberSquad[i] != squad)
+			{
+				continue;
+			}
+
+			float theirs = (_memberPosition[i].X * across.X) + (_memberPosition[i].Z * across.Z);
+			rank += theirs < mine || (theirs == mine && _memberUnit[i] < unitId) ? 1 : 0;
+		}
+
+		return rank;
 	}
 
 	private bool InRange(int squad) => squad >= 0 && squad < _alive.Length;

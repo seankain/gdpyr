@@ -233,6 +233,7 @@ public partial class UnitManager
 		}
 
 		CountSquadSpacing(tick);
+		ReportFormation(tick);
 	}
 
 	/// <summary>Each board squad with a member engaging: on its first contact, then once a second.</summary>
@@ -280,6 +281,7 @@ public partial class UnitManager
 	/// <summary>A new round: nobody has been fired at, and no squad has met anybody.</summary>
 	private void ResetPacing()
 	{
+		ReportFormation(0, reset: true);
 		_fireTaken.Clear();
 		_volleys.Clear();
 		_squadContacts.Clear();

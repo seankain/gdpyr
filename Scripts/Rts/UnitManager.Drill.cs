@@ -22,6 +22,7 @@ public partial class UnitManager
 	private readonly DrillMember[] _drillMembers = new DrillMember[SimConfig.MaxUnits];
 	private readonly ushort[] _drillUnits = new ushort[SimConfig.MaxUnits];
 	private readonly Vector3[] _drillClaims = new Vector3[SquadDrill.ClaimCapacity];
+	private readonly Vector3[] _drillSquadClaims = new Vector3[SquadDrill.ClaimCapacity];
 	private readonly DrillPhase[] _drillPhases = new DrillPhase[SquadBoard.DefaultSquads];
 
 	/// <summary>One gunner's places in a drill, in the drill's order: the threat point first, or after the lift where it shifts to.</summary>
@@ -38,6 +39,7 @@ public partial class UnitManager
 	private void RunDrills(uint tick)
 	{
 		ContactMemory memory = CombatManager.Instance?.Visibility?.Contacts;
+		_drill.Paced = PacesFire;
 		for (int s = 0; s < Squads.Capacity && s < _drillPhases.Length; s++)
 		{
 			if (!_drill.IsDue(s, tick))
@@ -48,9 +50,11 @@ public partial class UnitManager
 			Squad squad = Squads.At(s);
 			DrillOrder order = DrillOrderOf(squad);
 			int count = order.Drills ? GatherDrillMembers(s, tick) : 0;
-			ReadOnlySpan<Vector3> claims = order.Drills ? DrillClaims(count) : ReadOnlySpan<Vector3>.Empty;
+			ReadOnlySpan<Vector3> mates = ReadOnlySpan<Vector3>.Empty;
+			ReadOnlySpan<Vector3> claims = order.Drills ? DrillClaims(count, out mates) : ReadOnlySpan<Vector3>.Empty;
 			DrillPhase phase = _drill.Decide(s, tick, order, _drillMembers.AsSpan(0, count), memory, IsAlivePlayer, Cover,
-				claims);
+				claims, mates);
+			CountDrillCover(s, tick, phase);
 
 			for (int i = 0; i < count; i++)
 			{
@@ -156,13 +160,14 @@ public partial class UnitManager
 
 	/// <summary>
 	/// The spots the rest of the side has taken, for one squad's searches: every other unit's
-	/// cover spot, hide spot and drill spot, and its own members' cover and hide spots — their
-	/// drill spots are the drill's to keep apart.
+	/// cover spot, hide spot and drill spot; and apart, in <paramref name="mates"/>, its own
+	/// members' cover and hide spots — their drill spots are the drill's to keep apart.
 	/// </summary>
-	private ReadOnlySpan<Vector3> DrillClaims(int members)
+	private ReadOnlySpan<Vector3> DrillClaims(int members, out ReadOnlySpan<Vector3> mates)
 	{
 		int count = 0;
-		for (int i = 0; i < _ordered.Count && count < _drillClaims.Length - 2; i++)
+		int owned = 0;
+		for (int i = 0; i < _ordered.Count; i++)
 		{
 			Unit unit = _ordered[i];
 			if (!unit.IsAlive || unit.Team != Team.Strategist)
@@ -170,22 +175,26 @@ public partial class UnitManager
 				continue;
 			}
 
-			if (unit.HasCoverSpot)
+			bool member = IsDrillMember(unit.UnitId, members);
+			Vector3[] into = member ? _drillSquadClaims : _drillClaims;
+			ref int at = ref member ? ref owned : ref count;
+			if (unit.HasCoverSpot && at < into.Length)
 			{
-				_drillClaims[count++] = unit.CoverSpot;
+				into[at++] = unit.CoverSpot;
 			}
 
-			if (unit.HasPeek)
+			if (unit.HasPeek && at < into.Length)
 			{
-				_drillClaims[count++] = unit.Peek.Hide;
+				into[at++] = unit.Peek.Hide;
 			}
 
-			if (unit.HasDrillSpot && !IsDrillMember(unit.UnitId, members))
+			if (unit.HasDrillSpot && !member && at < into.Length)
 			{
-				_drillClaims[count++] = unit.DrillSpot;
+				into[at++] = unit.DrillSpot;
 			}
 		}
 
+		mates = _drillSquadClaims.AsSpan(0, owned);
 		return _drillClaims.AsSpan(0, count);
 	}
 
@@ -222,7 +231,7 @@ public partial class UnitManager
 		Vector3 eye = unit.GlobalPosition + (Vector3.Up * unit.Body.EyeHeight(UnitPosture.Standing));
 		bool fires = hasThreat && GunnerPlan.IsEntry(eye, threat, unit.Traits.EngageRangeMeters, Cover);
 		plan.SenseDrill(board.PhaseOf(squad), d.Task, d.HasSpot, d.Spot, d.Covered, fires, GunnerPlan.AimPoint(threat),
-			board.RushPointOf(squad));
+			board.RushPointOf(squad), d.Covers);
 	}
 
 	/// <summary>
@@ -256,6 +265,7 @@ public partial class UnitManager
 	/// <summary>A new round: no squad drills.</summary>
 	private void ResetDrills()
 	{
+		ResetDrillCover();
 		_drill?.Clear();
 		Array.Clear(_drillPhases);
 	}

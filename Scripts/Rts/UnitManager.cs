@@ -1754,10 +1754,12 @@ public partial class UnitManager : Node
 		switch (intent.Move)
 		{
 			case UnitMove.Target:
-				return hasTarget ? targetPoint : intent.Point;
+				return !intent.Formation ? hasTarget ? targetPoint : intent.Point
+					: hasTarget ? InFormation(unit, targetPoint, targetPoint)
+					: InFormation(unit, intent.Point, intent.FormationPoint);
 
 			case UnitMove.Point:
-				return intent.Point;
+				return intent.Formation ? InFormation(unit, intent.Point, intent.FormationPoint) : intent.Point;
 
 			default:
 				hasDestination = false;
