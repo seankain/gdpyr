@@ -194,6 +194,8 @@ public sealed class EpisodeMetrics
 		"hit_token" => "holders",
 		"drill_cover" => "fired",
 		"cover_rhythm" => "crouched_seconds",
+		"unit_dry" => "rounds_fired",
+		"squad_refill" => "dry",
 		_ => null,
 	};
 
@@ -625,7 +627,7 @@ public sealed class EpisodeMetrics
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover", "cover_rhythm",
+		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill",
 	};
 
 	/// <summary>
@@ -682,6 +684,8 @@ public sealed class EpisodeMetrics
 		["hit_token"] = new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act" },
 		["drill_cover"] = new[] { "squad", "serial", "holders", "fired", "over", "covering" },
 		["cover_rhythm"] = new[] { "unit", "tier", "left_down", "rhythm_seconds", "crouched_seconds" },
+		["unit_dry"] = new[] { "unit", "tier", "full", "rounds_fired", "x", "z" },
+		["squad_refill"] = new[] { "strategist", "squad", "members", "dry", "share" },
 	};
 
 	/// <summary>

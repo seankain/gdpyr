@@ -343,6 +343,18 @@ public partial class UnitDefinition : Resource
 	public int FullRounds => Ammunition.Full(MaxRounds);
 
 	/// <summary>
+	/// Rounds it carries under <c>--unit-pacing on</c> (docs/ENGAGEMENT.md §4.4, E-D5): with
+	/// bursts a load lasts longer, so the paced side carries less, and a squad that has fired
+	/// it is pulled back to a truck by its commander. The rifleman carries three magazines, the
+	/// heavy gunner two belts. Zero carries <see cref="MaxRounds"/>, as every other kind does.
+	/// </summary>
+	[Export]
+	public int PacedMaxRounds;
+
+	/// <summary>What it carries full, paced or not (<see cref="PacedMaxRounds"/>).</summary>
+	public int FullRoundsFor(bool paced) => Ammunition.FullFor(MaxRounds, PacedMaxRounds, paced);
+
+	/// <summary>
 	/// Hand grenades it carries for its life (docs/NETCODE.md §10.9): three for anything
 	/// on foot, which is what a file that says nothing gets, and none for a vehicle,
 	/// whose crew does not lean out to throw one. It throws at a target in throwing

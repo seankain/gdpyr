@@ -480,6 +480,31 @@ public class SquadDrillTests
 		return members.ToArray();
 	}
 
+	[Theory]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, false, false, true)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Gunner, false, false, true)]
+	[InlineData(false, MicroAutonomy.On, UnitDoctrine.Rifleman, false, false, false)]
+	[InlineData(true, MicroAutonomy.Off, UnitDoctrine.Rifleman, false, false, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.None, false, false, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Rifleman, true, false, false)]
+	[InlineData(true, MicroAutonomy.On, UnitDoctrine.Gunner, false, true, false)]
+	public void AMember_TakesPart_PlanningUnderMicroAutonomy_WithADoctrine_OnFoot_AndNotDry(bool plans,
+		MicroAutonomy autonomy, UnitDoctrine doctrine, bool vehicle, bool dry, bool takesPart) =>
+		Assert.Equal(takesPart, DrillMember.TakesPart(plans, autonomy, doctrine, vehicle, dry));
+
+	[Fact]
+	public void ADryGunner_IsNeverTheBase_TheRiflemenGoInHalves()
+	{
+		// docs/ENGAGEMENT.md §4.4: the engine hands the drill a dry unit as taking no part.
+		DrillMember[] members = Squad(3, gunner: true, Vector3.Zero);
+		members[0].Element = DrillMember.TakesPart(true, MicroAutonomy.On, UnitDoctrine.Gunner, vehicle: false, dry: true);
+		DrillDirective[] roles = Roles(members);
+
+		Assert.Equal(DrillRole.None, roles[0].Role);
+		Assert.DoesNotContain(roles, r => r.Role == DrillRole.Base);
+		Assert.Equal(new[] { DrillElement.A, DrillElement.A, DrillElement.B }, roles[1..].Select(r => r.Element));
+	}
+
 	[Fact]
 	public void AGunnerAndThree_TheGunnerIsTheBase_AndTheRiflemenBoundTogether()
 	{

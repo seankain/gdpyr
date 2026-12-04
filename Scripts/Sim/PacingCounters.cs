@@ -306,6 +306,9 @@ public struct UnitFireTally
 	public bool Sent;
 	public uint SentTick;
 
+	/// <summary>It was dry when last asked (<see cref="WentDry"/>).</summary>
+	public bool Dry;
+
 	public readonly float TriggerSeconds => TriggerTicks / (float)SimConfig.TickRate;
 
 	public readonly float EngagedSeconds => EngagedTicks / (float)SimConfig.TickRate;
@@ -349,6 +352,17 @@ public struct UnitFireTally
 	{
 		LeftDown++;
 		Changed = true;
+	}
+
+	/// <summary>
+	/// Whether it ran dry since it was last asked (docs/ENGAGEMENT.md §4.4): dry now and not
+	/// then. Filled up, it can run dry again.
+	/// </summary>
+	public bool WentDry(bool dry)
+	{
+		bool went = dry && !Dry;
+		Dry = dry;
+		return went;
 	}
 
 	/// <summary>Whether a record is due on <paramref name="tick"/> while the unit lives; marks it sent if so.</summary>

@@ -222,6 +222,12 @@ public partial class UnitManager
 			{
 				EmitUnitFire(unit, tick, dead: false);
 			}
+
+			if (unit.IsAlive && unit.FireTally.WentDry(unit.IsDry))
+			{
+				AgentEventBus.Emit(AgentEventKind.UnitDry, tick, unit.UnitId, unit.DefinitionId, unit.FullRounds,
+					unit.FireTally.RoundsFired, unit.GlobalPosition.X, unit.GlobalPosition.Z);
+			}
 		}
 
 		_fireTaken.EndLines(tick);

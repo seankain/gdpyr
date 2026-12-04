@@ -335,4 +335,16 @@ public class PacingCountersTests
 		Assert.True(book.Due(2, 900, engaging: true, 1000, out first));
 		Assert.True(first);
 	}
+
+	[Fact]
+	public void AUnitsTally_SaysItWentDry_OnceARun_AndAgainAfterAFill()
+	{
+		// docs/ENGAGEMENT.md §4.4: unit_dry, once each time a unit runs dry.
+		var tally = new UnitFireTally();
+		Assert.False(tally.WentDry(false));
+		Assert.True(tally.WentDry(true));
+		Assert.False(tally.WentDry(true));
+		Assert.False(tally.WentDry(false));
+		Assert.True(tally.WentDry(true));
+	}
 }

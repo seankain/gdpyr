@@ -41,6 +41,13 @@ public static class Ammunition
 	/// </summary>
 	public static int Full(int maxRounds) => maxRounds > 0 ? Math.Min(maxRounds, MaxCarried) : Unlimited;
 
+	/// <summary>
+	/// What a kind carries full, paced or not (docs/ENGAGEMENT.md §4.4): its paced load under
+	/// <c>--unit-pacing on</c> when it has one, else its load.
+	/// </summary>
+	public static int FullFor(int maxRounds, int pacedMaxRounds, bool paced) =>
+		Full(paced && pacedMaxRounds > 0 ? pacedMaxRounds : maxRounds);
+
 	/// <summary>True for a count that can run out.</summary>
 	public static bool IsLimited(int rounds) => rounds >= 0;
 
@@ -93,11 +100,13 @@ public struct UnitAmmoRecord
 /// peer receives.
 ///
 /// <code>
-/// [count: u16] count × [unit id: u16] [rounds: u16]
+/// [paced: 1 bit | count: 15 bits] count × [unit id: u16] [rounds: u16]
 /// </code>
 ///
 /// Only units short of a full load are listed: every other unit is full, or never
-/// runs out. A unit that has died is simply no longer listed. Decoding is total, as
+/// runs out. The header's top bit says the side carries its paced loads
+/// (<c>--unit-pacing on</c>, docs/ENGAGEMENT.md §4.4), so the client knows what full is;
+/// a payload without it reads as one from before, unpaced. A unit that has died is simply no longer listed. Decoding is total, as
 /// every codec here is: a malformed payload returns false and never throws.
 /// </summary>
 public static class AmmoStateCodec
@@ -113,15 +122,18 @@ public static class AmmoStateCodec
 
 	public static int PayloadBytes(int records) => HeaderBytes + (records * RecordBytes);
 
-	public static byte[] Encode(ReadOnlySpan<UnitAmmoRecord> records)
+	/// <summary>The header's bit for a side that carries its paced loads.</summary>
+	public const ushort PacedBit = 0x8000;
+
+	public static byte[] Encode(ReadOnlySpan<UnitAmmoRecord> records, bool paced = false)
 	{
 		var payload = new byte[PayloadBytes(Math.Min(records.Length, MaxRecords))];
-		Encode(records, payload);
+		Encode(records, payload, paced);
 		return payload;
 	}
 
 	/// <summary>Returns the number of bytes written, or 0 if <paramref name="into"/> is too small.</summary>
-	public static int Encode(ReadOnlySpan<UnitAmmoRecord> records, Span<byte> into)
+	public static int Encode(ReadOnlySpan<UnitAmmoRecord> records, Span<byte> into, bool paced = false)
 	{
 		int count = Math.Min(records.Length, MaxRecords);
 		int size = PayloadBytes(count);
@@ -130,7 +142,7 @@ public static class AmmoStateCodec
 			return 0;
 		}
 
-		BinaryPrimitives.WriteUInt16LittleEndian(into, (ushort)count);
+		BinaryPrimitives.WriteUInt16LittleEndian(into, (ushort)(count | (paced ? PacedBit : 0)));
 
 		int offset = HeaderBytes;
 		for (int i = 0; i < count; i++)
@@ -143,15 +155,21 @@ public static class AmmoStateCodec
 		return size;
 	}
 
-	public static bool TryDecode(ReadOnlySpan<byte> payload, Span<UnitAmmoRecord> into, out int count)
+	public static bool TryDecode(ReadOnlySpan<byte> payload, Span<UnitAmmoRecord> into, out int count) =>
+		TryDecode(payload, into, out count, out _);
+
+	/// <inheritdoc cref="TryDecode(ReadOnlySpan{byte}, Span{UnitAmmoRecord}, out int)"/>
+	public static bool TryDecode(ReadOnlySpan<byte> payload, Span<UnitAmmoRecord> into, out int count, out bool paced)
 	{
 		count = 0;
+		paced = false;
 		if (payload.Length < HeaderBytes)
 		{
 			return false;
 		}
 
-		int records = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+		int header = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+		int records = header & ~PacedBit;
 		if (records > MaxRecords || payload.Length < PayloadBytes(records) || into.Length < records)
 		{
 			return false;
@@ -169,6 +187,7 @@ public static class AmmoStateCodec
 		}
 
 		count = records;
+		paced = (header & PacedBit) != 0;
 		return true;
 	}
 }

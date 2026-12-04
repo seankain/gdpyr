@@ -22,6 +22,7 @@ ArrivalRadiusMeters = 1.5
 WeaponId = 3
 AccuracyConeDegrees = 2.5
 MaxRounds = 210
+PacedMaxRounds = 90
 BurstRoundsMin = 3
 BurstRoundsMax = 5
 BurstPauseSecondsMin = 0.7

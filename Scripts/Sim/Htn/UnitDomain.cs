@@ -192,6 +192,13 @@ public enum UnitFact : byte
 	/// </summary>
 	Guard,
 
+	/// <summary>
+	/// It has no rounds left and none coming from a reload, under <c>--unit-pacing on</c>
+	/// (docs/ENGAGEMENT.md §4.4): nothing to fight with until a supply source fills it.
+	/// Every tick, from its weapon.
+	/// </summary>
+	Dry,
+
 	Count,
 }
 
@@ -803,6 +810,13 @@ public struct UnitSense
 	/// <summary>It has less than <see cref="UnitPlanTraits.AmmoLowFraction"/> of its rounds left.</summary>
 	public bool AmmoLow;
 
+	/// <summary>
+	/// The side paces its units (<c>--unit-pacing on</c>, docs/ENGAGEMENT.md §4.4): its rounds
+	/// alone never make it <see cref="UnitFact.Wounded"/>; its commander pulls a squad that has
+	/// fired its load back instead.
+	/// </summary>
+	public bool Paced;
+
 	/// <summary>A spot behind cover from the fight it is in, or from what is shooting at a builder (docs/COVER.md §6).</summary>
 	public bool HasCover;
 
@@ -1207,6 +1221,13 @@ public sealed class UnitContext : BaseContext
 	public static bool FightsOnTheWay(OrderKind order) => order is OrderKind.Move or OrderKind.Patrol;
 
 	/// <summary>
+	/// Whether a unit dry under the pacing (docs/ENGAGEMENT.md §4.4) looks for nothing to shoot:
+	/// with micro-autonomy on it has nothing to fire, so it never stands in the open to fight,
+	/// and keeps to its order's walk with its squad; with it off it does as before.
+	/// </summary>
+	public static bool PicksNoTarget(bool dry, MicroAutonomy autonomy) => dry && autonomy == MicroAutonomy.On;
+
+	/// <summary>
 	/// Whether a unit fighting from cover fires one burst where it stands before it walks to
 	/// its spot (docs/ENGAGEMENT.md §4.3), rather than walking there firing: under
 	/// <c>--unit-pacing on</c> (<paramref name="paced"/>), a rifleman with micro-autonomy on
@@ -1283,13 +1304,15 @@ public sealed class UnitContext : BaseContext
 	/// <summary>
 	/// What its weapon is doing, every tick: reloading or not, how many rounds it has fired,
 	/// and how many it has left — which, for a heavy gunner, is whether it is into the
-	/// rounds it keeps (docs/TACTICS.md §5.2).
+	/// rounds it keeps (docs/TACTICS.md §5.2); and whether it is dry under the pacing
+	/// (<see cref="UnitFact.Dry"/>, docs/ENGAGEMENT.md §4.4).
 	/// </summary>
-	public void SenseWeapon(bool reloading, uint shots = 0, int rounds = int.MaxValue, uint bursts = 0)
+	public void SenseWeapon(bool reloading, uint shots = 0, int rounds = int.MaxValue, uint bursts = 0, bool dry = false)
 	{
 		Reloading = reloading;
 		Shots = shots;
 		Bursts = bursts;
+		Sense(UnitFact.Dry, dry);
 		Sense(UnitFact.BeltLow, UnitTraits.Doctrine == UnitDoctrine.Gunner && rounds < Traits.BeltReserveRounds
 			&& !CoversTheMove);
 	}
@@ -1550,14 +1573,16 @@ public sealed class UnitContext : BaseContext
 	/// Resupply's three facts (D2), each with its hysteresis: wounded from the moment
 	/// health leaves ok until it is back to <see cref="UnitPlanTraits.ResupplyDoneFraction"/>,
 	/// or from the moment its rounds fall below <see cref="UnitPlanTraits.AmmoLowFraction"/>
-	/// until it is full; a source in range, held a little further once it is; inside its
-	/// reach, entered a margin inside the edge and held to the edge.
+	/// until it is full — but not for its rounds alone when the side is paced
+	/// (docs/ENGAGEMENT.md §4.4): once wounded it still stays for them; a source in range,
+	/// held a little further once it is; inside its reach, entered a margin inside the edge
+	/// and held to the edge.
 	/// </summary>
 	private void SenseSupply(in UnitSense sense)
 	{
 		bool wounded = Is(UnitFact.Wounded)
 			? sense.HealthFraction < Traits.ResupplyDoneFraction || sense.AmmoShort
-			: Get(UnitFact.Health) != (byte)HealthBand.Ok || sense.AmmoLow;
+			: Get(UnitFact.Health) != (byte)HealthBand.Ok || (sense.AmmoLow && !sense.Paced);
 		Sense(UnitFact.Wounded, wounded);
 
 		float range = Traits.SupplyRangeMeters + (Is(UnitFact.Supply) ? Traits.SupplyRangeHysteresisMeters : 0f);
@@ -1749,6 +1774,14 @@ public sealed class UnitContext : BaseContext
 				return Is(UnitFact.Supplied) ? Hold() : Go(SupplyPoint, stopToFight: true);
 
 			case UnitGoal.TakeCover:
+				// Dry (docs/ENGAGEMENT.md §4.4): once in its spot it stays down there, with
+				// nothing to fire.
+				if (Is(UnitFact.Dry) && Get(UnitFact.Cover) == (byte)CoverState.In)
+				{
+					Intent.Crouch = true;
+					return Hold();
+				}
+
 				// Behind a box from what is shooting at it when there is one in reach,
 				// else beside the nearest friend (docs/COVER.md §6).
 				return Go(Get(UnitFact.Cover) != (byte)CoverState.None ? CoverPoint : FriendPoint, stopToFight: false);
@@ -2598,7 +2631,9 @@ public sealed class UnitDomainBuilder : BaseDomainBuilder<UnitDomainBuilder, Uni
 /// Resupply (H5) is second: a wounded unit, or one low on rounds, with nothing in sight
 /// goes to the nearest supply source in range — a barracks' ring or a supply truck
 /// (D2) — and stands in it until it is healed and full. Nothing below it replaces it, so it ends only on its
-/// executing conditions: healed, a target of its own, the source gone, a new order.
+/// executing conditions: healed, a target of its own, the source gone, a new order. Under
+/// <c>--unit-pacing on</c> rounds alone send it nowhere, and a dry unit takes cover in reach
+/// below resupply (docs/ENGAGEMENT.md §4.4).
 ///
 /// Neither retreating nor resupplying takes a unit off a move, a build, a walk to a
 /// vehicle or an unload (docs/VEHICLES.md §9.2). A unit riding in a vehicle is never
@@ -2680,6 +2715,19 @@ public static class UnitDomain
 						.WhileNot(UnitFact.Contact, UnitContact.Own).While(UnitFact.Stance, UnitStance.Autonomous)
 						.WhileNot(UnitFact.Order, OrderKind.Move).WhileNot(UnitFact.Order, OrderKind.Build)
 						.WhileNot(UnitFact.Order, OrderKind.Embark).WhileNot(UnitFact.Order, OrderKind.Unload).End()
+				.End()
+			.End()
+			// Dry under the pacing (docs/ENGAGEMENT.md §4.4): with the strategist's leave, behind
+			// cover in reach rather than standing in the open with nothing to fire; below
+			// resupply, which fills it. Its cover is the engine's only under a fighting order or
+			// on a point, so a move — its squad pulled back — takes it on with the squad.
+			.Select("dry")
+				.Sequence("take cover")
+					.If(UnitFact.MicroAutonomy, MicroAutonomy.On)
+					.IfHasDoctrine()
+					.If(UnitFact.Dry)
+					.IfNot(UnitFact.Cover, CoverState.None)
+					.Act(UnitGoal.TakeCover).While(UnitFact.Dry).WhileNot(UnitFact.Cover, CoverState.None).End()
 				.End()
 			.End()
 			.Select("build")

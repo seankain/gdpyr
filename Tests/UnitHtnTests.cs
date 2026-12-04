@@ -83,7 +83,7 @@ public class UnitHtnTests
 
 		/// <summary>One scan: its health, how far outside the nearest supply source's reach it is, and whose order it has.</summary>
 		public void Scan(float health, float supplyEdge, bool autonomous = true, bool sideKnown = false,
-			bool hasSupply = true, bool ammoShort = false, bool ammoLow = false) => C.Encode(new UnitSense
+			bool hasSupply = true, bool ammoShort = false, bool ammoLow = false, bool paced = false) => C.Encode(new UnitSense
 		{
 			HealthFraction = health,
 			Autonomous = autonomous,
@@ -93,6 +93,7 @@ public class UnitHtnTests
 			SupplyEdgeMeters = supplyEdge,
 			AmmoShort = ammoShort || ammoLow,
 			AmmoLow = ammoLow,
+			Paced = paced,
 		});
 
 		/// <summary>One scan that found a spot behind cover at <paramref name="spot"/> (docs/COVER.md §6), or none.</summary>
@@ -849,6 +850,159 @@ public class UnitHtnTests
 
 		Assert.Equal(expected, c.Is(UnitFact.Supplied));
 	}
+
+	// ---- the paced load and the dry unit (docs/ENGAGEMENT.md §4.4) ------------
+
+	[Theory]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	public void UnderThePacing_RoundsAlone_NeverMakeAUnitWounded(bool paced, bool wounded)
+	{
+		UnitContext c = Context();
+		c.Sense(UnitFact.Health, (byte)HealthBand.Ok);
+		c.Encode(new UnitSense { HealthFraction = 1f, AmmoShort = true, AmmoLow = true, Paced = paced });
+
+		Assert.Equal(wounded, c.Is(UnitFact.Wounded));
+	}
+
+	[Fact]
+	public void UnderThePacing_ABotsUnitLowOnRounds_KeepsToItsOrder_ButOneHurtStillGoes_AndStaysUntilFull()
+	{
+		Squaddie unit = Ordered(OrderKind.Attack, Objective);
+		unit.C.SupplyPoint = Supply;
+		unit.Scan(1f, 30f, ammoLow: true, paced: true);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Advance, unit.Goal);
+
+		// Hurt, it goes as it always did; healed and still short of rounds, it stays for them.
+		unit.Scan(0.5f, 30f, ammoLow: true, paced: true);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Resupply, unit.Goal);
+
+		unit.Scan(1f, 10f, ammoShort: true, paced: true);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Resupply, unit.Goal);
+
+		unit.Scan(1f, -3.5f, paced: true);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Advance, unit.Goal);
+	}
+
+	/// <summary>
+	/// A rifleman on an attack order with nothing in sight, its micro-autonomy as given, a spot
+	/// behind cover at <see cref="CoverSpot"/> or none, its rounds all fired under the pacing.
+	/// </summary>
+	private static Squaddie Spent(bool cover = true, MicroAutonomy autonomy = MicroAutonomy.On, UnitTraits? traits = null)
+	{
+		var unit = new Squaddie(traits: traits);
+		unit.Order(OrderKind.Attack, Objective);
+		unit.C.SenseAutonomy(autonomy);
+		unit.ScanCover(cover ? CoverSpot : null);
+		unit.C.SenseWeapon(reloading: false, dry: true);
+		return unit;
+	}
+
+	[Fact]
+	public void ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain()
+	{
+		Squaddie unit = Spent();
+		unit.Tick();
+		Assert.Equal("[TakeCover]", unit.LastPlan);
+		Assert.Equal(UnitMove.Point, unit.C.Intent.Move);
+		Assert.Equal(CoverSpot, unit.C.Intent.Point);
+		Assert.False(unit.C.Intent.Crouch);
+
+		unit.C.Position = CoverSpot;
+		unit.Tick();
+		Assert.Equal(UnitGoal.TakeCover, unit.Goal);
+		Assert.Equal(UnitMove.Hold, unit.C.Intent.Move);
+		Assert.True(unit.C.Intent.Crouch);
+
+		// Filled at a source: it has rounds, and its order resumes.
+		unit.C.SenseWeapon(reloading: false);
+		unit.Tick();
+		Assert.NotEqual(UnitGoal.TakeCover, unit.Goal);
+		Assert.False(unit.C.Intent.Crouch);
+	}
+
+	[Fact]
+	public void AUnitThatRunsDry_InTheMiddleOfItsOrder_GoesToCover_AtOnce()
+	{
+		Squaddie unit = Spent();
+		unit.C.SenseWeapon(reloading: false);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Advance, unit.Goal);
+
+		unit.C.SenseWeapon(reloading: false, dry: true);
+		unit.Tick();
+		Assert.Equal(UnitGoal.TakeCover, unit.Goal);
+	}
+
+	[Fact]
+	public void ADryUnit_WithNoCoverInReach_KeepsToItsOrder()
+	{
+		Squaddie unit = Spent(cover: false);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Advance, unit.Goal);
+	}
+
+	[Fact]
+	public void ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend()
+	{
+		Squaddie unit = Spent();
+		unit.Tick();
+		Assert.Equal(UnitGoal.TakeCover, unit.Goal);
+
+		unit.ScanCover(null);
+		unit.Tick();
+		Assert.Equal(UnitGoal.Advance, unit.Goal);
+	}
+
+	[Theory]
+	[InlineData(MicroAutonomy.Off, UnitDoctrine.Rifleman)]
+	[InlineData(MicroAutonomy.On, UnitDoctrine.None)]
+	public void ADryUnit_WithMicroAutonomyOff_OrNoDoctrine_DoesWhatItDidBefore(MicroAutonomy autonomy,
+		UnitDoctrine doctrine)
+	{
+		var traits = new UnitTraits(45f, 40f, 1.5f, 20f, doctrine);
+		Squaddie dry = Spent(autonomy: autonomy, traits: traits);
+		Squaddie armed = Spent(autonomy: autonomy, traits: traits);
+		armed.C.SenseWeapon(reloading: false);
+		dry.Tick();
+		armed.Tick();
+
+		Assert.NotEqual(UnitGoal.TakeCover, dry.Goal);
+		Assert.Equal(armed.Goal, dry.Goal);
+	}
+
+	[Fact]
+	public void ADryUnit_HurtWithASourceInRange_Resupplies_RatherThanHides()
+	{
+		Squaddie unit = Spent();
+		unit.C.SupplyPoint = Supply;
+		unit.C.Encode(new UnitSense
+		{
+			HealthFraction = 0.5f,
+			Autonomous = true,
+			Odds = OddsBand.Even,
+			HasSupply = true,
+			SupplyEdgeMeters = 30f,
+			AmmoShort = true,
+			Paced = true,
+			HasCover = true,
+			CoverHides = true,
+		});
+		unit.Tick();
+
+		Assert.Equal(UnitGoal.Resupply, unit.Goal);
+	}
+
+	[Theory]
+	[InlineData(true, MicroAutonomy.On, true)]
+	[InlineData(true, MicroAutonomy.Off, false)]
+	[InlineData(false, MicroAutonomy.On, false)]
+	public void ADryUnit_PicksNoTarget_UnderMicroAutonomy(bool dry, MicroAutonomy autonomy, bool none) =>
+		Assert.Equal(none, UnitContext.PicksNoTarget(dry, autonomy));
 
 	[Theory]
 	[InlineData(false, UnitGoal.EngageInLeash)]

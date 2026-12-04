@@ -81,8 +81,18 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	/// </summary>
 	public int Rounds { get; set; } = Ammunition.Unlimited;
 
-	/// <summary>What it carries full (<see cref="UnitDefinition.FullRounds"/>); <see cref="Ammunition.Unlimited"/> for a unit that never runs out.</summary>
-	public int FullRounds => Definition?.FullRounds ?? Ammunition.Unlimited;
+	/// <summary>
+	/// What it carries full (<see cref="UnitDefinition.FullRoundsFor"/>): the paced load under
+	/// <see cref="PacedLoad"/>; <see cref="Ammunition.Unlimited"/> for a unit that never runs out.
+	/// </summary>
+	public int FullRounds => Definition?.FullRoundsFor(PacedLoad) ?? Ammunition.Unlimited;
+
+	/// <summary>
+	/// It carries its kind's paced load (<see cref="UnitDefinition.PacedMaxRounds"/>,
+	/// docs/ENGAGEMENT.md §4.4): a strategist unit under <c>--unit-pacing on</c>. Set before it
+	/// enters the tree; on a client, from the last <c>ServerAmmoState</c>.
+	/// </summary>
+	public bool PacedLoad;
 
 	/// <summary>False only for a unit that has fired every round it carries.</summary>
 	public bool HasRounds => Ammunition.CanFire(Rounds);

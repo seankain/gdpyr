@@ -426,7 +426,7 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.CoverRhythm, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.SquadRefill, AgentEventSchema.Last);
 	}
 
 	[Fact]
@@ -480,6 +480,29 @@ public class AgentEventTests
 		Assert.Contains("cover_rhythm", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
 		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.CoverRhythm).ToArray()[..5],
 			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["cover_rhythm"]);
+	}
+
+	[Fact]
+	public void UnitDryAndSquadRefill_AreAppendedAs42And43_AfterCoverRhythm()
+	{
+		// docs/ENGAGEMENT.md §5 E7.
+		Assert.Equal(42, (int)AgentEventKind.UnitDry);
+		Assert.Equal(43, (int)AgentEventKind.SquadRefill);
+		Assert.Equal(AgentEventKind.SquadRefill, AgentEventSchema.Last);
+		Assert.Equal("unit_dry", AgentEventSchema.NameOf(AgentEventKind.UnitDry));
+		Assert.Equal("squad_refill", AgentEventSchema.NameOf(AgentEventKind.SquadRefill));
+		Assert.Equal(new[] { "unit", "tier", "full", "rounds_fired", "x", "z" },
+			AgentEventSchema.FieldsOf(AgentEventKind.UnitDry).ToArray());
+		Assert.Equal(new[] { "strategist", "squad", "members", "dry", "share", "" },
+			AgentEventSchema.FieldsOf(AgentEventKind.SquadRefill).ToArray());
+		Assert.Equal("rounds_fired", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("unit_dry"));
+		Assert.Equal("dry", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("squad_refill"));
+		Assert.Contains("unit_dry", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Contains("squad_refill", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.UnitDry).ToArray(),
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["unit_dry"]);
+		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.SquadRefill).ToArray()[..5],
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["squad_refill"]);
 	}
 
 	[Fact]

@@ -51,6 +51,7 @@ AXIS_APART_DEGREES = 15.0
 TIER_NAMES = {0: "infantry", 1: "technical", 2: "tank", 3: "builder", 4: "truck", 5: "sniper",
               6: "gunner", 7: "dropship", 8: "drone", 9: "operative"}
 RIFLEMAN = 0
+GUNNER = 6
 
 # NodeHolder: 0 neutral, 1 ground force, 2 strategist.
 STRATEGIST = 2
@@ -150,6 +151,7 @@ def pacing_measures(events):
     riflemen = [u for u in units if u["tier"] == RIFLEMAN]
     dead = [u for u in units if u["end"] > 0]
     dead_riflemen = [u for u in dead if u["tier"] == RIFLEMAN]
+    dead_gunners = [u for u in dead if u["tier"] == GUNNER]
     hits = sum(l["hits"] for l in lives)
     near = sum(l["near_misses"] for l in lives)
     rounds_at = sum(l["rounds_at"] for l in lives)
@@ -173,6 +175,8 @@ def pacing_measures(events):
     given = [e for e in tokens if e["act"] == 1]
     rhythms = last_rhythms(events)
     rhythm = sum(r["rhythm_seconds"] for r in rhythms)
+    dries = [e for e in events if e["event"] == "unit_dry"]
+    refills = [e for e in events if e["event"] == "squad_refill"]
     return {
         "lives under unit fire": len(lives),
         "unit hits": hits,
@@ -205,7 +209,20 @@ def pacing_measures(events):
         "rounds per life, riflemen who died, mean": (statistics.mean(u["rounds_fired"] for u in dead_riflemen)
                                                      if dead_riflemen else None),
         "rounds per life, riflemen who died, max": max((u["rounds_fired"] for u in dead_riflemen), default=None),
+        "riflemen's lives over 90 rounds (E7)": sum(1 for u in riflemen if u["rounds_fired"] > 90),
+        "riflemen's lives over 120 rounds (E7)": sum(1 for u in riflemen if u["rounds_fired"] > 120),
+        "riflemen's lives over 150 rounds (E7)": sum(1 for u in riflemen if u["rounds_fired"] > 150),
+        "rounds per life, heavy gunners who died, mean (E7)": (statistics.mean(u["rounds_fired"] for u in dead_gunners)
+                                                               if dead_gunners else None),
+        "rounds per life, heavy gunners who died, max (E7)": max((u["rounds_fired"] for u in dead_gunners),
+                                                                 default=None),
         "dry at death": sum(1 for u in dead if u["end"] == 2),
+        "units run dry (E7)": len(dries),
+        "units run dry, their full load, most (E7)": max((e["full"] for e in dries), default=None),
+        "squads sent back to fill up (E7)": len(refills),
+        "squads sent back to fill up, dry share of members, mean (E7)": (
+            statistics.mean(e["dry"] / e["members"] for e in refills if e["members"] > 0)
+            if any(e["members"] > 0 for e in refills) else None),
         "ammunition-only trips": sum(1 for e in events if e["event"] == "ammo_trip"),
         "grenade volleys (a record per grenade from the 2nd)": len(volleys),
         "grenade volleys, most grenades in one": max((v["grenades"] for v in volleys), default=0),

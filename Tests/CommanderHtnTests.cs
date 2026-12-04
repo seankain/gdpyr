@@ -1445,6 +1445,50 @@ public class CommanderHtnTests
 		Assert.Equal(Flat(squad.Centroid), Flat(rig.Intent(rig.Commander.SquadOf(truck)).Point));
 	}
 
+	[Theory]
+	[InlineData(2, false)]
+	[InlineData(3, true)]
+	public void UnderThePacing_ASquadMoreThan53PercentDry_AtFullHealth_IsSentToATruck(int dry, bool depleted)
+	{
+		// docs/ENGAGEMENT.md §4.4: a dry unit counts a quarter of itself, so four riflemen of
+		// 50 read 125 of 200 with two dry and 87.5 with three, against 60 %.
+		Vector3 far = FarNode + new Vector3(0f, 0f, -20f);
+		(Rig rig, int assault) = Attacking(far);
+		rig.Heals();
+		ushort[] members = rig.Members(assault);
+		for (int i = 0; i < dry; i++)
+		{
+			rig.Set(members[i], u => u with { Strength = ForceRatio.Strength(Rifleman, 1f, dry: true) });
+		}
+
+		Vector3 truckAt = far + new Vector3(-20f, 0f, -20f);
+		rig.AddTruck(truckAt);
+		rig.Decide();
+
+		Assert.Equal(depleted, rig.Squad(assault).Depleted);
+		CommandIntent intent = rig.Intent(assault);
+		if (depleted)
+		{
+			Assert.Equal(CommandGoal.Refill, intent.Goal);
+			Assert.Equal(OrderKind.Move, intent.Order);
+			Assert.Equal(truckAt, intent.Point);
+			Assert.Equal(SquadMission.Resupply, intent.Mission);
+		}
+		else
+		{
+			Assert.NotEqual(CommandGoal.Refill, intent.Goal);
+		}
+	}
+
+	[Theory]
+	[InlineData(false, 50f)]
+	[InlineData(true, 12.5f)]
+	public void ADryUnit_IsWorthAQuarterOfItself(bool dry, float worth)
+	{
+		Assert.Equal(worth, ForceRatio.Strength(50f, 1f, dry));
+		Assert.Equal(worth / 2f, ForceRatio.Strength(50f, 0.5f, dry));
+	}
+
 	[Fact]
 	public void TheTrucks_AreNotSentWhereTheEnemyIsRemembered()
 	{

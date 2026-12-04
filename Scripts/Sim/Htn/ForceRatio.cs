@@ -68,4 +68,19 @@ public static class ForceRatio
 	/// </summary>
 	public static float Strength(float cost, float healthFraction) =>
 		MathF.Max(cost, 0f) * Math.Clamp(healthFraction, 0f, 1f);
+
+	/// <summary>
+	/// What a dry unit is worth of itself to its commander (docs/ENGAGEMENT.md §4.4, E-D4):
+	/// a quarter. A squad that has fired its load then reads depleted, and the commander's
+	/// Resupply pulls it back as a squad — at full health, once more than 53 % of its strength
+	/// is dry (1 − 0.75 × 0.533 = 0.6, <c>CommanderTraits.ResupplyShare</c>).
+	/// </summary>
+	public const float DryStrengthShare = 0.25f;
+
+	/// <summary>
+	/// <see cref="Strength(float, float)"/> for a unit that may be dry: no rounds left and none
+	/// coming, under <c>--unit-pacing on</c>.
+	/// </summary>
+	public static float Strength(float cost, float healthFraction, bool dry) =>
+		Strength(cost, healthFraction) * (dry ? DryStrengthShare : 1f);
 }

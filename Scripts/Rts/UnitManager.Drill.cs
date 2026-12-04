@@ -125,8 +125,9 @@ public partial class UnitManager
 				continue;
 			}
 
-			bool element = unit.Plan != null && unit.Autonomy == MicroAutonomy.On
-				&& unit.Traits.Doctrine != UnitDoctrine.None && !(unit.Definition?.IsVehicle ?? false);
+			// A unit dry under the pacing takes no part (docs/ENGAGEMENT.md §4.4): never a base.
+			bool element = DrillMember.TakesPart(unit.Plan != null, unit.Autonomy, unit.Traits.Doctrine,
+				unit.Definition?.IsVehicle ?? false, DryPaced(unit));
 			bool fired = FiredUpon.IsRecent(unit.Fire, tick);
 			_drillMembers[count++] = new DrillMember
 			{

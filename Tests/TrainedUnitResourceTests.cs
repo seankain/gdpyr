@@ -70,6 +70,29 @@ public class TrainedUnitResourceTests
 	}
 
 	[Theory]
+	[InlineData("infantry", "rifle/rifle", 3)]
+	[InlineData("heavy_gunner", "lmg/lmg", 2)]
+	public void UnderThePacing_TheRiflemanCarriesThreeMagazines_AndTheHeavyGunnerTwoBelts(string unit,
+		string weapon, int magazines)
+	{
+		// docs/ENGAGEMENT.md §4.4, E-D5: fewer than either carries off.
+		Dictionary<string, string> definition = Resource($"Units/{unit}.tres");
+		int paced = Int(definition, "PacedMaxRounds");
+		Assert.Equal(magazines * Int(Resource($"Weapons/{weapon}.tres"), "MagazineSize"), paced);
+		Assert.True(paced < Int(definition, "MaxRounds"));
+	}
+
+	[Theory]
+	[InlineData("tank")]
+	[InlineData("technical")]
+	[InlineData("sniper")]
+	[InlineData("builder")]
+	[InlineData("supply_truck")]
+	[InlineData("dropship")]
+	public void EveryOtherKind_CarriesItsLoad_PacedOrNot(string unit) =>
+		Assert.False(Resource($"Units/{unit}.tres").ContainsKey("PacedMaxRounds"));
+
+	[Theory]
 	[InlineData("infantry", Gdpyr.Sim.UnitDoctrine.Rifleman)]
 	[InlineData("heavy_gunner", Gdpyr.Sim.UnitDoctrine.Gunner)]
 	[InlineData("sniper", Gdpyr.Sim.UnitDoctrine.Marksman)]

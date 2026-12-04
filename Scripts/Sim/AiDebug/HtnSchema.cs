@@ -85,7 +85,8 @@ public sealed class HtnSchema
 		typeof(DrillPhase), // DrillPhase
 		typeof(DrillTask), // DrillTask
 		typeof(CoverState), // DrillSpot
-		typeof(CoverState)); // Guard
+		typeof(CoverState), // Guard
+		typeof(bool)); // Dry
 
 	public static readonly HtnSchema Squad = new(HtnDomainKind.Squad, typeof(CommandFact), typeof(CommandGoal),
 		typeof(CommandTask), // Task

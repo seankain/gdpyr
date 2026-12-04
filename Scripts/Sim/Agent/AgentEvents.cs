@@ -200,6 +200,21 @@ public enum AgentEventKind : byte
 	/// Under <c>--unit-pacing on</c>, <c>--bot-ai htn</c> only.
 	/// </summary>
 	CoverRhythm = 41,
+
+	/// <summary>
+	/// A unit has run dry this life (docs/ENGAGEMENT.md §4.4): no rounds left and none coming
+	/// from a reload. The load it carries full and the rounds it had fired by then, so a unit
+	/// never filled shows its load. Once a run dry; filled, it can run dry again.
+	/// <c>--bot-ai htn</c> only.
+	/// </summary>
+	UnitDry = 42,
+
+	/// <summary>
+	/// The commander has sent a squad back to fill up (<c>squad_task</c> goal 7, refill;
+	/// docs/ENGAGEMENT.md §4.4): its members on the field, how many of them are dry, and its
+	/// strength as a share of its strength at formation. <c>--bot-ai htn</c> only.
+	/// </summary>
+	SquadRefill = 43,
 }
 
 /// <summary>
@@ -405,6 +420,12 @@ public static class AgentEventSchema
 		// task while it was down in a pause, the seconds it fought keeping the rhythm, and of
 		// those the seconds crouched.
 		new[] { "unit", "tier", "left_down", "rhythm_seconds", "crouched_seconds", "" },         // CoverRhythm
+		// The unit, its catalog id, the rounds it carries full, the rounds it had fired this
+		// life when it ran dry, and where it was.
+		new[] { "unit", "tier", "full", "rounds_fired", "x", "z" },                              // UnitDry
+		// The strategist's peer id, the squad's slot, its members on the field, how many of
+		// them are dry, and its strength over its strength at formation.
+		new[] { "strategist", "squad", "members", "dry", "share", "" },                          // SquadRefill
 	};
 
 	private static readonly string[] Kinds =
@@ -416,7 +437,7 @@ public static class AgentEventSchema
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover", "cover_rhythm",
+		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>

@@ -12,8 +12,16 @@ public struct DrillMember
 
 	public UnitDoctrine Doctrine;
 
-	/// <summary>It takes part: alive and on foot, a doctrine of its own, and its micro-autonomy on.</summary>
+	/// <summary>It takes part: alive and on foot, a doctrine of its own, and its micro-autonomy on (<see cref="TakesPart"/>).</summary>
 	public bool Element;
+
+	/// <summary>
+	/// Whether a member takes part in its squad's drill: a unit that plans, its micro-autonomy
+	/// on, with a doctrine, not a vehicle — and not dry under the pacing (docs/ENGAGEMENT.md
+	/// §4.4), so a drill never makes a unit with nothing to fire its base.
+	/// </summary>
+	public static bool TakesPart(bool plans, MicroAutonomy autonomy, UnitDoctrine doctrine, bool vehicle, bool dry) =>
+		plans && autonomy == MicroAutonomy.On && doctrine != UnitDoctrine.None && !vehicle && !dry;
 
 	/// <summary>The last tick it fired a round; 0 for never.</summary>
 	public uint LastShotTick;
