@@ -77,6 +77,18 @@ public partial class UnitManager
 	/// <summary>A unit round struck ground player <paramref name="peerId"/>. From <c>CombatManager</c>.</summary>
 	public void CountUnitHit(int peerId, uint tick) => _fireTaken.NoteHit(peerId, tick);
 
+	/// <summary>
+	/// Ground bot <paramref name="peerId"/>'s plan holds it suppressed this tick, down behind
+	/// its wall or not (docs/ENGAGEMENT.md §5 E8). From <c>BotDirector</c>.
+	/// </summary>
+	public void CountSuppressed(int peerId, bool ducking)
+	{
+		if (CombatManager.Instance?.Find(peerId) is { IsAlive: true })
+		{
+			_fireTaken.NoteSuppressed(peerId, ducking);
+		}
+	}
+
 	/// <summary>A unit round went close by ground player <paramref name="peerId"/> and did not hit them.</summary>
 	public void CountUnitNearMiss(int peerId, uint tick) => _fireTaken.NoteNearMiss(peerId, tick);
 
@@ -246,6 +258,11 @@ public partial class UnitManager
 			{
 				AgentEventBus.Emit(AgentEventKind.FireTaken, tick, life.PeerId, life.Hits, life.NearMisses,
 					life.SeenToHitSeconds, life.SeenToRoundSeconds, life.MostLines, life.RoundsAt, life.StartTick);
+				if (life.SuppressedTicks > 0)
+				{
+					AgentEventBus.Emit(AgentEventKind.GroundSuppressed, tick, life.PeerId, 0, 0,
+						life.SuppressedSeconds, life.DuckingSeconds, life.StartTick);
+				}
 			}
 		}
 

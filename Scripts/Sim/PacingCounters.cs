@@ -37,6 +37,13 @@ public struct FireTakenLife
 	public bool FiredAt;
 	public uint FirstRoundTick;
 
+	/// <summary>
+	/// Ticks a ground bot spent under fire it reacts to (<c>GroundFact.Suppressed</c>), and of
+	/// those the ticks it was down behind its wall (docs/ENGAGEMENT.md §5 E8). Zero for a person.
+	/// </summary>
+	public int SuppressedTicks;
+	public int DuckingTicks;
+
 	/// <summary>Something was counted since the record was last sent.</summary>
 	public bool Changed;
 
@@ -56,6 +63,10 @@ public struct FireTakenLife
 	/// <summary>Seconds from the first unit seeing the player to the first unit round fired at them; -1 with none.</summary>
 	public readonly float SeenToRoundSeconds =>
 		FiredAt && Seen ? (FirstRoundTick - FirstSeenTick) / (float)SimConfig.TickRate : -1f;
+
+	public readonly float SuppressedSeconds => SuppressedTicks / (float)SimConfig.TickRate;
+
+	public readonly float DuckingSeconds => DuckingTicks / (float)SimConfig.TickRate;
 }
 
 /// <summary>
@@ -148,6 +159,26 @@ public sealed class FireTakenBook
 
 		SeeAt(ref life, tick);
 		life.Changed = true;
+	}
+
+	/// <summary>
+	/// A ground bot's plan holds <c>GroundFact.Suppressed</c> on this tick, and it is
+	/// <paramref name="ducking"/> behind its wall or not (docs/ENGAGEMENT.md §5 E8). Counted on
+	/// the player's open life only: fire before any unit saw them or fired near them is not
+	/// the units'.
+	/// </summary>
+	public void NoteSuppressed(int peerId, bool ducking)
+	{
+		for (int i = 0; i < Capacity; i++)
+		{
+			if (_lives[i].Open && _lives[i].PeerId == peerId)
+			{
+				_lives[i].SuppressedTicks++;
+				_lives[i].DuckingTicks += ducking ? 1 : 0;
+				_lives[i].Changed = true;
+				return;
+			}
+		}
 	}
 
 	/// <summary>Starts a tick's count of units with a line to each player.</summary>

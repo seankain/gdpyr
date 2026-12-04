@@ -426,7 +426,7 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.SquadRefill, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.GroundSuppressed, AgentEventSchema.Last);
 	}
 
 	[Fact]
@@ -488,7 +488,6 @@ public class AgentEventTests
 		// docs/ENGAGEMENT.md §5 E7.
 		Assert.Equal(42, (int)AgentEventKind.UnitDry);
 		Assert.Equal(43, (int)AgentEventKind.SquadRefill);
-		Assert.Equal(AgentEventKind.SquadRefill, AgentEventSchema.Last);
 		Assert.Equal("unit_dry", AgentEventSchema.NameOf(AgentEventKind.UnitDry));
 		Assert.Equal("squad_refill", AgentEventSchema.NameOf(AgentEventKind.SquadRefill));
 		Assert.Equal(new[] { "unit", "tier", "full", "rounds_fired", "x", "z" },
@@ -503,6 +502,21 @@ public class AgentEventTests
 			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["unit_dry"]);
 		Assert.Equal(AgentEventSchema.FieldsOf(AgentEventKind.SquadRefill).ToArray()[..5],
 			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["squad_refill"]);
+	}
+
+	[Fact]
+	public void GroundSuppressed_IsAppendedAs44_AfterSquadRefill_AndTheLast()
+	{
+		// docs/ENGAGEMENT.md §5 E8.
+		Assert.Equal(44, (int)AgentEventKind.GroundSuppressed);
+		Assert.Equal(AgentEventKind.GroundSuppressed, AgentEventSchema.Last);
+		Assert.Equal("ground_suppressed", AgentEventSchema.NameOf(AgentEventKind.GroundSuppressed));
+		Assert.Equal(new[] { "peer", "", "", "suppressed_seconds", "ducking_seconds", "life" },
+			AgentEventSchema.FieldsOf(AgentEventKind.GroundSuppressed).ToArray());
+		Assert.Equal("suppressed_seconds", Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf("ground_suppressed"));
+		Assert.Contains("ground_suppressed", Gdpyr.Playtest.EpisodeMetrics.AgentEventKinds);
+		Assert.Equal(new[] { "peer", "suppressed_seconds", "ducking_seconds", "life" },
+			Gdpyr.Playtest.EpisodeMetrics.AgentEventFields["ground_suppressed"]);
 	}
 
 	[Fact]

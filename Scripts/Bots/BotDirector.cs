@@ -210,6 +210,19 @@ public sealed class BotDirector
 
 			commander.ServerTick(tick);
 		}
+
+		// Each ground bot's time under fire it reacts to, beside what hit it
+		// (docs/ENGAGEMENT.md §5 E8, ground_suppressed).
+		if (UnitManager.Instance is { } units)
+		{
+			foreach (BotPilot pilot in _pilots.Values)
+			{
+				if (pilot.Suppressed)
+				{
+					units.CountSuppressed(pilot.PeerId, pilot.Ducking);
+				}
+			}
+		}
 	}
 
 	/// <summary>

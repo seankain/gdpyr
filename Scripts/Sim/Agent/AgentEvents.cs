@@ -215,6 +215,14 @@ public enum AgentEventKind : byte
 	/// strength as a share of its strength at formation. <c>--bot-ai htn</c> only.
 	/// </summary>
 	SquadRefill = 43,
+
+	/// <summary>
+	/// A ground bot's life under the units' fire (docs/ENGAGEMENT.md §5 E8): over the life so
+	/// far, the seconds its plan held <c>GroundFact.Suppressed</c> and of those the seconds it
+	/// was down behind its wall; the life, as <see cref="FireTaken"/>'s. Sent with that life's
+	/// <see cref="FireTaken"/> once it has been suppressed. <c>--bot-ai htn</c> only.
+	/// </summary>
+	GroundSuppressed = 44,
 }
 
 /// <summary>
@@ -426,6 +434,9 @@ public static class AgentEventSchema
 		// The strategist's peer id, the squad's slot, its members on the field, how many of
 		// them are dry, and its strength over its strength at formation.
 		new[] { "strategist", "squad", "members", "dry", "share", "" },                          // SquadRefill
+		// The ground bot; over its life so far the seconds it was suppressed and of those the
+		// seconds it was ducking; the life, the tick it was first counted on.
+		new[] { "peer", "", "", "suppressed_seconds", "ducking_seconds", "life" },               // GroundSuppressed
 	};
 
 	private static readonly string[] Kinds =
@@ -437,7 +448,7 @@ public static class AgentEventSchema
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill",
+		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill", "ground_suppressed",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>
