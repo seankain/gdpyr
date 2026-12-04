@@ -2269,11 +2269,12 @@ public sealed class UnitContext : BaseContext
 	/// with no player named, so it is nobody's focus. A shooter further off is hidden
 	/// from, not answered — the engine would not fire at it (<c>FireAtPlace</c>), and a
 	/// unit standing up to fire at it would only be standing (docs/TACTICS.md §5.8). A
-	/// target of its own it fires at anyway.
+	/// target of its own it fires at anyway. A unit dry under the pacing answers nothing: it
+	/// has nothing to fire, so it stays down (docs/ENGAGEMENT.md §4.4).
 	/// </summary>
 	private void FireBack()
 	{
-		if (Tick >= LastFiredUponTick && Tick - LastFiredUponTick <= (uint)Traits.ReturnFireTicks
+		if (!Is(UnitFact.Dry) && Tick >= LastFiredUponTick && Tick - LastFiredUponTick <= (uint)Traits.ReturnFireTicks
 			&& Flat(Position, FiredFromPoint) <= UnitTraits.EngageRangeMeters)
 		{
 			Intent.FireAt = true;

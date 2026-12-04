@@ -209,9 +209,9 @@ def pacing_measures(events):
         "rounds per life, riflemen who died, mean": (statistics.mean(u["rounds_fired"] for u in dead_riflemen)
                                                      if dead_riflemen else None),
         "rounds per life, riflemen who died, max": max((u["rounds_fired"] for u in dead_riflemen), default=None),
-        "riflemen's lives over 90 rounds (E7)": sum(1 for u in riflemen if u["rounds_fired"] > 90),
-        "riflemen's lives over 120 rounds (E7)": sum(1 for u in riflemen if u["rounds_fired"] > 120),
-        "riflemen's lives over 150 rounds (E7)": sum(1 for u in riflemen if u["rounds_fired"] > 150),
+        "riflemen's lives at 90 rounds or more (E7)": sum(1 for u in riflemen if u["rounds_fired"] >= 90),
+        "riflemen's lives at 120 rounds or more (E7)": sum(1 for u in riflemen if u["rounds_fired"] >= 120),
+        "riflemen's lives at 150 rounds or more (E7)": sum(1 for u in riflemen if u["rounds_fired"] >= 150),
         "rounds per life, heavy gunners who died, mean (E7)": (statistics.mean(u["rounds_fired"] for u in dead_gunners)
                                                                if dead_gunners else None),
         "rounds per life, heavy gunners who died, max (E7)": max((u["rounds_fired"] for u in dead_gunners),
