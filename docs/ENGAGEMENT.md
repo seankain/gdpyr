@@ -878,6 +878,12 @@ any one bound, and `tactics_move_to_node` still captures in every seed.
     did and a cover search takes the old overload; the drill is not `Paced`, so its claims are
     merged as before, its open rank is the trait's and every holder covers. `drill_cover` is
     counted off as on: off, every holder is told to cover, and all of them fired in the rush.
+  - **The suite** at `64ee58f`, `--unit-pacing off`, one scenario at a time, compared with the
+    baseline's and E3's by assertion: of 84, 71 pass, 12 fail and 1 is refused. The baseline's
+    eight fail as at E3, on the same assertions with the same values (`htn_squad_retreats`
+    retreats in 1 of 4 seeds; `htn_locker_runner_kit` takes no kit in seed 1). The other five
+    are the pacing scenarios that need on: E3's four and `pacing_squad_spacing`, which fails off
+    on the group, the nearest squad-mate and the holders, as above.
   - **Differences from the plan above.**
     - *The claims are in a scenario of their own*, `pacing_squad_spacing`, as E2's and E3's are;
       `pacing_squad_takes_node` stays E0's baseline, run off.
