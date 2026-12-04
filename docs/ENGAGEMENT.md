@@ -1,8 +1,8 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E4 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+Status: **E0–E5 built (§5): the `--unit-pacing` switch, the counters and the baseline at
 `df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
-rationing, and spacing, under `--unit-pacing on`.** Planned from the code at
+rationing, spacing, and fire teams on separate axes, under `--unit-pacing on`.** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -904,6 +904,149 @@ their staging points are at least 20 m apart and their attack points more than 2
 strike on one decision. Done when the bot-only rounds show strikes from two axes wherever two teams
 went, and captures, node-time and ground players killed per unit lost are within T8's spread
 (a permutation test over the nine rounds, as T8's), so the commander is not crippled.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4648 passed, 0 failed (4624 at E4; 24 new: 22 in `CommanderHtnTests`, 2 in
+    `FormationTests`). `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - `Commander.Teams`, the switch: `BotStrategist` sets it each decision to
+      `--unit-pacing on` with the side's micro-autonomy on. Off, `FormTeams` returns at once and
+      every decision is the one made before E5.
+    - `FormTeams`, after `AssignAttacks`: each assault given its target on this decision, alone or
+      combined (its squads linked by `Lead`), is split (`Split`) when one of its squads has more
+      than `MaxTeamSize` on foot, then, two squads or more, given axes (`Axes`).
+    - *The split.* The fewest teams of at most `MaxTeamSize` on foot, as far as free slots go
+      with one left for the squad production forms next; sizes one apart at most, the first ones
+      the larger. The units on foot are dealt in their order across the way from the target to
+      the assault, a contiguous block a team; a heavy gunner is then swapped from a team with two
+      to the nearest team with none, for that team's rifleman nearest it. A tank or a technical
+      goes with the team whose units on foot are nearest it. The garrison is never split and takes
+      no one: it is a team of its own. Each team is an assault squad of its own slot, ready, with
+      the task; its strength at formation is its units' strength times their old squad's ratio
+      of strength at formation to strength, so a team is as depleted as the squad it came from.
+    - *The axes.* Centred on the bearing from the target to the assault's centroid; neighbours
+      `AxisSpreadDegrees` (30°) apart, or as far as puts their staging points
+      `TeamSeparationMeters` (20 m) apart, and never more than half round the target in all (past
+      that the arc widens instead). A team stages on its axis as far out as the assault would
+      have staged (`StagingMeters`, 60 m, or where it stands when nearer than 72 m), on the
+      navigation mesh (`Commander.Reachable`, `NavigationServer3D.MapGetClosestPoint` in the
+      engine half); teams take the axes in their order of bearing from the target, so no two
+      walk across each other. Its attack point is the target moved along its axis by a third of
+      the zone's radius (a node's capture radius, a ground spawn's 20 m), or further where its
+      neighbour's would be within 2.5 m of it, and a metre inside the zone at most; on a contact,
+      which has no radius, by the 2.5 m clearance alone (4.8 m at 30°). On a live contact the
+      offset follows the contact.
+    - `Assembled` counts each unit at its own squad's staging point: one point for a combined
+      assault, as before; one a team for teams. All the assault's squads are still counted, so
+      they strike on one decision. `TeamStaggerTicks` (0) makes the team in the next slot a wave
+      that many ticks after the assault first assembled, whether it still is or not.
+    - *Staging posts.* A paced unit of a board squad of two or more with micro-autonomy on waits
+      at post `rank` of `count` round its squad's staging point (`Formation.StagingPost`,
+      `DefendPosts`), 5 m apart round the ring (`StagingPostMeters`), at least 2.5 m and at most
+      10 m from the point (`StagingPostMaxMeters`), the first towards the squad's attack point.
+  - **The tests test something.** Forty-two rules were removed one at a time: the switch; forming
+    teams once, on the decision the target is given; each rule of the split (never, its size, a
+    tank on foot, the free slot, sizes one apart, the order across the way, the gunners, the
+    vehicles, the strength at formation, the garrison); each rule of the axes (none, the spread,
+    the separation, the half-round limit and its widening, the staging distance, the centring,
+    the bearing order, the attack offset, its third, its merge clearance, its limit inside the
+    node, a shared axis and its attack point, the navigation mesh, the waves); `Assembled` at the
+    lead's staging point and at its own team only; the stagger and its latch; the offset on a
+    contact and its reset; the four traits; and the staging posts (on the point, their least and
+    greatest radius, their facing). Each failed at least one of the 126 tests of
+    `CommanderHtnTests` and `FormationTests` (`docs/engagement/e5-mutations.txt`).
+  - **Decisions settled.**
+    - *E-D6*: separate axes, `TeamStaggerTicks` 0, as recommended. It is in ticks, as the
+      commander's other times are.
+    - *`MaxTeamSize`*: 4 on foot; a heavy gunner and a sniper count, a tank and a technical do not.
+    - *How an assault is split*: as recommended — the fewest teams, sizes one apart, gunners one
+      to a team; nine on foot are 3, 3, 3. Only an assault with a squad of more than four on foot
+      is split; a combined assault of squads of four or fewer keeps its squads, each on an axis.
+      One slot is always left free. The garrison is never split.
+    - *`AxisSpreadDegrees`*: 30°, with the 20 m minimum first at short range, as recommended, and
+      the arc no more than half round (five teams 22 m out: 45° apart on an arc of 26.1 m).
+    - *Where the arc is centred*: on the bearing from the target to the assault's centroid when the
+      order is given, as recommended; with an even number of teams no team keeps today's approach
+      exactly, the two middle ones are 15° either side of it.
+    - *A staging point off the mesh*: the nearest point on it. A team whose point lands within
+      20 m of a neighbour's shares that neighbour's staging and attack points, so the board makes
+      the two one squad; the commander keeps both, so each is still counted and pulled back on its
+      own strength.
+    - *The attack-point offset*: a third of the capture radius is 3.3 m on a 10 m node, which
+      leaves neighbours 30° apart 1.7 m apart, inside the board's 2 m merge radius; the offset is
+      raised to clear it by 0.5 m (4.8 m at 30°), and kept a metre inside the node.
+    - *`StagingPostMeters`*: 5 m, as recommended, on a ring of at most 10 m: fifteen units 5 m
+      apart would stand on 11.9 m, which leaves no room for a unit's arrival inside 12 m.
+    - *Strength, Resupply and Refill per team*: per team, as recommended: a team is a commander
+      squad.
+    - *The debugger budget*: the commander domain is unchanged, 24 nodes and 16 conditions (8
+      preconditions, 8 executing); the unit domain is 217 of 255.
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9: under on at E5 and at E4
+    (`64ee58f`), beside E0's under off (`df5a6a6`, above). `docs/engagement/compare.py` (new)
+    prints each measure's mean and range for two sets of rounds and a two-sided permutation test
+    of the difference of their means over all 48,620 splits of the eighteen rounds
+    (`python3 compare.py '<first>' '<second>'`, run in `docs/engagement`). The two group
+    measures are `baseline.py`'s, tested the same way.
+
+    | Per round, mean (range) | E0, off | E4, on | E5, on | p: E5 against E0 · E4 |
+    |---|---|---|---|---|
+    | Nodes captured | 3 (3–3) | 3.33 (2–4) | 3 (1–4) | 1.000 · 0.578 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.559 (0.235–0.693) | 0.505 (0.034–0.762) | 0.201 · 0.592 |
+    | Ground players killed per unit lost, a round's | 2.99 (1.43–6.25) | 1.29 (0.72–2.38) | 1.18 (0.857–1.72) | < 0.001 · 0.598 |
+    | Ground players killed | 50 (50–50) | 38.6 (18–50) | 35.4 (13–50) | < 0.001 · 0.594 |
+    | Strategist units lost | 19.8 (8–35) | 31.2 (21–41) | 29.7 (15–38) | 0.013 · 0.646 |
+    | Strategist wins inside 6 min | 9 of 9 | 2 of 9 | 1 of 9 | |
+    | Infantry trained | 44.4 (32–58) | 48.7 (35–61) | 46 (19–60) | 0.793 · 0.658 |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.105 (0.070–0.150) | 0.108 (0.093–0.128) | |
+    | Assaults on a node by two squads or more | 1.67 (1–2) | 2.33 (1–5) | 2.44 (1–6) | 0.304 · 1.000 |
+    | … from two axes or more | 0 | 0 | 2.44 (1–6) | < 0.001 · < 0.001 |
+    | Largest group within 5 m at first contact, mean | 2.65 (1.96–3.33) | 2.03 (1.42–3.09) | 1.61 (1.07–2.16) | < 0.001 · 0.070 |
+    | First contacts with a group over 3 | 10.4 (1–20) | 5.78 (0–15) | 4 (0–12) | 0.020 · 0.504 |
+
+    *Strikes from two axes wherever two teams went*: every assault on a node by two squads or
+    more, 22 in the nine rounds, struck from as many axes as squads, neighbours 30° apart; none
+    of E4's 21 did, nor any of E0's 15. Of the strikes by two squads or more on one tick, at a
+    node or not, none at E5 shared a point (0 of 25); at E4 21 of 22 did, at E0 15 of 16.
+
+    *Within the spread*: against E4 on, no measure moves but the axes (p 0.578 or more).
+    Against E0 off, captures (p 1.000) and node-time (0.201) hold, and ground players killed per
+    unit lost does not: 1.18 against 2.99. It fell before E5: E4 on against E0 off is 1.29,
+    p 0.001, with ground players killed 38.6, p 0.002. E1–E4 are built to land fewer hits, and
+    do: 0.105 and 0.108 hits per round at a ground player against E0's 0.208. The strategist
+    wins inside the time less often because the ground force runs out of its 50 tickets less
+    often. Whether the pacing as a whole leaves the commander too weak is E8's criterion,
+    against off; E5 alone does not move it.
+
+    E5's lowest node-time, 0.034, is round 8: the ground bots took all three nodes in the first
+    56 s; the commander struck node 1 with two teams at 148 s and at 295 s, was driven back each
+    time, and took it at 324 s. E4's lowest is 0.235.
+  - **Off is unchanged.** `Teams` is false, so `FormTeams` returns at once. Every squad of a
+    combined assault has the lead's staging point, so `Assembled` at each squad's own point is
+    the count at the lead's, as before. `Wave` is 0 and `AttackOffset` zero for every squad, and
+    the staging posts are under `SpacesSquad`, which reads the switch.
+  - **Left open.** *Sweeps*: with nothing known, each squad given an attack on one decision is
+    sent to the same ground spawn (legacy's sweep, `CommandTarget.Sweep`). Those are separate
+    assaults, not one the commander combines, so `FormTeams` does not take them as one; their
+    orders have one point, and the board makes them one squad (`SquadBoard.MergeRadiusMeters`),
+    which walks to its staging point as one group. Stage orders giving two to five squads one
+    spawn point: 76 at E0 off, 18 at E4 on, 50 at E5 on, where an assault's teams are each sent
+    on afterwards. None of them struck together on one tick at E5. Giving a sweep's squads axes,
+    or a spawn each, is outside §4.5, which splits an assault.
+  - **Differences from the plan above.**
+    - *`TeamStaggerTicks`*, in ticks as the commander's other times are, rather than
+      `TeamStaggerSeconds`.
+    - *A staging point within 20 m of a neighbour's* shares that neighbour's axis, its staging
+      and attack points, rather than merging the two teams: the board makes them one squad, and
+      the commander keeps both, each counted and pulled back on its own strength.
+    - *The attack-point offset* is a third of the capture radius or more: as far as clears the
+      board's merge radius by 0.5 m between neighbours, and at least a metre inside the node.
+    - *The arc* is at most half round the target; past that its radius widens.
+    - *The staging posts* are on a ring of at most `StagingPostMaxMeters` (10 m), so the posts
+      of a squad of more than twelve are nearer each other than 5 m.
+    - *Files*: `SquadBoard`, `SquadCensus` and `ForceRatio` are unchanged. The posts are
+      `Formation.StagingPost` over `DefendPosts`, set in `UnitManager` from two traits of
+      `UnitPlanTraits`.
+    - *New measures*: `baseline.py`'s assaults on a node and their axes, and `compare.py`.
 
 ### E6 — The cover rhythm (1.5 days)
 
