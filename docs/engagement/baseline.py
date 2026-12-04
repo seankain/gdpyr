@@ -21,7 +21,8 @@ Definitions, where a count needs one:
   one is open; the strategist's next capture of it closes it. Open at the round's
   end is "never".
 - Per life and per unit: the last fire_taken record of each (peer, life) and the
-  last unit_fire record of each unit, as the harness's pacing.* summary.
+  last unit_fire and cover_rhythm records of each unit, as the harness's pacing.*
+  summary.
 - An assault (E5): the strikes (squad_task goal 4) within 12 m of one node on one
   tick, whoever holds it; fire teams strike on one decision, and no two assaults go
   at one node. A strike's axis is the bearing from the node's centre to its point,
@@ -130,6 +131,14 @@ def last_units(events):
     return list(last.values())
 
 
+def last_rhythms(events):
+    last = {}
+    for e in events:
+        if e["event"] == "cover_rhythm":
+            last[e["unit"]] = e
+    return list(last.values())
+
+
 def ratio(top, bottom):
     return top / bottom if bottom else None
 
@@ -162,6 +171,8 @@ def pacing_measures(events):
     tokens = [e for e in events if e["event"] == "hit_token"]
     covers = [e for e in events if e["event"] == "drill_cover"]
     given = [e for e in tokens if e["act"] == 1]
+    rhythms = last_rhythms(events)
+    rhythm = sum(r["rhythm_seconds"] for r in rhythms)
     return {
         "lives under unit fire": len(lives),
         "unit hits": hits,
@@ -185,6 +196,11 @@ def pacing_measures(events):
         "riflemen crouched, share of engaged s": ratio(sum(u["crouched_seconds"] for u in riflemen), engaged),
         "riflemen in cover, share of engaged s": ratio(sum(u["cover_seconds"] for u in riflemen), engaged),
         "riflemen engaged, s": engaged,
+        "riflemen in the cover rhythm, share of engaged s (E6)": ratio(
+            sum(r["rhythm_seconds"] for r in rhythms if r["tier"] == RIFLEMAN), engaged),
+        "units in the cover rhythm, s (E6)": rhythm,
+        "units in the cover rhythm, crouched share (E6)": ratio(sum(r["crouched_seconds"] for r in rhythms), rhythm),
+        "plans that left their task while down (E6)": sum(r["left_down"] for r in rhythms),
         "units died": len(dead),
         "rounds per life, riflemen who died, mean": (statistics.mean(u["rounds_fired"] for u in dead_riflemen)
                                                      if dead_riflemen else None),
