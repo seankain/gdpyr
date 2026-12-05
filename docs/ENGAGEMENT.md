@@ -4,7 +4,7 @@ Status: **E0–E8 built (§5): the `--unit-pacing` switch, the counters and the 
 `df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
 rationing, spacing, fire teams on separate axes, the cover rhythm, and ammunition and the dry
 unit, under `--unit-pacing on`; E8 measured on against off and kept the default off: under
-on, three scenarios fail claims they pass off (§5, E8).** Planned from the code at
+on, `tactics_move_to_node`'s squad kills too few and loses the node it took (§5, E8).** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -1554,9 +1554,15 @@ COVER.md §6, README.
     What would let the switch go on is a decision on `tactics_move_to_node`'s kills under the
     pacing — a claim set against full-auto fire, which E2 and E6 meant to change, beside a squad
     that now loses the node it took — together with the people playtest: in the bot-only rounds the
-    strategist won 1 round of 9 under on against 8 under off. `sandbag_cover`'s 24 s and a band for
-    `armour_vs_rifleman` set over more seeds are changes to two scenarios' tolerances that the
-    evidence above supports; they are not made here, since the default stays off.
+    strategist won 1 round of 9 under on against 8 under off.
+
+    *Two of the three, fixed after the result.* `sandbag_cover` runs 1,440 ticks, not 720, so the
+    control has the 24 s that paced fire needs; `armour_vs_rifleman`'s heavy seat is claimed to take
+    6–10 hits, not 8–10, the range over the 24 runs above. Each file with its own seeds then passed
+    every claim under on and under off at `576fd57` (the heavy seat 7–10 hits under on, 8–10 under
+    off). `armour_vs_rifleman`'s absorbed points, claimed 90–120, spread as widely over those runs
+    (77–134 under on, 77–139 under off) and pass on the file's two seeds under both; that band is
+    unchanged. `tactics_move_to_node`'s kills are the one claim under on still failing.
   - **The unit pass's cost.** As T8's (TACTICS.md §6, T8): a temporary print, not committed, of
     `UnitMilliseconds` every second at `576fd57`; 56 units placed — 46 riflemen, 6 heavy gunners, 4
     snipers — and the commander's own, against five HTN ground bots, 2 × 90 s each way, one run at a
@@ -1578,8 +1584,8 @@ COVER.md §6, README.
       LR0's 364 of 4,801 (7.6 %). The share rose because the other units' hits fell (114 a round
       against 215); the mounted guns' hits per minute were 4.11 on and 2.20 off (p 0.091), and 4.29 in E0's.
       The share is more than twice LR0's, which the issue's recommendation names as the case for a
-      follow-up issue on tokens for mounted guns. Recommended; not opened in this
-      phase.
+      follow-up issue on tokens for mounted guns: opened as
+      [#156](https://github.com/seankain/gdpyr/issues/156).
     - *The unit pass's cost*: reported above; not blocking.
     - *Traits*: every number stays a trait. E8 adds none; the default is the switch's.
     - *The people playtest*: not done. It needs people on the ground side, which this phase's

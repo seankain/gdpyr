@@ -1,7 +1,7 @@
 {
   "name": "crouching behind a sandbag wall hides a player from a rifleman who kills one crouching in the open",
   "seeds": [4, 12],
-  "duration_ticks": 720,
+  "duration_ticks": 1440,
   "warmup_ticks": 60,
   "roster": { "ground": 2, "strategists": 0 },
 

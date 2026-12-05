@@ -877,7 +877,8 @@ per armour piece** (D43–D48 at their defaults, (a) each).
     `passenger_aimed_bursts`); each passes with its old script on `3471851` and with its new one
     here. `armour_vs_rifleman` claimed a single vest's numbers: with regions its "bare" seat's old-form
     kit wears the default kit's helmet, and a vest sees only torso hits; it now compares no armour
-    (4–5 rifle hits, nothing absorbed) with heavy armour on every region (8–10 hits, 99–105 points).
+    (4–5 rifle hits, nothing absorbed) with heavy armour on every region (8–10 hits, 99–105 points;
+    claimed 6–10 hits since [`ENGAGEMENT.md`](ENGAGEMENT.md) E8, over 12 seeds a setting).
   - *Fail on `3471851` too* — six on the same assertions: `htn_commander_trains` (a sniper tower on
     ground too steep), `htn_locker_runner_kit` (no kit: it walks to where the locker was),
     `htn_strategist_digs_in`, `tactics_move_to_node`, `operative_covering_fire` and

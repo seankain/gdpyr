@@ -27,8 +27,8 @@ public static class UnitPacingNames
 
 	/// <summary>
 	/// What the server runs when neither <c>--unit-pacing</c> nor the game mode says: off.
-	/// docs/ENGAGEMENT.md E8 measured on against it and kept off: under on, three scenarios
-	/// fail claims they pass off (§5, E8, "The gate").
+	/// docs/ENGAGEMENT.md E8 measured on against it and kept off: under on, a scenario fails
+	/// a claim it passes off (§5, E8, "The gate").
 	/// </summary>
 	public const UnitPacing Default = UnitPacing.Off;
 
