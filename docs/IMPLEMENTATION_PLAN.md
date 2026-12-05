@@ -708,6 +708,18 @@ cloud VM, every process on one machine. Nothing has run on the box or under its 
 machines, or been looked at by a person: the editor's screen, the menu's line while a map arrives,
 and a player dropped when their server leaves for another map.
 
+### M14 — Standing production, squads and squad orders (~12.5 days, 14 with fire teams) *planned; nothing built*
+
+A strategist sets a barracks or a training structure to queue a given unit every N seconds while the
+points last, with a side-wide pause and a reserve the rules may not spend below. Units are put in
+squads 1–8, which outlive their orders, are selected and ordered by number, and take a rule's units
+as reinforcements. A squad, or several together, is given a plain order as its standing command, or
+told to **Take** a control point or **Assault** a point or a contact. Both gather at a staging point
+and strike together, on the computer strategist's squad domain; an assault that is done holds the
+point. Every request goes through the checks a click does, and nothing is added to the unit
+snapshot, the order kinds or the agent observation. The design, decisions (SQ-D1–SQ-D11) and phases
+(SQ0–SQ9) are [`SQUADS.md`](SQUADS.md).
+
 **Total: ~29–37 engineering days to end of M8.**
 
 > **Renumbering, M6 onwards.** M6 and M7 were "Playtest instrumentation" and "Steam"; they are now

@@ -29,6 +29,12 @@ dedicated-server authoritative.
   round them, fire teams on separate axes, spacing, a crouch between bursts, fewer rounds — with
   the numbers from a model script; E0–E8 are built behind `--unit-pacing on`, off by default,
   with what bot-only rounds and the suite measured on and off
+- [`docs/SQUADS.md`](docs/SQUADS.md) — standing production, squads and squad orders for the
+  strategist: a barracks or training structure set to queue a unit every N seconds while the
+  points last; squads 1–8 that outlive their orders and take a rule's units as reinforcements; and
+  squad commands — the plain orders, **Take** a control point and **Assault** a point or a contact —
+  that gather at a staging point before going in, on the commander's squad domain; SQ0–SQ9 planned,
+  nothing built
 - [`docs/AI_DEBUG.md`](docs/AI_DEBUG.md) — spectating, and the AI debugger: every bot's, unit's
   and commander squad's HTN with the running, planned and paused tasks marked on it, as text, a
   graph and lines in the world
