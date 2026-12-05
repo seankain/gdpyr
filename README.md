@@ -23,11 +23,12 @@ dedicated-server authoritative.
   behind cover, a move to a control point that fights its way there, units holding ground covering
   an exposed builder while it builds, and a per-unit switch the strategist turns it off with; T0–T9
   are built, on by default since T8, with what bot-only rounds measured on and off
-- [`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md) — engagement pacing, planned: why a handful of units is
-  a wall of fire today (full-auto triggers, every unit on one player, one crowd on one wall), and
-  the plan — bursts, at most two units aiming to hit one player while the rest put rounds round
-  them, fire teams on separate axes, spacing, a crouch between bursts, fewer rounds — with the
-  numbers from a model script
+- [`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md) — engagement pacing: why a handful of units is a
+  wall of fire without it (full-auto triggers, every unit on one player, one crowd on one wall),
+  and the change — bursts, at most two units aiming to hit one player while the rest put rounds
+  round them, fire teams on separate axes, spacing, a crouch between bursts, fewer rounds — with
+  the numbers from a model script; E0–E8 are built behind `--unit-pacing on`, off by default,
+  with what bot-only rounds and the suite measured on and off
 - [`docs/AI_DEBUG.md`](docs/AI_DEBUG.md) — spectating, and the AI debugger: every bot's, unit's
   and commander squad's HTN with the running, planned and paused tasks marked on it, as text, a
   graph and lines in the world
@@ -254,13 +255,13 @@ Four more flags change the computer players the authority keeps around, and how 
 | `--bot-ai legacy\|htn` | what they decide with: the HTN planners of [`docs/HTN_BOTS.md`](docs/HTN_BOTS.md), the default, or the code from before them |
 | `--bot-kits default\|role` | what HTN ground bots carry besides their roster slot's primary ([`docs/LOADOUT.md`](docs/LOADOUT.md) §8): a kit for the primary's role, the default since L7 — rifle 4 magazines, 2 grenades, light vest; DMR 5, 1, none; launcher 3 pouches, 3 grenades, medium vest — or the default kit every bot carried before. Legacy bots carry the default kit either way, and so does a policy's seat |
 | `--unit-autonomy on\|off` | whether the strategist side's new units use tactics on their own ([`docs/TACTICS.md`](docs/TACTICS.md) §5.9); on by default since T8, and a strategist changes it in game; `off` is how units fought before the tactics |
-| `--unit-pacing on\|off` | whether the strategist side's units under `--bot-ai htn` pace their fire, spread out and ration grenades and rounds ([`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md)); off by default until E8. Since E1, on: riflemen and heavy gunners fire in seeded bursts with pauses between, take 0.3–1.0 s to open fire on a player they have newly seen, and 0.15–0.6 s to react to rounds near them; since E2, at most two of them at a time hold a hit token on one player and may hit them, their first round at a player newly seen and any on the walk at twice their cone, while the rest aim on a ring 0.7–1.6 m beside the player that never crosses them, and a unit's fire at a place is turned off every player it would hit whose token it does not hold; since E3, a unit waits 4–8 s after its own grenade, a board squad throws one grenade in 8 s, and no two units of a side throw at one player, or one place fired from, within 4 s; since E4, a board squad with its micro-autonomy on walks on lanes 5 m apart across its way, takes cover 4 m from its squad-mates and at most two to a box, bounds to open points 5 m apart, and half its holders cover each bound while the other half stay down. The server reports it and counts how units fire either way |
+| `--unit-pacing on\|off` | whether the strategist side's units under `--bot-ai htn` pace their fire, spread out and ration grenades and rounds ([`docs/ENGAGEMENT.md`](docs/ENGAGEMENT.md)); off by default, which E8 kept after measuring on against it. Since E1, on: riflemen and heavy gunners fire in seeded bursts with pauses between, take 0.3–1.0 s to open fire on a player they have newly seen, and 0.15–0.6 s to react to rounds near them; since E2, at most two of them at a time hold a hit token on one player and may hit them, their first round at a player newly seen and any on the walk at twice their cone, while the rest aim on a ring 0.7–1.6 m beside the player that never crosses them, and a unit's fire at a place is turned off every player it would hit whose token it does not hold; since E3, a unit waits 4–8 s after its own grenade, a board squad throws one grenade in 8 s, and no two units of a side throw at one player, or one place fired from, within 4 s; since E4, a board squad with its micro-autonomy on walks on lanes 5 m apart across its way, takes cover 4 m from its squad-mates and at most two to a box, bounds to open points 5 m apart, and half its holders cover each bound while the other half stay down; since E5, the commander sends an assault of more than four on foot as teams on separate axes that strike together; since E6, a unit fighting from a spot behind a low wall crouches between its bursts and rises 0.3 s before the next; since E7, a rifleman carries 90 rounds and a heavy gunner 300, rounds alone send no unit for resupply, and a unit that has run dry takes cover and stays down while its squad is brought back for rounds. The server reports it and counts how units fire either way |
 
 None is needed to get bots: the numbers default to `BotGroundForce` and `BotStrategists` in
 `Match/default_gamemode.tres` (6 and 1), the AI to its `BotAi` (htn since H6), the bots' kits to
 its `BotKits` (role since LOADOUT L7), the units' micro-autonomy to its `UnitAutonomy` (on
-since TACTICS T8), and their engagement pacing to its `UnitPacing` (off until ENGAGEMENT E8). `--bots 4`
-overrides only the ground force and leaves the strategists to the game mode. The training and
+since TACTICS T8), and their engagement pacing to its `UnitPacing` (off, kept by ENGAGEMENT
+E8). `--bots 4` overrides only the ground force and leaves the strategists to the game mode. The training and
 evaluation scripts start their servers with `--bot-ai legacy` whatever the default is: the legacy
 bots are the baseline a policy is measured against ([`docs/TRAINING.md`](docs/TRAINING.md) §3,
 §9). Under `htn` the ground bots plan

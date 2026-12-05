@@ -430,6 +430,23 @@ builder" select, below Build and above the marksman):
 | Not changed | What a builder does: it hides when hit, as before (§5.1, "Builder"). The commander: nothing; its garrisons hold ground under Defend, so a builder digging in for them (COVER.md §7) is escorted by them. Legacy plans nothing. |
 | Debugger | `Guard` among the unit facts; `GuardBuilder` a Defend Zone task; the intent's point is the spot and `FireAt` the covering fire. The debug HUD's `fire` row counts builders escorted. The unit domain is 99 tasks and 217 conditions (96 and 212 before). |
 
+### 5.11 Under the engagement pacing
+
+[`ENGAGEMENT.md`](ENGAGEMENT.md) (`--unit-pacing on`, off by default (E8)) changes how the behaviours above
+fire, throw and spread out, not what they decide:
+
+| Behaviour | Under the pacing |
+|---|---|
+| React to fire (§5.1) | The plan feels a round 0.15–0.6 s after it, seeded per unit, so a squad flinches one unit after another; the engine's cover searches and the drill know of it at once. In `ReturnFire` behind a low wall a unit keeps the cover rhythm. A dry unit answers nothing: it runs to its spot without firing and stays crouched in it. |
+| Base of fire (§5.2) | A heavy gunner at a target it sees fires bursts of 6–10 rounds with 0.8–1.5 s between; at a place, `SuppressPoint`'s 1 s on and 1 s off, as before. It carries 300 rounds; dry, it suppresses nothing and is never the base. |
+| Marksman (§5.3) | Unchanged: outside the hit tokens (E-D3); its two shots a peek are its own rhythm. |
+| Grenades (§5.4) | One throw per board squad in 8 s, one per player or place fired from in 4 s for the side, and 4–8 s between a unit's own. |
+| The drill (§5.5) | Open rank 5 m; ground and bound spots 4 m from the squad's others, at most two to a box; half the holders cover each bound, by their half's bound count; a holder that does not cover fires only within 10 m and stays crouched; a holder in `DrillHold` or `DrillFirePosition` behind a low wall keeps the cover rhythm; a dry unit takes no part. |
+| A move to a point (§5.6) | The commander sends an assault of more than four on foot as teams on separate axes ([`HTN_BOTS.md`](HTN_BOTS.md) §5.3); a squad walks on lanes 5 m apart and waits on posts 5 m apart. |
+| Ground bots (§5.7) | Rounds on the miss ring pass within 1.5 m of a player, so a ground bot is suppressed more often; `ground_suppressed` counts its time suppressed and ducking (E8). |
+| Posture (§5.8) | The cover rhythm adds a crouch: through each pause between bursts in a spot behind a low wall, standing 0.3 s before the next burst. |
+| Escort (§5.10) | `GuardBuilder` does not keep the rhythm: an escort stands watch. |
+
 ---
 
 ## 6. Phases

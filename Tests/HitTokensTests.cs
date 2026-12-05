@@ -280,7 +280,7 @@ public class HitTokensTests
 	[Fact]
 	public void TheDefault_IsTwoTokensAtEveryRange_HeldForThreeSeconds()
 	{
-		// E-D2: K = 2, the close range's equal to it until E8 says otherwise.
+		// E-D2: K = 2, the close range's equal to it; E8 found no reason to raise it.
 		HitTokenTraits traits = Gdpyr.Sim.Htn.UnitPlanTraits.Default.Tokens;
 		Assert.Equal(2, traits.TokensFor(30f));
 		Assert.Equal(2, traits.TokensFor(5f));

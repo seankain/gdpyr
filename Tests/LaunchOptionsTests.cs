@@ -441,7 +441,7 @@ public class LaunchOptionsTests
 	[Fact]
 	public void TheDefaultUnitPacingIsOff_AndTheFlagThenTheGameModeOverrideIt()
 	{
-		// Off until docs/ENGAGEMENT.md E8 measures on against it.
+		// Off: docs/ENGAGEMENT.md E8 measured on against it and kept off.
 		Assert.Equal(UnitPacing.Off, UnitPacingNames.Default);
 		Assert.Equal(UnitPacing.Off, UnitPacingNames.Resolve(null, null));
 		Assert.Equal(UnitPacing.On, UnitPacingNames.Resolve(null, UnitPacing.On));

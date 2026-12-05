@@ -1,0 +1,14 @@
+# ENGAGEMENT E8 (docs/ENGAGEMENT.md §5): each rule of the ground bots' suppressed count in Scripts/Sim/PacingCounters.cs,
+# its event in Scripts/Sim/Agent/AgentEvents.cs and tools/Gdpyr.Playtest/EpisodeMetrics.cs removed in turn, then
+# dotnet test --filter 'FullyQualifiedName~PacingCountersTests|FullyQualifiedName~AgentEventTests'
+# (65 tests). Each line: the mutant, [(result, failed, passed)], the tests that failed.
+suppressed: counted on any open life: [('Failed!', '1', '64')] ['ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue']
+suppressed: ducking always: [('Failed!', '1', '64')] ['ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue']
+suppressed: ducking never: [('Failed!', '1', '64')] ['ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue']
+suppressed: the record not made due: [('Failed!', '1', '64')] ['ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue']
+suppressed: seconds are ticks: [('Failed!', '1', '64')] ['ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue']
+ducking: seconds are ticks: [('Failed!', '1', '64')] ['ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue']
+schema: fields swapped: [('Failed!', '2', '63')] ['GroundSuppressed_IsAppendedAs44_AfterSquadRefill_AndTheLast', 'ThePlaytestHarnessKnowsEveryFieldOfEveryKind']
+schema: named otherwise: [('Failed!', '3', '62')] ['GroundSuppressed_IsAppendedAs44_AfterSquadRefill_AndTheLast', 'ThePlaytestHarnessKnowsEveryFieldOfEveryKind', 'ThePlaytestHarnessKnowsEveryKindTheGameEmits']
+metrics: default field: [('Failed!', '1', '64')] ['GroundSuppressed_IsAppendedAs44_AfterSquadRefill_AndTheLast']
+metrics: fields: [('Failed!', '2', '63')] ['GroundSuppressed_IsAppendedAs44_AfterSquadRefill_AndTheLast', 'ThePlaytestHarnessKnowsEveryFieldOfEveryKind']
