@@ -12,6 +12,12 @@ namespace Gdpyr.Sim;
 /// commitment rather than an intention, which is the whole reason a strategist has
 /// to choose.
 ///
+/// Each entry carries a tag: the production rule that queued it, or 0 for an entry
+/// queued by hand (docs/SQUADS.md §4.2). A rule asks how many of its entries are on
+/// the queue, so that it never stacks a second behind a busy one, and the server
+/// routes a finished unit by the tag <see cref="Tick(uint, out byte, out byte)"/>
+/// hands back.
+///
 /// Fixed storage and engine-free: this ticks on the server sixty times a second
 /// per barracks, and "how many did it actually build" is worth answering from a
 /// test.
@@ -23,6 +29,7 @@ public sealed class BuildQueue
 	private readonly byte[] _definitions = new byte[Capacity];
 	private readonly int[] _costs = new int[Capacity];
 	private readonly int[] _buildTicks = new int[Capacity];
+	private readonly byte[] _tags = new byte[Capacity];
 
 	private int _count;
 
@@ -42,11 +49,11 @@ public sealed class BuildQueue
 	public uint Version { get; private set; }
 
 	/// <summary>
-	/// Charges <paramref name="ledger"/> and queues the unit. False when the queue
-	/// is full or the points are not there — and in the latter case nothing was
-	/// charged.
+	/// Charges <paramref name="ledger"/> and queues the unit, tagged with
+	/// <paramref name="tag"/> (0: by hand). False when the queue is full or the points
+	/// are not there — and in the latter case nothing was charged.
 	/// </summary>
-	public bool TryEnqueue(byte definitionId, int cost, int buildTicks, ResourceLedger ledger)
+	public bool TryEnqueue(byte definitionId, int cost, int buildTicks, ResourceLedger ledger, byte tag = 0)
 	{
 		if (IsFull || ledger == null || !ledger.TrySpend(cost))
 		{
@@ -56,6 +63,7 @@ public sealed class BuildQueue
 		_definitions[_count] = definitionId;
 		_costs[_count] = cost;
 		_buildTicks[_count] = Math.Max(buildTicks, 1);
+		_tags[_count] = tag;
 		_count++;
 		Version++;
 		return true;
@@ -66,9 +74,16 @@ public sealed class BuildQueue
 	/// barracks that emptied its queue into one tick would put twenty units inside
 	/// each other.
 	/// </summary>
-	public bool Tick(uint tick, out byte definitionId)
+	public bool Tick(uint tick, out byte definitionId) => Tick(tick, out definitionId, out _);
+
+	/// <summary>
+	/// <see cref="Tick(uint, out byte)"/>, and the finished entry's tag: the rule that
+	/// queued it, or 0 for one queued by hand.
+	/// </summary>
+	public bool Tick(uint tick, out byte definitionId, out byte tag)
 	{
 		definitionId = 0;
+		tag = 0;
 		if (_count == 0)
 		{
 			return false;
@@ -86,6 +101,7 @@ public sealed class BuildQueue
 		}
 
 		definitionId = _definitions[0];
+		tag = _tags[0];
 		Dequeue();
 		Produced++;
 		return true;
@@ -155,6 +171,54 @@ public sealed class BuildQueue
 		return found;
 	}
 
+	/// <summary>How many entries on the queue carry <paramref name="tag"/>.</summary>
+	public int CountOfTag(byte tag)
+	{
+		int found = 0;
+		for (int i = 0; i < _count; i++)
+		{
+			if (_tags[i] == tag)
+			{
+				found++;
+			}
+		}
+
+		return found;
+	}
+
+	/// <summary>The tag of the entry at <paramref name="index"/> from the head, or 0 past the end.</summary>
+	public byte TagAt(int index) => index >= 0 && index < _count ? _tags[index] : (byte)0;
+
+	/// <summary>
+	/// Gives every entry tagged <paramref name="from"/> the tag <paramref name="to"/>, and
+	/// returns how many. A removed rule's entry is retagged 0 and finishes as one queued
+	/// by hand (docs/SQUADS.md §4.2). Nothing changes when the two are the same.
+	/// </summary>
+	public int Retag(byte from, byte to)
+	{
+		if (from == to)
+		{
+			return 0;
+		}
+
+		int changed = 0;
+		for (int i = 0; i < _count; i++)
+		{
+			if (_tags[i] == from)
+			{
+				_tags[i] = to;
+				changed++;
+			}
+		}
+
+		if (changed > 0)
+		{
+			Version++;
+		}
+
+		return changed;
+	}
+
 	public void Clear()
 	{
 		_count = 0;
@@ -170,6 +234,7 @@ public sealed class BuildQueue
 			_definitions[i - 1] = _definitions[i];
 			_costs[i - 1] = _costs[i];
 			_buildTicks[i - 1] = _buildTicks[i];
+			_tags[i - 1] = _tags[i];
 		}
 
 		_count--;
