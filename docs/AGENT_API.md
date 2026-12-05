@@ -15,11 +15,12 @@ through · [`DEPLOYMENT.md`](DEPLOYMENT.md) — the box this must never be expos
 > planes (§6.3), the strategist action (§7.4), the playtest harness (§9) and the Python client
 > (§9.3) shipped in M7; `list_units` (§7.5) was added with the strategist learner in M7.5, because
 > a policy cannot name a unit it has only seen. Deviations are recorded inline below rather than smoothed over. The
-> observation schema is now `gdpyr-agent-obs-4`: M7 added a second observation, the planes and
+> observation schema is now `gdpyr-agent-obs-5`: M7 added a second observation, the planes and
 > the command vocabulary to what `welcome` publishes (`-2`), TACTICS T8 each unit's
-> micro-autonomy to the strategist vector (`-3`, §6.2), and LOADOUT L8 the kit's five floats to the
-> end of the ground vector (`-4`, §6.1); a client decodes by the published schema rather than by
-> this document (§4).
+> micro-autonomy to the strategist vector (`-3`, §6.2), LOADOUT L8 the kit's five floats to the
+> end of the ground vector (`-4`, §6.1), and LOADOUT_V2 LR9 made those five eleven — the pistol,
+> every armour piece and the kick (`-5`, §6.1); a client decodes by the published schema rather
+> than by this document (§4).
 
 ---
 
@@ -350,10 +351,10 @@ that hid the teammate in the doorway would be lying.
 | Contacts | 8 × 11 | per contact: is-player, is-unit, hostile, bearing sin/cos, elevation, distance, closing speed, lateral speed, health fraction, ticks since seen |
 | Rays | 16 | a horizontal fan ±60° about the look direction, normalized hit distance — the cheap "can I walk that way" signal an FPS policy otherwise has to learn from collisions |
 | Objective | 6 | bearing sin/cos (2) and distance to the nearest enemy barracks, nodes held by each side (2), nodes contested |
-| Kit | 5 | grenades / 3, the primary's spare rounds as a fraction of what the kit's pouches hold, the vest's points as a fraction of its tier's, the vest's tier / 3, the load's speed scale / 1.12 — since `gdpyr-agent-obs-4` |
+| Kit | 11 | the primary's and the pistol's spare rounds as fractions of what the rig holds, grenades / 4, each of the six armour pieces' points as a fraction of its full, the load's speed scale / 1.12, the kick / 5° — since `gdpyr-agent-obs-5` (five floats at `-4`) |
 
-**150 floats, 600 bytes** since `gdpyr-agent-obs-4`; 145 and 580 before it, and the sketch above
-said 144. The movement-state one-hot is seven wide,
+**156 floats, 624 bytes** since `gdpyr-agent-obs-5`; 150 and 600 at `-4`, 145 and 580 before it,
+and the sketch above said 144. The movement-state one-hot is seven wide,
 not six: the shipped FSM has idle, walking, sprinting, crouching, sliding, jumping and falling, so
 the self block is 20. Recorded rather than rounded — a client decodes by the schema `welcome`
 publishes and not by this document, which is the whole reason the schema is fetched (§4). The
@@ -395,18 +396,43 @@ reloads forever, as the slot already says — it still says whether the primary 
 back to, which is the question a dry primary put away for the pistol leaves. `move_speed_scale`
 is unchanged — still the carry's scale times the kit's, clamped to 1 — so the two together say both
 what slows the seat and by how much.
-The extras stay, raw, for the harness and for a client that wants the numbers. A ground checkpoint
-trained on obs-3's 145 inputs does not fit obs-4's 150, and a client built before it refuses
-today's server (§4); the first 145 floats mean what they meant, so widening a trained network's
-first layer with five zero-weight inputs is a way to carry one across, which this repository's
-trainer does not do.
+The extras stay, raw, for the harness and for a client that wants the numbers.
+
+**The kit block, since LOADOUT_V2.md LR9 (`gdpyr-agent-obs-5`).** The five floats above became
+eleven, in their place at the end of the vector, so every float before them is still where obs-3
+put it ([`LOADOUT_V2.md`](LOADOUT_V2.md) §9, D71 (a)):
+
+| Field | Is | Range |
+|---|---|---|
+| `kit.reserve` | the **primary's** spare rounds over what the rig's spares hold, whatever is in the hands; 0 with no primary or no spares | 0–1 |
+| `kit.pistol_reserve` | the pistol's spare rounds over what the rig's pistol magazines hold (12 each, LR-D14), whatever is in the hands; 0 with none on the rig | 0–1 |
+| `kit.grenades` | `self.grenades` / 4, a rig's most (LR-D11) | 0–1 |
+| `kit.armour.helmet`, `.vest`, `.neck`, `.arms`, `.groin`, `.legs` | each piece's points over its full (§4.2); 0 with no piece there, as for one with none left — the extras' `self.armour.<piece>.tier` tells them apart | 0–1 |
+| `kit.load_scale` | `self.load_scale` / 1.12, as at obs-4 | 0.625–1 |
+| `kit.kick` | the kick the next round of the weapon in the hands would leave with, up — the climb the camera draws (LR-D16) — over 5°, held at 1 past it: seventeen rounds of the default build held without pulling down; 0 for a weapon that does not kick | 0–1 |
+
+`kit.armour` and `kit.armour_tier` are gone: the vest is `kit.armour.vest`, and its tier is the
+extras' `self.armour.vest.tier` (and, as before, `self.armour_tier`). A ground checkpoint trained
+on obs-4's 150 inputs does not fit obs-5's 156, and a client built before it refuses today's server
+(§4); the first 145 floats mean what they meant, and the trainer does not widen a network's first
+layer to carry one across.
+
+**Beyond the vector, since obs-5:** twenty-two more extras, appended after `self.load_scale` so the
+first eight keep their offsets: `self.pistol_reserve` (−1 for a pistol that reloads forever) and
+`self.pistol_reserve_max`; `weapon.kick`, the kick above in degrees, and `weapon.kick_per_shot`,
+what one round of the weapon in the hands kicks (the build's, §4.5); and each piece's
+`self.armour.<piece>.tier`, `.points` and `.max` — helmet, vest, neck, arms, groin, legs. A JSON
+observation also names the kit worn, which no float can: `self.build`, the build as a v2 kit spells
+it (`{"platform":"rifle","receiver":"308","barrel":"marksman","stock":"standard","optic":"sniper","magazine":"standard","mode":"semi"}`,
+the platform alone for no primary), and `self.rig`, the ten slots' items C1 first — `primary`,
+`pistol`, `grenade` or `empty`.
 
 Contacts are the eight nearest the seat has actually acquired, ordered by
 distance, zero-padded. A ray fan is 16 physics queries per seat per decision; at `step_mul` 4 and
 six seats that is 1,440 queries a second, which is small next to the fog's own ray budget
 (`SimConfig.FogLineOfSightCandidates`) but is staggered across seats anyway.
 
-**A seat in a crew vehicle** ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11) reads the same 150
+**A seat in a crew vehicle** ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11) reads the same 156
 floats. The server pins a seated body to its seat every tick, so `self`'s position is the seat's and
 its velocity the vehicle's; the contacts and the rays are taken from there. The weapon block is the
 seat's own weapons: at the 4x4's gun `weapon.mounted` stays 0 — it is an emplacement's — and the
@@ -571,10 +597,10 @@ Deltas are **clamped server-side** to the attached seat's turn-rate ceiling.
 
 The button names are the ones `welcome` publishes: `jump`, `crouch`, `sprint`, `fire`, `ads`,
 `reload`, `use`, `melee`, `weapon1`–`weapon3`, and since hand grenades `grenade` (bit 11), which
-throws one on the press ([`NETCODE.md`](NETCODE.md) §10.9) — as many as the kit's grenade pouches,
-at most three, refilled by a respawn and by the locker's resupply; one a second. Held, it is one
-throw, as a held trigger on a semi-automatic weapon is one shot. The observation counts them:
-`kit.grenades` in the vector, over three, and `self.grenades` among the extras (§6.1). Since the
+throws one on the press ([`NETCODE.md`](NETCODE.md) §10.9) — as many as the rig carries, at most
+four (LOADOUT_V2 LR-D11), refilled by a respawn and by the locker's resupply; one a second. Held, it
+is one throw, as a held trigger on a semi-automatic weapon is one shot. The observation counts them:
+`kit.grenades` in the vector, over four since obs-5, and `self.grenades` among the extras (§6.1). Since the
 control-point perks, `drone` (bit 12) launches an FPV drone on the press while the ground force
 holds a drone node and has one built ([`CONTROL_POINTS.md`](CONTROL_POINTS.md) §4); the seat's body
 then stands still, its look angles steer the drone and `fire` sets it off. The observation does not
@@ -1211,7 +1237,7 @@ The same rule the rest of the codebase follows: the interesting part is engine-f
 | `squad_drill` after `unit_task`, its fields and its phase numbers; `unit_task`'s drill goals 28–32 | `Tests/AgentEventTests.cs`, `Tests/SquadDrillTests.cs` | TACTICS T6 |
 | `unit_task`'s goal 33, escorting a builder; a script's `construct`, and each malformed one as a sentence | `Tests/AgentEventTests.cs`, `Tests/EscortTests.cs`, `Tests/ScenarioTests.cs` | TACTICS T9 |
 | The strategist vector's `autonomy`, the last of a unit's 15 floats, and 1,156 floats in all (`gdpyr-agent-obs-3`); the client and the server name one schema version | `Tests/AgentObservationTests.cs`, `Tests/AgentInteropTests.cs` | TACTICS T8 |
-| The ground vector's kit block, the last five of 150 floats (`gdpyr-agent-obs-4`): appended, the kit normalized, the primary's reserve whatever is in the hands and no pouches empty, no vest apart from a spent one, the load's cap and floor, named in JSON beside the extras; the .NET client, the Python client and the server name one schema version | `Tests/AgentObservationTests.cs`, `Tests/AgentInteropTests.cs` | LOADOUT L8 |
+| The ground vector's kit block, the last eleven of 156 floats (`gdpyr-agent-obs-5`): in obs-4's five's place, the kit normalized, the primary's and the pistol's reserves whatever is in the hands and no spares empty, every piece, grenades over four, the kick held at 5°, the load's cap and floor; the extras' pistol, kick and pieces, raw; `self.build` and `self.rig` named in JSON and read back as a kit; the .NET client, the Python client and the server name one schema version | `Tests/AgentObservationTests.cs`, `Tests/AgentInteropTests.cs` | LOADOUT L8, LOADOUT_V2 LR9 |
 | A scenario's `map`, and each malformed one as a sentence; every checked-in scenario's map is one the catalog has | `Tests/ScenarioTests.cs` | LEVEL_EDITOR LE3 |
 | The seven `vehicle_*` kinds appended as 23–29; a vehicle's kind named `type`, since every record has a `kind` | `Tests/AgentEventTests.cs` | GROUND_VEHICLES GV4 |
 | `unit_strike`, `operative` and `covering_fire` appended as 30–32, `covering_fire` the last; `outpost` the fourth structure name, `strike` the sixth order name | `Tests/OutpostTests.cs`, `Tests/AgentEventTests.cs` | OUTPOST |

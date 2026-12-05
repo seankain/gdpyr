@@ -118,7 +118,7 @@ html(A, `<div style="position:absolute;left:16px;right:16px;bottom:16px;border-t
     <span><i class="sw" style="background:${TIER[2]}"></i>2 · to .300</span>
     <span><i class="sw" style="background:${TIER[3]}"></i>3 · to .308</span>
     <span><i class="sw" style="background:#363e37;border:1px solid #4b564c"></i>uncovered</span></div>
-  <div class="note" style="margin-top:8px;">Covers head, neck, torso and groin: <b style="color:var(--text)">58 %</b> of hits on the assumed spread (§4.2).
+  <div class="note" style="margin-top:8px;">Covers head, neck, torso and groin: <b style="color:var(--text)">40 %</b> of hits on the measured spread (§4.2).
   A round above a piece's class keeps less of its share: <span class="mono">.50</span> goes through everything but a heavy plate.</div></div>`);
 
 // ---------------- rig panel ----------------
@@ -127,7 +127,7 @@ html(B, `<svg style="position:absolute;left:16px;top:58px;" width="468" height="
   { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 }, { kind: "mag", n: 30 },
   { kind: "pmag", n: 12 }, { kind: "pmag", n: 12 }, null, { kind: "frag" }, { kind: "frag" }, null])}</svg>`);
 html(B, `<div class="note" style="position:absolute;left:20px;right:20px;top:420px;display:flex;justify-content:space-between;">
-  <span>Reloads draw from the <b style="color:var(--text)">chest</b> first; from the cummerbund <span class="mono">+0.3 s</span>.</span>
+  <span>Reloads draw from the <b style="color:var(--text)">chest</b> first, then the cummerbund; the reload takes the build's time from any slot.</span>
   <span class="mono">C1–C4 · W1–W6</span></div>`);
 html(B, `<div style="position:absolute;left:20px;top:470px;font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);">ITEMS · drag onto a slot</div>`);
 const cards = [
@@ -172,9 +172,9 @@ html(C, `<div class="wcard" style="top:368px;height:136px;">
 html(C, `<div class="wcard" style="top:518px;height:252px;">
   <div class="h">HITS TO KILL <span class="r" style="letter-spacing:0;font-weight:500;">expected, all regions</span></div>
   <table class="htk"><tr><th>Round</th><th>this kit</th><th>no armour</th><th></th></tr>
-  <tr><td>5.56</td><td><b>6.7</b></td><td class="muted">4.7</td><td class="good">+43 %</td></tr>
-  <tr><td>.300</td><td><b>5.2</b></td><td class="muted">3.8</td><td class="good">+38 %</td></tr>
-  <tr><td>.308</td><td><b>2.1</b></td><td class="muted">1.9</td><td class="good">+11 %</td></tr>
+  <tr><td>5.56</td><td><b>5.6</b></td><td class="muted">4.3</td><td class="good">+30 %</td></tr>
+  <tr><td>.300</td><td><b>4.3</b></td><td class="muted">3.5</td><td class="good">+24 %</td></tr>
+  <tr><td>.308</td><td><b>1.8</b></td><td class="muted">1.8</td><td class="good">+1 %</td></tr>
   <tr><td>.50</td><td><b>1.0</b></td><td class="muted">1.0</td><td class="muted">—</td></tr></table>
   <div class="note" style="position:absolute;left:12px;right:12px;bottom:12px;">From the same rule the server applies (<span class="mono">BodyArmour</span>), so the panel cannot disagree with a fight.</div>
 </div>`);

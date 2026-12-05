@@ -1063,14 +1063,17 @@ left to the resupply, so opening the panel under fire refills nothing the lockou
 A locker still has no state of its own — every locker offers every kit to everybody, always — and
 no collider: it is furniture to walk up to, like a can.
 
-**Ground bots** carry two of each large weapon (`BotDirector.Equip`, by roster slot: rifle, DMR,
-launcher, DMR, rifle, launcher) in a kit for it: under `--bot-ai htn`, the default, a kit for its
-role (`--bot-kits role`: the DMR with five magazines, a grenade and no vest; the rifle with four, two
-grenades and a light vest; the launcher with three pouches, three grenades and a medium vest), and
-under `legacy` the default kit with that primary. A bot whose primary runs dry puts it away for the
-pistol under either AI; an HTN bot with nothing in sight walks back to the locker to be resupplied
-(`Rearm`), and its locker runner asks the validator for a launcher kit
-([`HTN_BOTS.md`](HTN_BOTS.md) §5.1). Launchers were left off them until armour, because a blast
+**Ground bots** are two of each role (`BotDirector.Equip`, by roster slot: rifleman, marksman,
+anti-armour, marksman, rifleman, anti-armour; [`LOADOUT_V2.md`](LOADOUT_V2.md) §8): under
+`--bot-ai htn`, the default, in the role's kit (`--bot-kits role`: the rifleman the default build,
+four magazines, two grenades, a standard helmet and a light vest; the marksman the marksman build,
+five magazines, a grenade, a standard helmet and a neck collar; anti-armour the HESH pump, three
+shell carriers, two grenades, a standard helmet and a medium vest; each two pistol magazines), and
+under `legacy` the default kit with the role's build. A bot whose primary runs dry puts it away for
+the pistol under either AI; an HTN bot with nothing in sight walks back to the locker to be
+resupplied (`Rearm`), and goes whatever is in sight once its pistol is dry too; its locker runner
+asks the validator for the anti-armour kit ([`HTN_BOTS.md`](HTN_BOTS.md) §5.1). Explosives were left
+off them until armour, because a blast
 spares friendly *units* and no players; a bot carrying one now holds its fire while a teammate is
 within the blast radius plus 2 m of the target, or the target is that close to the bot itself
 (`BotPilot.BlastEndangersFriends`, `BotSituation.HoldFire`) — it keeps its ground and strafes
@@ -1078,7 +1081,9 @@ rather than walking into what it is too close to shoot. A bot without an explosi
 armour as a target at all (`GroundSensor.NearestHostileTarget`). And every bot now lets go of the
 trigger between shots with a weapon that fires on the press (`BotSituation.SemiAutomatic`): held,
 a DMR fires once per target and a launcher once per life, which is what DMR bots had been doing
-since M3.5.
+since M3.5. Since recoil (LOADOUT_V2 LR9), a bot aims against half of its own kick
+(`BotTraits.RecoilSkill`), and past 30 m an automatic build fires bursts of `ceil(1.5° / kick)`
+rounds — five of the default build — then lets go until the kick is back (`BotSituation.BurstPause`).
 
 Measured on the Test map (`Tests/Scenarios/armour_small_arms.json`,
 `locker_launcher_vs_tank.json`): four lanes, one seat each — a rifle at a tank 50 m away, a DMR at a

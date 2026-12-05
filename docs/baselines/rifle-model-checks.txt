@@ -1,0 +1,98 @@
+# GODOT=<Godot 4.6 .NET> ./scripts/rifle-model-checks.sh: a headless listen host on Test.tscn at --fixed-fps 60 (docs/VIEWMODELS.md §8, docs/LOADOUT_V2.md §11.9).
+# Run on the branch that adds it, on top of 8fab534. Pictures from the same check with SHOTS on xvfb-run (Compatibility renderer, llvmpipe, 1280 x 720): rifle-model-godot.png.
+# Re-run after LR10 with the optics pass (#123, docs/LOADOUT_V2.md §11.12).
+[checks] rifle model check: listen
+[checks] PASS listen: the parts scene loads (res://Models/Weapons/rifle/rifle_parts.glb: 36 parts)
+[checks] measured listen: part barrel_300_compact: 180 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_300_marksman: 222 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_300_standard: 208 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_308_compact: 180 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_308_marksman: 222 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_308_standard: 208 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_50_compact: 184 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_50_marksman: 226 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_50_standard: 212 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_556_compact: 180 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_556_marksman: 222 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part barrel_556_standard: 208 triangles, points grip_left muzzle socket_front_sight
+[checks] measured listen: part front_sight: 48 triangles, points sight_front
+[checks] measured listen: part magazine_300_drum: 150 triangles, points grip_mag
+[checks] measured listen: part magazine_300_extended: 52 triangles, points grip_mag
+[checks] measured listen: part magazine_300_standard: 52 triangles, points grip_mag
+[checks] measured listen: part magazine_308_drum: 150 triangles, points grip_mag
+[checks] measured listen: part magazine_308_extended: 52 triangles, points grip_mag
+[checks] measured listen: part magazine_308_standard: 52 triangles, points grip_mag
+[checks] measured listen: part magazine_50_drum: 150 triangles, points grip_mag
+[checks] measured listen: part magazine_50_extended: 52 triangles, points grip_mag
+[checks] measured listen: part magazine_50_standard: 52 triangles, points grip_mag
+[checks] measured listen: part magazine_556_drum: 148 triangles, points grip_mag
+[checks] measured listen: part magazine_556_extended: 50 triangles, points grip_mag
+[checks] measured listen: part magazine_556_standard: 50 triangles, points grip_mag
+[checks] measured listen: part optic_iron: 72 triangles, points sight_rear
+[checks] measured listen: part optic_medium: 160 triangles, points sight_front sight_rear
+[checks] measured listen: part optic_reflex: 74 triangles, points sight_front sight_rear
+[checks] measured listen: part optic_sniper: 196 triangles, points sight_front sight_rear
+[checks] measured listen: part receiver_300: 366 triangles, points grip socket_barrel socket_magazine socket_optic socket_stock
+[checks] measured listen: part receiver_308: 370 triangles, points grip socket_barrel socket_magazine socket_optic socket_stock
+[checks] measured listen: part receiver_50: 376 triangles, points grip socket_barrel socket_magazine socket_optic socket_stock
+[checks] measured listen: part receiver_556: 362 triangles, points grip socket_barrel socket_magazine socket_optic socket_stock
+[checks] measured listen: part stock_none: 92 triangles, points 
+[checks] measured listen: part stock_standard: 100 triangles, points 
+[checks] measured listen: part stock_telescoping: 122 triangles, points 
+[checks] PASS listen: every build the rules accept assembles without a missing part or socket (432 of 432)
+[checks] PASS listen: each within the budget of 2000 triangles (the most 1070: receiver_50 + barrel_50_marksman + stock_telescoping + optic_sniper + magazine_50_drum; the fewest 758: receiver_556 + barrel_556_compact + stock_none + optic_reflex + magazine_556_standard)
+[checks] PASS listen: each has a muzzle and both sights (0 without a muzzle, 0 without sights)
+[checks] PASS listen: the rules refuse no rifle the table can name (0)
+[checks] PASS listen: 556's rig (res://Models/Weapons/rifle/rifle_556_fp.glb): 39 bones, 11 of 11 clips, its weapon frame
+[checks] PASS listen: 300's rig (res://Models/Weapons/rifle/rifle_300_fp.glb): 39 bones, 11 of 11 clips, its weapon frame
+[checks] PASS listen: 308's rig (res://Models/Weapons/rifle/rifle_308_fp.glb): 39 bones, 11 of 11 clips, its weapon frame
+[checks] PASS listen: 50's rig (res://Models/Weapons/rifle/rifle_50_fp.glb): 39 bones, 11 of 11 clips, its weapon frame
+[checks] measured listen: sights up: receiver_556 + barrel_556_standard + stock_telescoping + optic_iron + magazine_556_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.556), 0.0000°
+[checks] measured listen: sights up: receiver_556 + barrel_556_standard + stock_telescoping + optic_reflex + magazine_556_standard [aim_reflex]: rear (0.000, -0.000, -0.200), front (0.000, -0.000, -0.252), 0.0000°
+[checks] measured listen: sights up: receiver_556 + barrel_556_standard + stock_telescoping + optic_medium + magazine_556_standard [aim_medium]: rear (-0.000, -0.000, -0.110), front (-0.000, -0.000, -0.276), 0.0000°
+[checks] measured listen: sights up: receiver_556 + barrel_556_standard + stock_telescoping + optic_sniper + magazine_556_standard [aim_sniper]: rear (-0.000, 0.000, -0.090), front (0.000, 0.000, -0.414), 0.0000°
+[checks] measured listen: sights up: receiver_556 + barrel_556_compact + stock_none + optic_iron + magazine_556_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.481), 0.0000°
+[checks] measured listen: sights up: receiver_556 + barrel_556_marksman + stock_standard + optic_iron + magazine_556_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.586), 0.0000°
+[checks] measured listen: sights up: receiver_300 + barrel_300_standard + stock_telescoping + optic_iron + magazine_300_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.556), 0.0000°
+[checks] measured listen: sights up: receiver_300 + barrel_300_standard + stock_telescoping + optic_reflex + magazine_300_standard [aim_reflex]: rear (0.000, -0.000, -0.200), front (0.000, -0.000, -0.252), 0.0000°
+[checks] measured listen: sights up: receiver_300 + barrel_300_standard + stock_telescoping + optic_medium + magazine_300_standard [aim_medium]: rear (-0.000, -0.000, -0.110), front (-0.000, -0.000, -0.276), 0.0000°
+[checks] measured listen: sights up: receiver_300 + barrel_300_standard + stock_telescoping + optic_sniper + magazine_300_standard [aim_sniper]: rear (-0.000, 0.000, -0.090), front (0.000, 0.000, -0.414), 0.0000°
+[checks] measured listen: sights up: receiver_300 + barrel_300_compact + stock_none + optic_iron + magazine_300_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.481), 0.0000°
+[checks] measured listen: sights up: receiver_300 + barrel_300_marksman + stock_standard + optic_iron + magazine_300_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.586), 0.0000°
+[checks] measured listen: sights up: receiver_308 + barrel_308_standard + stock_telescoping + optic_iron + magazine_308_standard + front_sight [aim_iron]: rear (0.000, -0.000, -0.200), front (0.000, -0.000, -0.576), 0.0000°
+[checks] measured listen: sights up: receiver_308 + barrel_308_standard + stock_telescoping + optic_reflex + magazine_308_standard [aim_reflex]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.252), 0.0000°
+[checks] measured listen: sights up: receiver_308 + barrel_308_standard + stock_telescoping + optic_medium + magazine_308_standard [aim_medium]: rear (-0.000, -0.000, -0.110), front (-0.000, -0.000, -0.276), 0.0000°
+[checks] measured listen: sights up: receiver_308 + barrel_308_standard + stock_telescoping + optic_sniper + magazine_308_standard [aim_sniper]: rear (-0.000, 0.000, -0.090), front (0.000, 0.000, -0.414), 0.0000°
+[checks] measured listen: sights up: receiver_308 + barrel_308_compact + stock_none + optic_iron + magazine_308_standard + front_sight [aim_iron]: rear (0.000, -0.000, -0.200), front (0.000, -0.000, -0.501), 0.0000°
+[checks] measured listen: sights up: receiver_308 + barrel_308_marksman + stock_standard + optic_iron + magazine_308_standard + front_sight [aim_iron]: rear (0.000, -0.000, -0.200), front (0.000, -0.000, -0.606), 0.0000°
+[checks] measured listen: sights up: receiver_50 + barrel_50_standard + stock_telescoping + optic_iron + magazine_50_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (0.000, -0.000, -0.614), 0.0000°
+[checks] measured listen: sights up: receiver_50 + barrel_50_standard + stock_telescoping + optic_reflex + magazine_50_standard [aim_reflex]: rear (-0.000, -0.000, -0.200), front (-0.000, -0.000, -0.252), 0.0000°
+[checks] measured listen: sights up: receiver_50 + barrel_50_standard + stock_telescoping + optic_medium + magazine_50_standard [aim_medium]: rear (-0.000, -0.000, -0.110), front (-0.000, -0.000, -0.276), 0.0000°
+[checks] measured listen: sights up: receiver_50 + barrel_50_standard + stock_telescoping + optic_sniper + magazine_50_standard [aim_sniper]: rear (-0.000, 0.000, -0.090), front (0.000, 0.000, -0.414), 0.0000°
+[checks] measured listen: sights up: receiver_50 + barrel_50_compact + stock_none + optic_iron + magazine_50_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (0.000, -0.000, -0.539), 0.0000°
+[checks] measured listen: sights up: receiver_50 + barrel_50_marksman + stock_standard + optic_iron + magazine_50_standard + front_sight [aim_iron]: rear (-0.000, -0.000, -0.200), front (0.000, -0.000, -0.644), 0.0000°
+[checks] PASS listen: with the sights up, every optic's rear and front sights are on the line of sight, within 0.05° (24 builds; the worst 0.0000°)
+[checks] PASS listen: the listen host's player is alive on the ground force
+[checks] PASS listen: the build in the hands is drawn by its receiver's rig and its parts, not the mesh (receiver_556 + barrel_556_standard + stock_telescoping + optic_reflex + magazine_556_standard; /root/PlayerManager/Players/Player_1/CameraController/Camera3D/WeaponRig/Weapon/Viewmodel_Rifle_011100)
+[checks] PASS listen: every surface, arms and parts, is drawn at 55° and pulled in from walls, none casts a shadow (17 of 17; 0 casting)
+[checks] PASS listen: held, the muzzle is ahead, right and below the eye ((0.073, -0.094, -0.641))
+[checks] PASS listen: held, it idles (idle)
+[checks] PASS listen: a round plays the fire clip (fire)
+[checks] PASS listen: and it settles (idle)
+[checks] measured listen: the magazine from the well through the reload: 0.00 m, 0.00 m, 0.33 m, 0.36 m, 0.07 m, 0.00 m, 0.00 m
+[checks] PASS listen: the reload takes the magazine out (as far as 0.45 m) and swaps it out of sight
+[checks] PASS listen: at its end the magazine is home and the weapon idles (idle, 30 in it)
+[checks] PASS listen: with the sights up (aim_reflex, 1.00) its sights are on the line of sight: rear (0.000, 0.000, -0.200), front (0.000, 0.000, -0.252), 0.0000° off
+[checks] PASS listen: a build taken at the locker is drawn by its own rig and parts (receiver_50 + barrel_50_marksman + stock_standard + optic_medium + magazine_50_drum), the last one put away
+[checks] PASS listen: with the sights up (aim_medium, 1.00) its sights are on the line of sight: rear (0.000, 0.000, -0.110), front (0.000, 0.000, -0.276), 0.0001° off
+[checks] PASS listen: 5.56 with the iron sight aims at 1.10× (the optic's 1.10×) in 12 ticks (0.20 s; the build's 0.18 s, 11 ticks); field of view 75.0° → 69.8°; over the view: nothing
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] PASS listen: 5.56 with the reflex sight aims at 1.25× (the optic's 1.25×) in 12 ticks (0.20 s; the build's 0.18 s, 11 ticks); field of view 75.0° → 63.1°; over the view: nothing
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] PASS listen: 5.56 with the medium sight aims at 2.50× (the optic's 2.50×) in 15 ticks (0.25 s; the build's 0.24 s, 14 ticks); field of view 75.0° → 34.1°; over the view: ring
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] PASS listen: 5.56 with the sniper sight aims at 4.00× (the optic's 4.00×) in 20 ticks (0.33 s; the build's 0.32 s, 19 ticks); field of view 75.0° → 21.7°; over the view: scope
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] PASS listen: the marksman build aims at 4.00× (the optic's 4.00×) in 24 ticks (0.40 s; the build's 0.39 s, 23 ticks); field of view 75.0° → 21.7°; over the view: scope
+[checks] PASS listen: and back at the hip, 75.0°
+[checks] listen: 32 of 32 facts hold

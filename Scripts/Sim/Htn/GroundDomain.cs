@@ -153,6 +153,12 @@ public enum AmmoBand : byte
 
 	/// <summary>Nothing in the magazine and nothing spare: the pistol is out (L-D14).</summary>
 	Dry = 2,
+
+	/// <summary>
+	/// Dry, and the pistol too, whose rounds are finite since docs/LOADOUT_V2.md LR-D14:
+	/// nothing left to fight with, so the locker comes before any fight (§8).
+	/// </summary>
+	Spent = 3,
 }
 
 /// <summary>The band a primary's rounds are in.</summary>
@@ -178,6 +184,25 @@ public static class AmmoBands
 		}
 
 		return primary.Reserve < magazineSize ? AmmoBand.Low : AmmoBand.Ok;
+	}
+
+	/// <summary>
+	/// <see cref="Band(in WeaponState, int)"/>, and <see cref="AmmoBand.Spent"/> when the
+	/// primary is dry and so is <paramref name="pistol"/>: nothing in its magazine, nothing
+	/// spare and no reload under way (docs/LOADOUT_V2.md LR-D14). A pistol that reloads
+	/// forever, or none, is never spent. A kit with no primary is spent when its pistol is.
+	/// </summary>
+	public static AmmoBand Band(in WeaponState primary, int magazineSize, in WeaponState pistol)
+	{
+		bool pistolSpent = !pistol.IsEmpty && !pistol.HasUnlimitedReserve && pistol.Ammo <= 0 && pistol.Reserve == 0
+			&& !pistol.IsReloading;
+		if (pistolSpent && primary.IsEmpty)
+		{
+			return AmmoBand.Spent;
+		}
+
+		AmmoBand band = Band(primary, magazineSize);
+		return band == AmmoBand.Dry && pistolSpent ? AmmoBand.Spent : band;
 	}
 }
 
@@ -1210,6 +1235,15 @@ public static class GroundDomain
 					.If(GroundFact.MagazineLow)
 					.Act(GroundGoal.Reload).While(GroundFact.MagazineLow)
 						.WhileNot(GroundFact.Contact, ContactLevel.Visible).End()
+				.End()
+				// Nothing left at all, the pistol's rounds spent too (docs/LOADOUT_V2.md LR-D14,
+				// §8): to the locker whatever is in sight, since there is nothing to fight it
+				// with, and in its reach until the kit is full or the stay is up — shooting
+				// at what it sees once the first magazine is in.
+				.Sequence("rearm, nothing left")
+					.If(GroundFact.Ammo, AmmoBand.Spent)
+					.IfCanRearm()
+					.Act(GroundGoal.Rearm).End()
 				.End()
 				// Dry, with the pistol out, and nothing in sight or firing at it: back to the
 				// locker (docs/LOADOUT.md L-D14, §8). A fight it can see is the pistol's, and

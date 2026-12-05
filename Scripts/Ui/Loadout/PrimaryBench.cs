@@ -690,12 +690,14 @@ public partial class BenchStage : Control
 	private static readonly Vector2 View = new(1000f, 540f);
 	private readonly PrimaryBench _bench;
 	private readonly Dictionary<BuildPart, Rect2> _chips = new();
+	private readonly BuildRender _render = new();
 	private Dictionary<BuildPart, Vector2> _anchors = new();
 	private BuildPart? _hover;
 
 	public BenchStage(PrimaryBench bench)
 	{
 		_bench = bench;
+		AddChild(_render);
 		MouseFilter = MouseFilterEnum.Stop;
 		Resized += QueueRedraw;
 		MouseExited += () =>
@@ -746,6 +748,18 @@ public partial class BenchStage : Control
 	/// <summary>A chip's centre on this control, for the checks' pointer.</summary>
 	public Vector2 ChipCentre(BuildPart part) =>
 		_chips.TryGetValue(part, out Rect2 box) ? box.GetCenter() : new Vector2(-1f, -1f);
+
+	/// <summary>The modelled render of the build (D57 (b)).</summary>
+	public BuildRender Render => _render;
+
+	/// <summary>Whether the last draw showed the build from its models rather than the 2D drawing.</summary>
+	public bool DrawnFromModels { get; private set; }
+
+	/// <summary>Where the gun was drawn on this control at the last draw.</summary>
+	public Rect2 GunRect { get; private set; }
+
+	/// <summary>Where a part's leader line met the gun at the last draw, on this control.</summary>
+	public bool TryAnchor(BuildPart part, out Vector2 at) => _anchors.TryGetValue(part, out at);
 
 	public override void _GuiInput(InputEvent @event)
 	{
@@ -818,9 +832,33 @@ public partial class BenchStage : Control
 		}
 
 		Rect2 gunBox = stage.MapRect(0, 84, 1000, 360);
-		var gun = new Pen(this, gunBox, BuildDrawing.GunView);
 		BuildPart focused = editor.FocusedPart;
-		BuildAnchors anchors = BuildDrawing.Gun(gun, build, focused);
+
+		// The #132 / #133 models when they put the build together (D57 (b)), else the 2D drawing.
+		var pixels = new Vector2I((int)MathF.Round(gunBox.Size.X), (int)MathF.Round(gunBox.Size.Y));
+		DrawnFromModels = _render.Show(build, focused, pixels);
+		GunRect = gunBox;
+		var anchorsAt = new Dictionary<BuildPart, Vector2>();
+		if (DrawnFromModels)
+		{
+			DrawTextureRect(_render.GetTexture(), new Rect2(gunBox.Position, pixels), false);
+			foreach ((BuildPart part, Rect2 _) in ChipLayout(build.Platform))
+			{
+				if (_render.TryAnchor(part, out Vector2 pixel))
+				{
+					anchorsAt[part] = gunBox.Position + pixel;
+				}
+			}
+		}
+		else
+		{
+			var gun = new Pen(this, gunBox, BuildDrawing.GunView);
+			BuildAnchors anchors = BuildDrawing.Gun(gun, build, focused);
+			foreach ((BuildPart part, Vector2 anchor) in anchors.Parts)
+			{
+				anchorsAt[part] = gun.Map(anchor);
+			}
+		}
 
 		if (build.Platform == Platform.Pump)
 		{
@@ -831,12 +869,11 @@ public partial class BenchStage : Control
 		{
 			Rect2 screen = stage.MapRect(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y);
 			_chips[part] = screen;
-			if (!anchors.Parts.TryGetValue(part, out Vector2 anchor))
+			if (!anchorsAt.TryGetValue(part, out Vector2 at))
 			{
 				continue;
 			}
 
-			Vector2 at = gun.Map(anchor);
 			_anchors[part] = at;
 			bool selected = part == focused;
 			Color lead = selected ? LoadoutStyle.Accent : LoadoutStyle.Line2;

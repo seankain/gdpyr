@@ -45,10 +45,19 @@ public readonly struct BotTraits
 	/// <summary>Ticks a strafe runs before it can reverse.</summary>
 	public readonly int StrafePeriodTicks;
 
+	/// <summary>
+	/// How much of its own kick it pulls down against, 0 to 1 (docs/LOADOUT_V2.md §8, D69 (a)):
+	/// it aims at the target less this share of the kick the next round leaves with, so each
+	/// shot leaves <c>kick × (1 − skill)</c> off for every kick before it — a bot climbs as a
+	/// person does, less when skilled.
+	/// </summary>
+	public readonly float RecoilSkill;
+
 	public BotTraits(float turnRateRadians, float aimConeRadians, int aimJitterTicks, int reactionTicks,
 		float engageRangeMeters, float preferredRangeMeters, float sensorRadiusMeters, float fireAngleRadians,
-		int strafePeriodTicks)
+		int strafePeriodTicks, float recoilSkill = DefaultRecoilSkill)
 	{
+		RecoilSkill = Math.Clamp(recoilSkill, 0f, 1f);
 		TurnRateRadians = MathF.Max(turnRateRadians, 0.01f);
 		AimConeRadians = MathF.Max(aimConeRadians, 0f);
 		AimJitterTicks = Math.Max(aimJitterTicks, 1);
@@ -61,10 +70,18 @@ public readonly struct BotTraits
 	}
 
 	/// <summary>
+	/// <see cref="RecoilSkill"/> of the profile M3.5 ships: half its climb taken out, as
+	/// mediocre as the rest of it. Ten rounds of the default build held in auto leave a
+	/// bot 1.35° high rather than 2.7° (LOADOUT_V2 §4.5), under half its 3° aim error.
+	/// </summary>
+	public const float DefaultRecoilSkill = 0.5f;
+
+	/// <summary>
 	/// The one profile M3.5 ships. Deliberately mediocre: it turns at about half the
-	/// rate a mouse does, takes a fifth of a second to react, and holds its aim
-	/// three degrees off centre — which at the infantry's 40 m engagement range is
-	/// two metres of miss, so a bot is a threat in a group and an annoyance alone.
+	/// rate a mouse does, takes a fifth of a second to react, holds its aim three
+	/// degrees off centre — which at the infantry's 40 m engagement range is two
+	/// metres of miss, so a bot is a threat in a group and an annoyance alone — and
+	/// takes out half its own kick.
 	/// </summary>
 	public static BotTraits Default => new(
 		turnRateRadians: 4.5f,
@@ -75,7 +92,8 @@ public readonly struct BotTraits
 		preferredRangeMeters: 25f,
 		sensorRadiusMeters: 80f,
 		fireAngleRadians: Spread.ConeFromDegrees(6f),
-		strafePeriodTicks: 45);
+		strafePeriodTicks: 45,
+		recoilSkill: DefaultRecoilSkill);
 }
 
 /// <summary>
@@ -182,13 +200,33 @@ public readonly struct BotSituation
 	/// </summary>
 	public readonly bool UseDown;
 
+	/// <summary>
+	/// The kick the next round of the weapon in its hands would leave with [rad]: up, and
+	/// sideways in <see cref="Aim.Direction"/>'s sense (<see cref="Recoil.Offset"/>,
+	/// docs/LOADOUT_V2.md LR-D16). Zero for a weapon that does not kick. The brain aims
+	/// against <see cref="BotTraits.RecoilSkill"/> of it (§8).
+	/// </summary>
+	public readonly float KickPitch;
+
+	public readonly float KickYaw;
+
+	/// <summary>
+	/// Between two bursts (<see cref="BotBrain.BurstHolds"/>, §8): an automatic build at
+	/// range has fired its burst and lets go of the trigger until the kick is back. It holds
+	/// its ground and keeps aiming, as for <see cref="HoldFire"/>.
+	/// </summary>
+	public readonly bool BurstPause;
+
 	public BotSituation(bool alive, float yaw, float pitch, float speed, bool hasTarget, Vector3 aimDirection,
 		float targetDistance, bool targetVisible, int ticksOnTarget, bool hasDestination, Vector3 moveDirection,
 		float destinationDistance, bool stuck, bool needsReload, bool semiAutomatic = false, bool holdFire = false,
 		bool keepMoving = false, bool inCover = false, bool reloading = false,
 		Vector3 grenadeAim = default, bool duck = false, int slot = SimConfig.LargeSlot, bool primaryDry = false,
-		bool useDown = false)
+		bool useDown = false, float kickPitch = 0f, float kickYaw = 0f, bool burstPause = false)
 	{
+		KickPitch = kickPitch;
+		KickYaw = kickYaw;
+		BurstPause = burstPause;
 		Alive = alive;
 		Yaw = yaw;
 		Pitch = pitch;
@@ -303,8 +341,9 @@ public static class BotBrain
 	private static Vector3 LookDirection(uint tick, int peerId, in BotSituation situation, in BotTraits traits)
 	{
 		// A throw is aimed above the target, along the arc the pilot worked out, and
-		// missed by the same held error a shot is.
-		Vector3 aim = situation.GrenadeAim != Vector3.Zero ? situation.GrenadeAim : situation.AimDirection;
+		// missed by the same held error a shot is. A shot is aimed against the kick it will
+		// leave with; a throw kicks nothing.
+		Vector3 aim = situation.GrenadeAim != Vector3.Zero ? situation.GrenadeAim : ShotAim(situation, traits);
 		if (situation.HasTarget && aim != Vector3.Zero)
 		{
 			uint bucket = tick / (uint)traits.AimJitterTicks;
@@ -521,7 +560,7 @@ public static class BotBrain
 	public static bool ShouldFire(in BotSituation situation, in BotTraits traits, float yaw, float pitch)
 	{
 		if (!situation.HasTarget || !situation.TargetVisible || situation.HoldFire || situation.Duck
-			|| situation.AimDirection == Vector3.Zero)
+			|| situation.BurstPause || situation.AimDirection == Vector3.Zero)
 		{
 			return false;
 		}
@@ -534,8 +573,76 @@ public static class BotBrain
 		// Against the *ideal* direction, not the jittered one: the cone is what makes
 		// the bot miss, and testing the trigger against it too would make it hold
 		// fire until it happened to be aimed correctly — which is a better shot, not
-		// a worse one.
-		float alignment = Aim.Direction(yaw, pitch).Dot(situation.AimDirection);
+		// a worse one. Ideal less the kick it pulls against, which is where it means
+		// to point.
+		float alignment = Aim.Direction(yaw, pitch).Dot(ShotAim(situation, traits));
 		return alignment >= MathF.Cos(traits.FireAngleRadians);
+	}
+
+	// ---- recoil (docs/LOADOUT_V2.md §8, D69 (a)) ---------------------------------
+
+	/// <summary>
+	/// The climb an automatic build's burst at range is held to [rad]: 1.5°. A burst is
+	/// <see cref="BurstRounds"/> rounds, so the kick the last one leaves with, uncorrected,
+	/// stays under it — five rounds of the default build's 0.30°.
+	/// </summary>
+	public static readonly float BurstClimbRadians = 1.5f * MathF.PI / 180f;
+
+	/// <summary>Past this [m] an automatic build fires bursts; inside it, held, pulling down against the kick.</summary>
+	public const float BurstRangeMeters = 30f;
+
+	/// <summary>
+	/// Where to point to put the next round on <see cref="BotSituation.AimDirection"/>: that
+	/// direction less <see cref="BotTraits.RecoilSkill"/> of the kick the round will leave
+	/// with (<see cref="BotSituation.KickPitch"/>, <see cref="BotSituation.KickYaw"/>). What is
+	/// left, <c>(1 − skill)</c> of the kick, is the bot's error. Untouched with no kick.
+	/// </summary>
+	public static Vector3 ShotAim(in BotSituation situation, in BotTraits traits) =>
+		Compensate(situation.AimDirection, situation.KickPitch, situation.KickYaw, traits.RecoilSkill);
+
+	/// <summary><paramref name="aim"/> turned against <paramref name="skill"/> of a kick: down by its share of the pitch, back by its share of the yaw.</summary>
+	public static Vector3 Compensate(Vector3 aim, float kickPitch, float kickYaw, float skill) =>
+		skill <= 0f ? aim : Recoil.Apply(aim, -kickPitch * skill, -kickYaw * skill);
+
+	/// <summary>
+	/// Rounds in a burst of a build kicking <paramref name="kickRadians"/> a shot:
+	/// <c>ceil(1.5° / kick)</c> — 5 for the default build's 0.30°, 6 for the drum's 0.26°, 3
+	/// for the carbine's 0.74° (§4.5). No limit for a weapon that does not kick.
+	/// </summary>
+	public static int BurstRounds(float kickRadians) =>
+		kickRadians <= 0f ? int.MaxValue : Math.Max(1, (int)MathF.Ceiling((BurstClimbRadians / kickRadians) - 1e-4f));
+
+	/// <summary>
+	/// Whether an automatic build's trigger is let go of between bursts (§8): held, at more
+	/// than <see cref="BurstRangeMeters"/>, once <see cref="BurstRounds"/> rounds have been
+	/// fired since the kick was last fully back, and until it is back again. A semi-automatic
+	/// or pump build, a weapon that does not kick and a target inside the range never wait.
+	///
+	/// <paramref name="burstStartShot"/> is the pilot's: the shot index the current burst began
+	/// at, moved up to the weapon's whenever the kick is back (or a new weapon or life has
+	/// counted from zero), so the count is of rounds fired since it last was.
+	/// </summary>
+	public static bool BurstHolds(in WeaponState weapon, in RecoilStats recoil, FireMode mode, float distance,
+		uint tick, ref uint burstStartShot)
+	{
+		if (!recoil.Kicks || mode != FireMode.Auto || weapon.ShotIndex < burstStartShot)
+		{
+			burstStartShot = weapon.ShotIndex;
+			return false;
+		}
+
+		Recoil.Offset(weapon, recoil, tick, out float pitch, out float yaw);
+		if (MathF.Abs(pitch) <= Recoil.SettledRadians && MathF.Abs(yaw) <= Recoil.SettledRadians)
+		{
+			burstStartShot = weapon.ShotIndex;
+			return false;
+		}
+
+		if (distance <= BurstRangeMeters)
+		{
+			return false;
+		}
+
+		return weapon.ShotIndex - burstStartShot >= (uint)BurstRounds(recoil.KickRadians);
 	}
 }

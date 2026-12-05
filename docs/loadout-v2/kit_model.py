@@ -277,6 +277,14 @@ MULT = {r[0]: r[1] for r in REGIONS}
 P_HIT = {r[0]: r[2] for r in REGIONS}
 P_HIT_ASSUMED = {r[0]: r[3] for r in REGIONS}
 
+# LR10's re-measure (docs/LOADOUT_V2.md §11.11): 4,370 unit 5.56 hits on players in 24 bot-only
+# rounds of the built system — 12 with the HTN bots in their role kits, 12 with legacy bots —
+# by the same bands (docs/loadout-v2/lr10_measure.py). Head × 2.15 gives the default kit 4.96
+# expected 5.56 hits on it, inside D2's 5.0 ± 0.1, so the head multiplier and the game's spread
+# (HitRegions.MeasuredSpread, LR0's) stand; T7 prints the 5.56 column on this spread beside them.
+LR10_COUNTS = {"head": 734, "neck": 187, "torso": 482, "arms": 618, "groin": 278, "legs": 2071}
+P_HIT_LR10 = {n: c / sum(LR10_COUNTS.values()) for n, c in LR10_COUNTS.items()}
+
 # The bands a hit is read against (D9: from the mannequin's bones, per pose): bone heights
 # above the body's origin [m] and the upper-arm joints' offset across its facing, the mean
 # over each pose's variants as scripts/bone-band-checks.sh measures them (standing still,
@@ -571,8 +579,17 @@ def main():
         ArmourKit("standard", "medium", frozenset({"neck", "groin"})),
         ArmourKit("heavy", "heavy", frozenset(MODULES)),
     ]
-    md(["Armour", "kg", *[n for n, _, _ in shots[1:]]],
-       [(k.label(), f"{k.kg():.1f}", *(f"{expected_htk(k, d, p):.2f}" for _, d, p in shots[1:])) for k in kits])
+    def on_lr10(kit):
+        saved = dict(P_HIT)
+        P_HIT.update(P_HIT_LR10)
+        try:
+            return expected_htk(kit, 20, 1.0)
+        finally:
+            P_HIT.update(saved)
+
+    md(["Armour", "kg", *[n for n, _, _ in shots[1:]], "5.56, LR10's spread"],
+       [(k.label(), f"{k.kg():.1f}", *(f"{expected_htk(k, d, p):.2f}" for _, d, p in shots[1:]),
+         f"{on_lr10(k):.2f}") for k in kits])
     ev = sum(P_HIT[n] * MULT[n] for n in MULT)
     print(f"Mean region multiplier over the measured spread: {ev:.3f}. "
           f"Default kit's expected 5.56 hits to kill: {expected_htk(ArmourKit('standard', 'none'), 20, 1.0):.2f} "

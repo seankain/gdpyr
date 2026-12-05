@@ -72,16 +72,15 @@ const cfg = { receiver: "308", barrel: "standard", stock: "telescoping", optic: 
 // ---------- stage ----------
 const ST = $("stage");
 const vb = [40, 0, 940, 340], W = 1000, sc = W / vb[2], gx = 40, gy = 120;
-const r = rifle(cfg, { sel: "receiver", ghostBipod: true });
+const r = rifle(cfg, { sel: "receiver" });
 html(ST, `<svg style="position:absolute;left:${gx}px;top:${gy}px;" width="${W}" height="${vb[3] * sc}" viewBox="${vb.join(" ")}">${r.svg}</svg>`);
 const P = ([x, y]) => [gx + (x - vb[0]) * sc, gy + (y - vb[1]) * sc];
 const chips = [
   { key: "stock", x: 30, y: 58, t: "STOCK", kg: "0.3 kg", v: "Telescoping", s: "recoil ×1.00 · aim +0.00 s", a: r.anchors.stock },
   { key: "optic", x: 300, y: 52, t: "OPTIC", kg: "0.5 kg", v: "Medium · 2.5×", s: "aim +0.06 s · sight picture", a: r.anchors.optic },
   { key: "barrel", x: 830, y: 58, t: "BARREL", kg: "1.2 kg", v: "Standard", s: "400 m/s · cone 0.10°", a: r.anchors.barrel },
-  { key: "receiver", x: 30, y: 404, t: "RECEIVER", kg: "2.1 kg", v: ".308 · semi", s: "60 dmg · pen 3.0 · 180 rpm", a: [r.anchors.receiver[0] + 30, 166], sel: true },
+  { key: "receiver", x: 30, y: 404, t: "RECEIVER", kg: "2.1 kg", v: ".308 · semi", s: "60 dmg · pen 3.0 · 120 rpm", a: [r.anchors.receiver[0] + 30, 166], sel: true },
   { key: "magazine", x: 560, y: 430, t: "MAGAZINE", kg: "1.1 kg", v: "Extended · 20", s: "10 / 20 / 50 for .308", a: r.anchors.magazine },
-  { key: "bipod", x: 830, y: 404, t: "BIPOD", kg: "+0.4 kg", v: "—", s: "recoil ×0.4 crouched, still", a: r.anchors.bipod, ghost: true },
 ];
 let lines = "";
 for (const c of chips) {
@@ -103,10 +102,10 @@ html(ST, `<svg style="position:absolute;left:0;top:0" width="1080" height="560">
 // ---------- picker ----------
 const PK = $("picker");
 const recv = [
-  { nm: "5.56 mm / .223", sub: "auto · 600 rpm", d: 20, p: "1.0", k: "0.30°", kg: "1.7", m: "30 / 60 / 200", tag: "" },
-  { nm: ".300", sub: "auto · 514 rpm", d: 26, p: "1.5", k: "0.42°", kg: "1.7", m: "30 / 60 / 200", tag: "" },
-  { nm: ".308", sub: "semi · 180 rpm", d: 60, p: "3.0", k: "1.60°", kg: "2.1", m: "10 / 20 / 50", tag: "FITTED", on: true },
-  { nm: ".50", sub: "semi · 60 rpm", d: 110, p: "5.0", k: "4.50°", kg: "5.2", m: "5 / 10 / 20", tag: "" },
+  { nm: "5.56 mm / .223", sub: "semi / auto · 600 rpm", d: 20, p: "1.0", k: "0.30°", kg: "1.7", m: "30 / 60 / 200", tag: "" },
+  { nm: ".300", sub: "semi / auto · 514 rpm", d: 26, p: "1.5", k: "0.42°", kg: "1.7", m: "30 / 60 / 200", tag: "" },
+  { nm: ".308", sub: "semi / auto · 120 rpm", d: 60, p: "3.0", k: "1.60°", kg: "2.1", m: "10 / 20 / 50", tag: "FITTED", on: true },
+  { nm: ".50", sub: "semi / auto · 60 rpm", d: 110, p: "5.0", k: "4.50°", kg: "5.2", m: "5 / 10 / 20", tag: "" },
 ];
 recv.forEach((c, i) => {
   html(PK, `<div class="pcard ${c.on ? "on" : ""}" style="left:${16 + i * 264}px;">
@@ -121,7 +120,7 @@ const S = $("stats");
 const rows = [
   ["Damage", 60, 20, 110, "60", "+40", 1],
   ["Penetration", 3.0, 1.0, 5, "3.0", "+2.0", 1],
-  ["Fire rate", 180, 600, 600, "180 rpm", "semi", -1],
+  ["Fire rate", 120, 600, 600, "120 rpm", "−480", 1],
   ["Recoil / shot", 1.6, 0.3, 4.5, "1.60°", "+1.30", -1],
   ["Muzzle vel.", 400, 340, 500, "400 m/s", "+60", 1],
   ["Aim time", 0.26, 0.18, 0.6, "0.26 s", "+0.08", -1],

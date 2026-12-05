@@ -107,13 +107,18 @@ public class HtnDebugTests
 	{
 		// docs/LOADOUT.md §8: a spectator's build numbers the new branch as the server does.
 		HtnDomainMap map = HtnDomains.Ground;
-		int rearm = IndexOfPrimitive(map, "Rearm");
+		int[] rearms = map.Nodes.Where(n => n.Kind == HtnNodeKind.Primitive && n.Name == "Rearm").Select(n => n.Index)
+			.ToArray();
 		int reload = IndexOfPrimitive(map, "Reload");
 
-		Assert.Equal("ground › resupply › rearm › Rearm", map.PathOf(rearm));
-		Assert.True(reload < rearm);
+		// docs/LOADOUT_V2.md §8: with the pistol finite, a bot with nothing left rearms first,
+		// whatever is in sight; a dry one with its pistol after the reload, as before.
+		Assert.Equal(new[] { "ground › resupply › rearm, nothing left › Rearm", "ground › resupply › rearm › Rearm" },
+			rearms.Select(map.PathOf).ToArray());
+		Assert.True(reload < rearms[1]);
 		Assert.Contains(map.Conditions, c => c.Name == "can rearm");
 		Assert.Contains(map.Conditions, c => c.Name == "Ammo=Dry");
+		Assert.Contains(map.Conditions, c => c.Name == "Ammo=Spent");
 	}
 
 	[Fact]

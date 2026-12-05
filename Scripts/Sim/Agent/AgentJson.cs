@@ -451,33 +451,7 @@ public static class AgentJson
 	public static void WriteKitV2(Utf8JsonWriter writer, in LoadoutSelection kit, PrimaryParts parts)
 	{
 		ArgumentNullException.ThrowIfNull(parts);
-		PrimaryBuild build = PrimaryBuild.Sanitize(kit.Build, parts);
-		writer.WriteStartObject("build");
-		writer.WriteString("platform", build.Platform switch
-		{
-			Platform.Rifle => "rifle",
-			Platform.Pump => "pump",
-			_ => "none",
-		});
-		ReceiverPart receiver = parts.Receiver(build.Platform, build.Receiver);
-		if (receiver != null)
-		{
-			writer.WriteString("receiver", receiver.Name);
-			writer.WriteString("barrel", parts.Barrels(build.Platform)[build.Barrel].Name);
-			writer.WriteString("stock", parts.Stocks(build.Platform)[build.Stock].Name);
-			if (build.Platform == Platform.Rifle)
-			{
-				writer.WriteString("optic", parts.Optics[build.Optic].Name);
-				writer.WriteString("magazine", NameAt(parts.MagazineNames, build.Magazine));
-				writer.WriteString("mode", build.StartMode == FireMode.Semi ? "semi" : "auto");
-			}
-			else
-			{
-				writer.WriteString("tube", NameAt(parts.TubeNames, build.Tube));
-			}
-		}
-
-		writer.WriteEndObject();
+		WriteBuild(writer, "build", kit.Build, parts);
 
 		writer.WriteStartObject("armour");
 		writer.WriteString("helmet", NameAt(HelmetNames, (int)kit.Helmet) ?? "none");
@@ -506,6 +480,62 @@ public static class AgentJson
 			{
 				writer.WriteStringValue(RigItemNames[(int)item]);
 			}
+		}
+
+		writer.WriteEndArray();
+	}
+
+	/// <summary>
+	/// A build as an object named <paramref name="name"/>: its platform and each part by the
+	/// name <paramref name="parts"/> gives it, as a v2 kit spells it — the platform alone for
+	/// no primary.
+	/// </summary>
+	public static void WriteBuild(Utf8JsonWriter writer, string name, in PrimaryBuild asked, PrimaryParts parts)
+	{
+		ArgumentNullException.ThrowIfNull(parts);
+		PrimaryBuild build = PrimaryBuild.Sanitize(asked, parts);
+		writer.WriteStartObject(name);
+		writer.WriteString("platform", build.Platform switch
+		{
+			Platform.Rifle => "rifle",
+			Platform.Pump => "pump",
+			_ => "none",
+		});
+		ReceiverPart receiver = parts.Receiver(build.Platform, build.Receiver);
+		if (receiver != null)
+		{
+			writer.WriteString("receiver", receiver.Name);
+			writer.WriteString("barrel", parts.Barrels(build.Platform)[build.Barrel].Name);
+			writer.WriteString("stock", parts.Stocks(build.Platform)[build.Stock].Name);
+			if (build.Platform == Platform.Rifle)
+			{
+				writer.WriteString("optic", parts.Optics[build.Optic].Name);
+				writer.WriteString("magazine", NameAt(parts.MagazineNames, build.Magazine));
+				writer.WriteString("mode", build.StartMode == FireMode.Semi ? "semi" : "auto");
+			}
+			else
+			{
+				writer.WriteString("tube", NameAt(parts.TubeNames, build.Tube));
+			}
+		}
+
+		writer.WriteEndObject();
+	}
+
+	/// <summary>
+	/// The kit a ground observation names beside its floats (docs/LOADOUT_V2.md §9,
+	/// gdpyr-agent-obs-5): <c>self.build</c>, the build as a v2 kit spells it, and
+	/// <c>self.rig</c>, the ten slots' items, C1 first, <c>empty</c> for an empty one. Each
+	/// piece's tier, points and full points are extras (<c>self.armour.vest.points</c>, …),
+	/// so a binary observation can carry them too.
+	/// </summary>
+	public static void WriteKitObservation(Utf8JsonWriter writer, in LoadoutSelection kit, PrimaryParts parts)
+	{
+		WriteBuild(writer, "self.build", kit.Build, parts);
+		writer.WriteStartArray("self.rig");
+		for (int slot = 0; slot < Rig.Slots; slot++)
+		{
+			writer.WriteStringValue(RigItemNames[Math.Clamp((int)kit.Rig[slot], 0, RigItemNames.Length - 1)]);
 		}
 
 		writer.WriteEndArray();
@@ -761,7 +791,17 @@ public static class AgentJson
 	/// </summary>
 	public static void WriteObservation(Utf8JsonWriter writer, ReadOnlySpan<AgentField> fields,
 		ReadOnlySpan<float> values, ReadOnlySpan<AgentField> extraFields = default,
-		ReadOnlySpan<float> extras = default)
+		ReadOnlySpan<float> extras = default) =>
+		WriteObservation(writer, fields, values, extraFields, extras, null, null);
+
+	/// <summary>
+	/// A ground observation: <see cref="WriteObservation(Utf8JsonWriter, ReadOnlySpan{AgentField}, ReadOnlySpan{float}, ReadOnlySpan{AgentField}, ReadOnlySpan{float})"/>
+	/// with the kit worn named beside the floats (<see cref="WriteKitObservation"/>), when
+	/// <paramref name="kit"/> is given.
+	/// </summary>
+	public static void WriteObservation(Utf8JsonWriter writer, ReadOnlySpan<AgentField> fields,
+		ReadOnlySpan<float> values, ReadOnlySpan<AgentField> extraFields, ReadOnlySpan<float> extras,
+		LoadoutSelection? kit, PrimaryParts parts)
 	{
 		writer.WriteStartObject("observation");
 		foreach (AgentField field in fields)
@@ -793,6 +833,12 @@ public static class AgentJson
 				writer.WriteNumber(field.Name, extras[field.Offset]);
 			}
 		}
+
+		if (kit is { } worn && parts != null)
+		{
+			WriteKitObservation(writer, worn, parts);
+		}
+
 		writer.WriteEndObject();
 	}
 

@@ -155,10 +155,20 @@ public sealed partial class BotPilot
 	private bool _tapping;
 	private uint _tapSinceTick;
 
+	/// <summary>
+	/// What a locker run asks for (docs/LOADOUT_V2.md §8): the anti-armour role's kit, as the
+	/// director's <see cref="BotKits"/> make it. Sanitized by the director, which knows the catalog.
+	/// </summary>
+	private readonly LoadoutSelection _runnerKit;
+
+	/// <summary>The shot index the current burst began at (<see cref="BotBrain.BurstHolds"/>).</summary>
+	private uint _burstStartShot;
+
 	public BotPilot(int peerId, fps_controller character, in BotTraits traits, ContactMemory teamContacts,
-		GroundPlanning planning = null, CoverClaims coverClaims = null)
+		GroundPlanning planning = null, CoverClaims coverClaims = null, LoadoutSelection runnerKit = default)
 	{
 		_peerId = peerId;
+		_runnerKit = runnerKit.Build.HasPrimary ? runnerKit : WeaponCatalog.Sanitize(BotKitNames.RunnerKit(BotKits.Role, Loadout.DefaultKit));
 		_character = character;
 		_traits = traits;
 		_teamContacts = teamContacts;
@@ -405,6 +415,14 @@ public sealed partial class BotPilot
 		ref WeaponState primary = ref combat.Weapons[SimConfig.LargeSlot];
 		bool primaryDry = primary.IsEmpty || (primary.Ammo <= 0 && primary.Reserve == 0 && !primary.IsReloading);
 
+		// The kick the next round leaves with, which the brain aims against, and whether an
+		// automatic build at range is between bursts (docs/LOADOUT_V2.md §8). The mode is the
+		// selector's (LR-D26), not the build's start.
+		FireMode mode = WeaponSim.ModeOf(combat.Equipped, stats);
+		combat.EquippedKick(tick, out float kickPitch, out float kickYaw);
+		bool burstPause = hasTarget && BotBrain.BurstHolds(combat.Equipped, combat.EquippedRecoil, mode,
+			targetDistance, tick, ref _burstStartShot);
+
 		var situation = new BotSituation(
 			alive: true,
 			yaw: character.Yaw,
@@ -420,7 +438,7 @@ public sealed partial class BotPilot
 			destinationDistance: goalDistance,
 			stuck: tick < _stuckUntilTick,
 			needsReload: needsReload,
-			semiAutomatic: stats.Mode != FireMode.Auto,
+			semiAutomatic: mode != FireMode.Auto,
 			holdFire: holdFire,
 			keepMoving: keepMoving,
 			inCover: inCover,
@@ -429,7 +447,10 @@ public sealed partial class BotPilot
 			duck: duck,
 			slot: combat.Slot,
 			primaryDry: primaryDry,
-			useDown: tapUse && BotBrain.UseDown(tick, _tapSinceTick));
+			useDown: tapUse && BotBrain.UseDown(tick, _tapSinceTick),
+			kickPitch: kickPitch,
+			kickYaw: kickYaw,
+			burstPause: burstPause);
 
 		// Standing in its spot behind cover it means to stay put, target or no: a bot that
 		// counted as wanting to move there was "stuck" every half second, and jumped —
@@ -809,28 +830,26 @@ public sealed partial class BotPilot
 	}
 
 	/// <summary>
-	/// The locker runner's request (docs/LOADOUT.md §8): its own kit with a launcher for
-	/// a primary, through the validator a person's panel and a policy's <c>loadout</c>
-	/// op go through. A refusal ends the trip, as a timeout does. Nothing is asked when
-	/// the launcher is already its primary and only the pistol is in its hands: the
-	/// brain raises the launcher, and a second kit a tick after the first would be
-	/// refused as too soon.
+	/// The locker runner's request (docs/LOADOUT_V2.md §8): the anti-armour kit — the HESH
+	/// pump, its carriers and the role's armour (<see cref="_runnerKit"/>) — through the
+	/// validator a person's screen and a policy's <c>loadout</c> op go through. A refusal
+	/// ends the trip, as a timeout does. Nothing is asked when its primary's round already
+	/// goes off and only the pistol is in its hands: the brain raises the primary, and a
+	/// second kit a tick after the first would be refused as too soon.
 	///
-	/// The launcher is for this life. A person's locker kit is also their next spawn's
-	/// (L-D11), but a bot spawns in its roster slot's kit until per-role kits (L-D14,
-	/// L7): one that kept the launcher would leave the team with one more every trip, and
-	/// no runner to send once two were in hand.
+	/// The kit is for this life. A person's locker kit is also their next spawn's (L-D11),
+	/// but a bot spawns in its roster slot's role: one that kept the anti-armour kit would
+	/// leave the team with one more every trip, and no runner to send once two were in hand.
 	/// </summary>
 	private void AskForLauncher(PlayerCombat combat, uint tick)
 	{
-		// The launcher's job is the HESH pump's since LR2 (docs/LOADOUT_V2.md LR-D6): any
-		// primary whose round goes off will do, and the one asked for is the HESH build.
+		// Any primary whose round goes off will do (docs/LOADOUT_V2.md LR-D6).
 		if (WeaponCatalog.RoundFor(combat.Weapons[SimConfig.LargeSlot].DefinitionId).IsExplosive)
 		{
 			return;
 		}
 
-		LoadoutSelection kit = WeaponCatalog.WithBuild(combat.Loadout, PrimaryBuild.Hesh);
+		LoadoutSelection kit = _runnerKit;
 		LoadoutSelection rosterKit = combat.PendingLoadout;
 		if (CombatManager.Instance is not { } manager || !manager.TryApplyLockerKit(combat, kit, tick, out _))
 		{
@@ -862,7 +881,7 @@ public sealed partial class BotPilot
 			// A magazine with nothing spare to fill it from is not worth standing still for.
 			MagazineLow = !stats.HasUnlimitedAmmo && !combat.Equipped.IsReloading && combat.Equipped.Reserve != 0
 				&& combat.Equipped.Ammo <= stats.MagazineSize / 2,
-			Ammo = AmmoBands.Band(primary, combat.Primary.Capacity),
+			Ammo = AmmoBands.Band(primary, combat.Primary.Capacity, combat.Weapons[SimConfig.SidearmSlot]),
 		};
 
 		plan.KitHoldsSpares = Loadout.PrimaryReserve(combat.Loadout, WeaponCatalog.Parts) > 0;

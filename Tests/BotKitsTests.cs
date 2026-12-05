@@ -5,117 +5,146 @@ using Xunit;
 namespace Gdpyr.Tests;
 
 /// <summary>
-/// What a ground bot carries (docs/LOADOUT.md §8, L-D14): its roster slot's primary
-/// and the default kit's pouches, or a kit for that primary's role — what each role
-/// holds, weighs and lets it move at.
+/// What a ground bot carries (docs/LOADOUT_V2.md §8, D68 (a), D70 (a)): its roster slot's
+/// role's build, in the role's kit or in the default kit — what each role holds, weighs
+/// and lets it move at, against the plan's table (§4.4, T8 of <c>kit_model.py</c>).
 /// </summary>
 public class BotKitsTests
 {
-	// The catalog's ids and §4.1's numbers, as LoadoutTests has them.
-	private const byte Hammer = 0;
-	private const byte Pistol = 1;
-	private const byte Dmr = 2;
-	private const byte Rifle = 3;
-	private const byte Launcher = 4;
-	private static readonly byte[] LargeWeapons = { Dmr, Rifle, Launcher };
+	private static readonly PrimaryParts Parts = PrimaryParts.Plan;
 
-	private static readonly CarryStats[] Carry =
-	{
-		default,
-		default,
-		new(4.4f, 10, 0.6f),
-		new(3.6f, 30, 0.5f),
-		new(6.0f, 2, 0.9f),
-	};
-
-	/// <summary>What <c>BotDirector.Equip</c> hands the kits: the default kit with the slot's primary.</summary>
-	private static LoadoutSelection Roster(byte large) => new()
-	{
-		Melee = Hammer,
-		Sidearm = Pistol,
-		Large = large,
-		Magazines = Loadout.DefaultMagazines,
-		Grenades = Loadout.DefaultGrenades,
-		Armour = BodyArmourTier.None,
-	};
-
-	private static float Reference => Loadout.WeightKg(Roster(Rifle), Carry);
+	private static float Reference => Loadout.ReferenceKg(Parts);
 
 	[Theory]
-	[InlineData(Rifle, 4, 2, BodyArmourTier.Light, 11.4f, 0.958f, 120)]
-	[InlineData(Dmr, 5, 1, BodyArmourTier.None, 9.8f, 0.990f, 50)]
-	[InlineData(Launcher, 3, 3, BodyArmourTier.Medium, 17.9f, 0.828f, 6)]
-	public void EachRole_CarriesItsPlannedKit(byte primary, int magazines, int grenades, BodyArmourTier armour,
-		float kg, float scale, int spareRounds)
+	[InlineData(BotRole.Rifleman, 4, 2, 2, BodyArmourTier.Light, BodyArmourTier.Light, ArmourModules.None, 13.30f, 0.96f, 120)]
+	[InlineData(BotRole.Marksman, 5, 1, 2, BodyArmourTier.Light, BodyArmourTier.None, ArmourModules.Neck, 13.54f, 0.95f, 50)]
+	[InlineData(BotRole.AntiArmour, 3, 2, 2, BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.None, 20.35f, 0.82f, 6)]
+	public void EachRole_CarriesItsPlannedKit(BotRole role, int spares, int grenades, int pistol, BodyArmourTier helmet,
+		BodyArmourTier vest, ArmourModules modules, float kg, float scale, int spareRounds)
 	{
-		LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, Roster(primary), LargeWeapons);
+		LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, role, Loadout.DefaultKit);
+		RigCounts counts = Rig.Counts(kit.Rig, kit.Build);
 
-		Assert.Equal(primary, kit.Large);
-		Assert.Equal(magazines, kit.Magazines);
-		Assert.Equal(grenades, kit.Grenades);
-		Assert.Equal(armour, kit.Armour);
-		Assert.Equal(Hammer, kit.Melee);
-		Assert.Equal(Pistol, kit.Sidearm);
-		Assert.Equal(kg, Loadout.WeightKg(kit, Carry), 3);
-		Assert.Equal(scale, Loadout.SpeedScale(Loadout.WeightKg(kit, Carry), Reference), 3);
-		Assert.Equal(spareRounds, Loadout.ReserveFor(kit, Carry[primary]));
+		Assert.Equal(BotKitNames.BuildOf(role), kit.Build);
+		Assert.Equal(spares, counts.Primary);
+		Assert.Equal(grenades, counts.Grenades);
+		Assert.Equal(pistol, counts.Pistol);
+		Assert.Equal(helmet, kit.Helmet);
+		Assert.Equal(vest, kit.Armour);
+		Assert.Equal(modules, kit.Modules);
+
+		// §4.4's rows: the weight to 0.005 kg as kit_model.py sums it (the table prints one
+		// decimal: 13.3, 13.5, 20.3), the scale to its two decimals.
+		float weight = Loadout.WeightKg(kit, Parts);
+		Assert.InRange(weight, kg - 0.005f, kg + 0.005f);
+		Assert.Equal(scale, MathF.Round(Loadout.SpeedScale(weight, Reference), 2), 3);
+		Assert.Equal(spareRounds, Loadout.PrimaryReserve(kit, Parts));
 
 		// A kit the locker's validator would take as it is, so a bot is never in one a
 		// person could not choose.
-		Assert.True(Loadout.IsValid(kit, LargeWeapons));
+		Assert.Equal(KitRefusal.None, Loadout.Check(kit, Parts));
 	}
 
 	[Fact]
-	public void TheHeaviestRoleKit_IsInsideTheSpeedFloorTheScenariosAreSizedFor()
+	public void TheBuilds_AreTheDefaultTheMarksmanAndTheHeshPump()
+	{
+		Assert.Equal(PrimaryBuild.Default, BotKitNames.BuildOf(BotRole.Rifleman));
+		Assert.Equal(PrimaryBuild.Marksman, BotKitNames.BuildOf(BotRole.Marksman));
+		Assert.Equal(PrimaryBuild.Hesh, BotKitNames.BuildOf(BotRole.AntiArmour));
+
+		// The marksman fires semi and the HESH pump has no selector: only the rifleman's build
+		// fires bursts (§8).
+		Assert.Equal(FireMode.Semi, PrimaryBuild.Marksman.StartMode);
+		Assert.Equal(FireMode.Auto, PrimaryBuild.Default.StartMode);
+		Assert.True(PrimaryBuild.Stats(PrimaryBuild.Hesh, Parts).Explosive);
+	}
+
+	[Fact]
+	public void TheHeaviestRoleKit_IsAboveTheSpeedFloor()
 	{
 		// docs/LOADOUT.md L4: a scenario whose claims wait on ground bots walking is sized
-		// for the floor, 0.70; the launcher's role kit is the slowest a bot is in either.
-		foreach (byte primary in LargeWeapons)
+		// for the floor, 0.70; anti-armour's 20.3 kg is the slowest a bot is in either.
+		foreach (BotRole role in Enum.GetValues<BotRole>())
 		{
-			LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, Roster(primary), LargeWeapons);
-			Assert.True(Loadout.SpeedScale(Loadout.WeightKg(kit, Carry), Reference) > Loadout.MinSpeedScale);
+			LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, role, Loadout.DefaultKit);
+			Assert.True(Loadout.SpeedScale(Loadout.WeightKg(kit, Parts), Reference) > Loadout.MinSpeedScale);
 		}
 	}
 
 	[Theory]
-	[InlineData(Rifle)]
-	[InlineData(Dmr)]
-	[InlineData(Launcher)]
-	public void TheDefaultKits_LeaveTheRosterKitAsItIs(byte primary)
+	[InlineData(BotRole.Rifleman)]
+	[InlineData(BotRole.Marksman)]
+	[InlineData(BotRole.AntiArmour)]
+	public void TheDefaultKits_AreTheDefaultKitWithTheRolesBuild(BotRole role)
 	{
-		Assert.Equal(Roster(primary), BotKitNames.KitFor(BotKits.Default, Roster(primary), LargeWeapons));
+		// What a legacy bot carries (D70 (a)): the default rig, standard helmet and no vest,
+		// the spares converted where they sit — five magazines, or five shell carriers.
+		LoadoutSelection kit = BotKitNames.KitFor(BotKits.Default, role, Loadout.DefaultKit);
+
+		Assert.Equal(BotKitNames.BuildOf(role), kit.Build);
+		Assert.Equal(Loadout.DefaultKit.Rig, kit.Rig);
+		Assert.Equal(BodyArmourTier.Light, kit.Helmet);
+		Assert.Equal(BodyArmourTier.None, kit.Armour);
+		Assert.Equal(ArmourModules.None, kit.Modules);
+		Assert.Equal(KitRefusal.None, Loadout.Check(kit, Parts));
 	}
 
 	[Fact]
-	public void APrimaryThatIsNoRole_KeepsTheRosterKit()
+	public void TheDefaultKits_AreWhatTheOldFormGaveLegacyBots()
 	{
-		LoadoutSelection none = Roster(Loadout.NoPrimary);
-		none.Magazines = 0;
-
-		Assert.Equal(none, BotKitNames.KitFor(BotKits.Role, none, LargeWeapons));
-		Assert.Equal(Roster(Pistol), BotKitNames.KitFor(BotKits.Role, Roster(Pistol), LargeWeapons));
+		// Before LR9 the director handed legacy bots the default kit's pouches with the slot's
+		// old primary, mapped by the old form (Loadout.FromV1): LR9 changes none of them.
+		var v1 = new LoadoutSelection { Magazines = Loadout.DefaultMagazines, Grenades = Loadout.DefaultGrenades };
+		foreach (BotRole role in Enum.GetValues<BotRole>())
+		{
+			LoadoutSelection old = Loadout.FromV1(v1, BotKitNames.BuildOf(role));
+			LoadoutSelection now = BotKitNames.KitFor(BotKits.Default, role, Loadout.DefaultKit);
+			Assert.Equal(old.Rig, now.Rig);
+			Assert.Equal(old.Helmet, now.Helmet);
+			Assert.Equal(old.Armour, now.Armour);
+			Assert.Equal(old.Build, now.Build);
+		}
 	}
 
 	[Fact]
 	public void EveryRolesKit_IsADifferentTradeFromTheDefault()
 	{
-		// Rifle and launcher wear a vest, the DMR does not; each gives up pouches the
-		// default kit has. Nothing here is the default kit under another name.
-		foreach (byte primary in LargeWeapons)
+		// Rifleman and anti-armour wear a vest, the marksman a collar; each carries fewer
+		// spares and grenades than the default rig's eight. Nothing here is the default kit
+		// under another name.
+		foreach (BotRole role in Enum.GetValues<BotRole>())
 		{
-			LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, Roster(primary), LargeWeapons);
-			Assert.NotEqual(Roster(primary), kit);
-			Assert.True(kit.Magazines + kit.Grenades < Loadout.PouchSlots);
+			LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, role, Loadout.DefaultKit);
+			Assert.NotEqual(BotKitNames.KitFor(BotKits.Default, role, Loadout.DefaultKit), kit);
+			RigCounts counts = Rig.Counts(kit.Rig, kit.Build);
+			Assert.True(counts.Primary + counts.Grenades < 8);
 		}
 	}
 
-	[Fact]
-	public void TheRolesFollowTheLargeWeaponsProtocolOrder_NotTheirIds()
+	[Theory]
+	[InlineData(0, BotRole.Rifleman)]
+	[InlineData(1, BotRole.Marksman)]
+	[InlineData(2, BotRole.AntiArmour)]
+	[InlineData(3, BotRole.Marksman)]
+	[InlineData(4, BotRole.Rifleman)]
+	[InlineData(5, BotRole.AntiArmour)]
+	public void SixRosterSlots_AreTwoOfEachRole(int slot, BotRole role)
 	{
-		// The table is read by the primary's place in the large weapons (DMR, rifle,
-		// launcher), so the same ids in another order give each primary another role's kit.
-		byte[] shuffled = { Rifle, Dmr, Launcher };
-		Assert.Equal(BodyArmourTier.None, BotKitNames.KitFor(BotKits.Role, Roster(Rifle), shuffled).Armour);
-		Assert.Equal(BodyArmourTier.Light, BotKitNames.KitFor(BotKits.Role, Roster(Rifle), LargeWeapons).Armour);
+		Assert.Equal(role, BotKitNames.RoleOf(slot));
+	}
+
+	[Fact]
+	public void TheLockerRunner_AsksForTheAntiArmourKit()
+	{
+		Assert.Equal(BotKitNames.RoleKit(BotRole.AntiArmour), BotKitNames.RunnerKit(BotKits.Role, Loadout.DefaultKit));
+		Assert.Equal(PrimaryBuild.Hesh, BotKitNames.RunnerKit(BotKits.Default, Loadout.DefaultKit).Build);
+	}
+
+	[Fact]
+	public void EachRole_HasAName()
+	{
+		Assert.Equal("rifleman", BotKitNames.Name(BotRole.Rifleman));
+		Assert.Equal("marksman", BotKitNames.Name(BotRole.Marksman));
+		Assert.Equal("anti-armour", BotKitNames.Name(BotRole.AntiArmour));
 	}
 }

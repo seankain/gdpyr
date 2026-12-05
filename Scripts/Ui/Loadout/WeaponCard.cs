@@ -1,3 +1,4 @@
+using System;
 using Gdpyr.Core;
 using Gdpyr.Sim;
 using Godot;
@@ -16,6 +17,7 @@ public partial class WeaponCard : VBoxContainer
 	private Label _platform;
 	private Label _primaryWeight;
 	private Canvas _gun;
+	private readonly BuildRender _render = new();
 	private Label _primaryName;
 	private Label _primaryParts;
 	private Label _primaryStats;
@@ -52,6 +54,7 @@ public partial class WeaponCard : VBoxContainer
 		_primaryWeight = LoadoutStyle.Label(head, string.Empty, LoadoutStyle.Text, 10, mono: true);
 
 		_gun = new Canvas(DrawGun, new Vector2(200f, 72f)) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		_gun.AddChild(_render);
 		primary.AddChild(_gun);
 		_primaryName = LoadoutStyle.Label(primary, string.Empty, LoadoutStyle.Text, 13);
 		_primaryParts = LoadoutStyle.Label(primary, string.Empty, LoadoutStyle.Muted, 10, mono: true);
@@ -161,6 +164,23 @@ public partial class WeaponCard : VBoxContainer
 			return;
 		}
 
-		BuildDrawing.Gun(new Pen(canvas, new Rect2(Vector2.Zero, canvas.Size), BuildDrawing.GunView), build);
+		// The bench's render of the models (#129, D57 (b)) in the drawing's frame, else the drawing.
+		var pen = new Pen(canvas, new Rect2(Vector2.Zero, canvas.Size), BuildDrawing.GunView);
+		Rect2 frame = pen.MapRect(0f, 0f, BuildDrawing.GunView.X, BuildDrawing.GunView.Y);
+		var pixels = new Vector2I((int)MathF.Round(frame.Size.X), (int)MathF.Round(frame.Size.Y));
+		DrawnFromModels = _render.Show(build, null, pixels);
+		if (DrawnFromModels)
+		{
+			canvas.DrawTextureRect(_render.GetTexture(), new Rect2(frame.Position, pixels), false);
+			return;
+		}
+
+		BuildDrawing.Gun(pen, build);
 	}
+
+	/// <summary>Whether the card's gun was last drawn from its models rather than the 2D drawing.</summary>
+	public bool DrawnFromModels { get; private set; }
+
+	/// <summary>The card's modelled render of the build.</summary>
+	public BuildRender Render => _render;
 }
