@@ -306,6 +306,9 @@ public partial class UnitManager : Node
 			_coveringFire[i].Expire(tick);
 		}
 
+		// Standing production first (docs/SQUADS.md §3): a rule's unit is on its queue
+		// before the queues tick, as a click's is.
+		ServerProduction(tick);
 		ServerBuild(tick);
 		ResolveAi();
 
@@ -356,6 +359,7 @@ public partial class UnitManager : Node
 		{
 			BroadcastBarracksState(tick);
 			SendAutonomyState();
+			SendProductionState();
 			SendAmmoState();
 		}
 	}
@@ -2412,8 +2416,11 @@ public partial class UnitManager : Node
 		}
 	}
 
-	/// <summary>Returns true when the unit was actually charged for and queued.</summary>
-	private bool ApplyBuild(int senderPeerId, int barracksIndex, byte definitionId)
+	/// <summary>
+	/// Returns true when the unit was actually charged for and queued. <paramref name="tag"/>
+	/// names the production rule that asked, 0 for a click (docs/SQUADS.md §4.2).
+	/// </summary>
+	private bool ApplyBuild(int senderPeerId, int barracksIndex, byte definitionId, byte tag = 0)
 	{
 		Barracks barracks = ValidateBarracks(senderPeerId, barracksIndex);
 		if (barracks == null || !UnitCatalog.TrySanitize(definitionId, out byte id))
@@ -2432,7 +2439,7 @@ public partial class UnitManager : Node
 			return false;
 		}
 
-		return barracks.Queue.TryEnqueue(id, definition.Cost, definition.BuildTicks, ledger);
+		return barracks.Queue.TryEnqueue(id, definition.Cost, definition.BuildTicks, ledger, tag);
 	}
 
 	private void ApplyCancelBuild(int senderPeerId, int barracksIndex)
@@ -2943,6 +2950,7 @@ public partial class UnitManager : Node
 		ResetGrenades();
 		ResetOperatives();
 		ResetAutonomy();
+		ResetProduction();
 		ResetAmmo();
 		ResetDrills();
 		ResetPacing();

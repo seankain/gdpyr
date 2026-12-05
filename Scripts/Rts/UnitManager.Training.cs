@@ -170,7 +170,8 @@ public partial class UnitManager
 		}
 	}
 
-	private bool ApplyTrain(int senderPeerId, int slot, int unitId)
+	/// <summary><paramref name="tag"/> names the production rule that asked, 0 for a click (docs/SQUADS.md §4.2).</summary>
+	private bool ApplyTrain(int senderPeerId, int slot, int unitId, byte tag = 0)
 	{
 		Structure structure = ValidateTrainer(senderPeerId, slot);
 		ResourceLedger ledger = CombatManager.Instance?.Match.Strategist;
@@ -183,7 +184,7 @@ public partial class UnitManager
 			return false;
 		}
 
-		return structure.Queue.TryEnqueue(kind, definition.Cost, definition.BuildTicks, ledger);
+		return structure.Queue.TryEnqueue(kind, definition.Cost, definition.BuildTicks, ledger, tag);
 	}
 
 	private void ApplyCancelTrain(int senderPeerId, int slot) =>

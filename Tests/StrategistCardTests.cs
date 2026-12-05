@@ -264,4 +264,55 @@ public class StrategistCardTests
 
 		throw new InvalidOperationException($"no {relative} above {AppContext.BaseDirectory}");
 	}
+
+	// ---- a production rule's row (docs/SQUADS.md §4.4) --------------------------
+
+	[Theory]
+	[InlineData(20, 2, ProductionStatus.Queued, false, 7, "auto every 20 s → squad 2 · next 0:07")]
+	[InlineData(90, 0, ProductionStatus.Queued, false, 75, "auto every 90 s · next 1:15")]
+	[InlineData(20, 0, ProductionStatus.Pending, false, -3, "auto every 20 s · next 0:00")]
+	[InlineData(20, 0, ProductionStatus.WaitingQueue, false, 0, "auto every 20 s · waiting: queue full")]
+	[InlineData(20, 0, ProductionStatus.WaitingField, false, 0, "auto every 20 s · waiting: field full")]
+	[InlineData(20, 0, ProductionStatus.WaitingEntry, false, 0, "auto every 20 s · waiting: last unit")]
+	[InlineData(20, 0, ProductionStatus.HeldBack, false, 0, "auto every 20 s · waiting: another rule")]
+	[InlineData(20, 0, ProductionStatus.Refused, false, 0, "auto every 20 s · refused")]
+	[InlineData(20, 3, ProductionStatus.Queued, true, 4, "auto paused")]
+	[InlineData(20, 3, ProductionStatus.Paused, false, 4, "auto paused")]
+	public void ARulesRow_SaysWhatItDoesAndWhatItWaitsFor(int seconds, byte squad, ProductionStatus status, bool paused,
+		int toNext, string expected)
+	{
+		Assert.Equal(expected, StrategistCards.RuleStatus(seconds, squad, status, paused, toNext, 50, 0, 1000));
+	}
+
+	[Fact]
+	public void ARuleShortOfPoints_SaysWhatItNeedsAndWhatThereIs()
+	{
+		Assert.Equal("auto every 20 s · waiting: points (400, have 230)",
+			StrategistCards.RuleStatus(20, 0, ProductionStatus.WaitingPoints, false, 0, 400, 0, 230));
+		Assert.Equal("auto every 20 s · waiting: points (400 + 100 kept, have 230)",
+			StrategistCards.RuleStatus(20, 0, ProductionStatus.WaitingPoints, false, 0, 400, 100, 230));
+	}
+
+	[Fact]
+	public void ARulesSquadButton_GoesRoundNoneAndOneToEight_BothWays()
+	{
+		byte squad = 0;
+		for (int i = 1; i <= 8; i++)
+		{
+			squad = StrategistCards.NextRuleSquad(squad, back: false);
+			Assert.Equal(i, squad);
+		}
+
+		Assert.Equal(0, StrategistCards.NextRuleSquad(8, back: false));
+		Assert.Equal(8, StrategistCards.NextRuleSquad(0, back: true));
+		Assert.Equal(1, StrategistCards.NextRuleSquad(2, back: true));
+		Assert.Equal(0, StrategistCards.NextRuleSquad(200, back: false));
+	}
+
+	[Fact]
+	public void ARulesInterval_StepsByFive_OrOneWithShift()
+	{
+		Assert.Equal(5, StrategistCards.RuleStepSeconds(fine: false));
+		Assert.Equal(1, StrategistCards.RuleStepSeconds(fine: true));
+	}
 }

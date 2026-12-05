@@ -254,6 +254,10 @@ public partial class Debug : PanelContainer
 			// Cover (docs/COVER.md): the boxes the planners know about, and how many units
 			// are holding a spot behind one.
 			SetProperty("cover", units.DescribeCover());
+
+			// Standing production (docs/SQUADS.md §4): rules on, rules waiting, and units
+			// queued by rules this round.
+			SetProperty("production", units.DescribeProduction());
 		}
 
 		// Builders' work (docs/NETCODE.md §10.5). "0 built" across a session means the

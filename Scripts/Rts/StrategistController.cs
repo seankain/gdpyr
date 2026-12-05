@@ -188,6 +188,12 @@ public partial class StrategistController : Node3D
 		_hud.UnloadPressed += UnloadSelected;
 		_hud.TacticsPressed += ToggleTactics;
 		_hud.TacticsDefaultPressed += ToggleTacticsDefault;
+
+		// Standing production (docs/SQUADS.md §4.4): the card's rule rows and the production line.
+		_hud.ProductionRequested += (site, kind, seconds, squad) =>
+			UnitManager.Instance?.RequestProduction(site, kind, seconds, squad);
+		_hud.ProductionPauseRequested += paused => UnitManager.Instance?.RequestProductionPaused(paused);
+		_hud.ProductionReserveRequested += points => UnitManager.Instance?.RequestProductionReserve(points);
 		_hud.Minimap.MapEvent += OnMapEvent;
 		_hud.Minimap.Track(_selected);
 		_hud.Minimap.Survey(_groundY);
