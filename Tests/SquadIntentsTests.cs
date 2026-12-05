@@ -11,6 +11,7 @@ namespace Gdpyr.Tests;
 /// docs/SQUADS.md §3, SQ0): what <c>BotStrategist.WriteBoard</c> and the unit selection of
 /// <c>ApplyIntents</c> did before they were moved out with the issuer as a parameter.
 /// </summary>
+[Collection(AllocationCollection.Name)]
 public class SquadIntentsTests
 {
 	private const int Issuer = BotRoster.FirstPeerId;

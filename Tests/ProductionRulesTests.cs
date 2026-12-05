@@ -10,6 +10,7 @@ namespace Gdpyr.Tests;
 /// when a rule is due, what it waits for, and in what order rules queue. The side is real
 /// queues and a real ledger; only the scene is missing.
 /// </summary>
+[Collection(AllocationCollection.Name)]
 public class ProductionRulesTests
 {
 	private const int Setter = 1;
