@@ -1,9 +1,10 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E7 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+Status: **E0–E8 built (§5): the `--unit-pacing` switch, the counters and the baseline at
 `df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
 rationing, spacing, fire teams on separate axes, the cover rhythm, and ammunition and the dry
-unit, under `--unit-pacing on`.** Planned from the code at
+unit, under `--unit-pacing on`; E8 measured on against off and kept the default off: under
+on, three scenarios fail claims they pass off (§5, E8).** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -1442,6 +1443,181 @@ ground force's deaths per round fall and the strategist's captures and node-time
 spread of `off`; the suite passes under both. A round with people on the ground side — the only test
 of "feels dangerous" — with the questions in §6. Update HTN_BOTS.md §5.2–§5.3, TACTICS.md §5,
 COVER.md §6, README.
+
+- **Result — built; the default stays off.**
+  - `dotnet test`: 4726 passed, 0 failed (4724 at E7; 2 new: 1 in `PacingCountersTests`, 1 in
+    `AgentEventTests`). `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - *Ground bots' time suppressed* (§8's risk: bots duck more under the ring). Each server tick
+      `BotDirector` counts every HTN ground bot whose plan holds `GroundFact.Suppressed`
+      (`BotPilot.Suppressed`), and of those the ones ducking (`Intent.Duck`), on that bot's life
+      under unit fire (`UnitManager.CountSuppressed`, `FireTakenBook.NoteSuppressed`); a life is
+      opened by unit fire, so a bot suppressed before any reaches it is not counted.
+      `ground_suppressed` (44) on the stream with that life's `fire_taken`: peer,
+      `suppressed_seconds`, `ducking_seconds`, life. Under either setting, as the other counters.
+    - *Hits by source.* `baseline.py` classes the strategist's hits on players by the attacker: a
+      technical (tier 1), a tank (tier 2), a barracks defence (owner −65536 to −65551), else a unit
+      on foot. A unit's bullet carries weapon 0 on `damage`, so the attacker, not the weapon,
+      names the gun.
+    - *The default*: unchanged, off (the gate, below). `UnitPacingNames.Default`'s summary and
+      `GameModeDefinition.UnitPacing`'s say E8 kept it.
+    - `AGENT_API.md` lists `ground_suppressed`; `HTN_BOTS.md` §5.2 and §5.3, `TACTICS.md` §5.11,
+      `COVER.md` §6 and the README describe the pacing as built.
+  - **The tests test something.** Ten rules were removed one at a time: the count on a life not
+    opened by unit fire, ducking always and never, the record not made due, ticks for seconds
+    twice, the schema's fields swapped and renamed, the harness's default field and its fields.
+    Each failed at least one of the 65 tests of `PacingCountersTests` and `AgentEventTests`
+    (`docs/engagement/e8-mutations.txt`).
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9, under on and under off at
+    `576fd57`, the two servers side by side, beside E0's under off at `df5a6a6` (above);
+    `baseline.py` and `compare.py`, p on against off. E0's traces have no `ground_suppressed` (–).
+
+    | Per round, mean (range) | E0, off | off | on | p |
+    |---|---|---|---|---|
+    | Ground players killed | 50 (50–50) | 49.8 (48–50) | 37.7 (12–50) | < 0.001 |
+    | Strategist units lost | 19.8 (8–35) | 20.2 (12–30) | 29.4 (16–40) | 0.013 |
+    | Ground players killed per unit lost | 2.99 (1.43–6.25) | 2.78 (1.60–4.17) | 1.27 (0.75–1.68) | < 0.001 |
+    | Nodes captured | 3 (3–3) | 3 (3–3) | 3.22 (3–5) | 1.000 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.651 (0.549–0.713) | 0.565 (0.069–0.738) | 0.342 |
+    | Strategist wins inside 6 min | 9 of 9 | 8 of 9 | 1 of 9 | |
+    | Round length, s | 301 (253–351) | 304 (268–361) | 358 (339–361) | < 0.001 |
+    | Infantry trained | 44.4 (32–58) | 48.4 (39–58) | 49 (18–63) | 0.939 |
+    | Lives under unit fire | 51.4 (50–54) | 51.2 (49–54) | 40 (14–53) | 0.003 |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.218 (0.199–0.233) | 0.111 (0.096–0.167) | < 0.001 |
+    | Near misses per hit | 4.75 (4.29–5.35) | 4.79 (4.28–5.10) | 6.20 (4.43–7.35) | 0.002 |
+    | Most units with a line to one player | 9.56 (8–13) | 9.11 (7–11) | 14 (4–19) | 0.017 |
+    | Seen to first round, median s | 1.82 (1.30–2.58) | 1.86 (1.00–2.90) | 2.75 (1.83–4.51) | 0.034 |
+    | Seen to first hit, median s | 1.07 (0.35–1.42) | 0.49 (0.15–0.88) | 3.65 (1.76–8.76) | < 0.001 |
+    | Riflemen's rounds a trigger second | 7.99 (7.59–8.82) | 8.01 (7.28–8.48) | 2.75 (2.57–2.93) | < 0.001 |
+    | Unit grenades thrown | 3.78 (1–8) | 2.56 (0–5) | 11.7 (6–18) | < 0.001 |
+    | Largest group within 5 m at first contact, mean | 2.65 (1.96–3.33) | 2.76 (2.21–3.38) | 1.87 (1.12–2.34) | < 0.001 |
+    | First contacts with a group over 3 | 10.4 (1–20) | 14.3 (6–26) | 5.44 (0–15) | 0.007 |
+    | Assaults from two axes or more | 0 | 0 | 2 (0–4) | < 0.001 |
+    | Riflemen crouched, share of engaged s | 0.013 (0.001–0.043) | 0.012 (0.000–0.050) | 0.050 (0.028–0.087) | < 0.001 |
+    | Riflemen in the cover rhythm, share of engaged s | 0 | 0 | 0.030 (0.014–0.051) | < 0.001 |
+    | Rounds per life, riflemen who died | 45.1 (23.2–68.9) | 40.2 (18.9–66.5) | 23.8 (17.9–31.3) | 0.020 |
+    | Units run dry | 0 | 0 | 0.44 (0–2) | 0.206 |
+    | Ammunition-only trips | 0 | 0 | 0 | |
+    | Ground bots' seconds suppressed | – | 196 (161–224) | 225 (76–286) | 0.278 |
+    | Ground bots' seconds ducking | – | 11.9 (2.3–22.1) | 38.3 (11.7–87.1) | 0.002 |
+    | Seconds suppressed per life under unit fire | – | 3.83 (3.16–4.31) | 5.62 (4.52–6.96) | < 0.001 |
+    | Strategist hits on players | 221 (198–235) | 226 (200–246) | 139 (39–182) | < 0.001 |
+    | ... from a technical | 14.7 (0–39) | 4.44 (0–27) | 12.3 (0–29) | 0.102 |
+    | ... from a tank | 6.89 (4–12) | 6.67 (3–10) | 12.2 (3–26) | 0.049 |
+    | ... from a barracks defence | 0 | 0 | 0 | |
+    | Units killed by ground players within 12 m | 0 | 0 | 0.22 (0–1) | 0.471 |
+
+    *Off is unchanged.* Off at `576fd57` and E0's off at `df5a6a6` killed 49.8 and 50 ground
+    players, lost 20.2 and 19.8 units, hit with 0.218 and 0.208 of their rounds at players, and won
+    8 and 9 rounds of 9.
+
+    *Every E0 measure.* `baseline.py` prints each for both sets; the rows above are the gate's
+    and those that moved. Under on a rifleman fires 2.75 rounds a trigger second, 34 % of off's;
+    half as many of a unit's rounds hit, and 6.2 near misses go past for each hit against 4.8; the
+    first hit on a player newly seen comes 3.65 s after, not 0.49; fewer of a squad's units stand
+    within 5 m of each other at first contact; units throw more grenades (11.7 against 2.6 a round,
+    6.1 of them at a player seen), with riflemen engaged 333 s a round against 131 s off; and two
+    of 4.1 assaults on a node a round come from two axes or more.
+
+    *Why the strategist won 1 round of 9.* The ground force has 50 lives a round (its tickets).
+    Off, the strategist's units spent them in 304 s on average; on, 37.7 of them in 358 s, so seven
+    rounds ran the six minutes out. In every round, under either setting, the ground bots took the
+    nodes in the first minute; off, the strategist had all three back by 93–169 s in each round,
+    and on by 105–278 s in seven. In round 5 the commander's first two structures were destroyed
+    3.5 s and 1.9 s after they were placed, its squads were pulled back three times by 106 s, and it
+    trained no unit between 114 s and 209 s; it took two nodes back at 307 s and 352 s, held 0.069
+    of the node-time and killed 12. In round 8 it trained four units between 109 s and 215 s and
+    took the nodes back at 169 s, 200 s and 354 s (0.332). The other seven held 0.543–0.738 of the
+    node-time, four of them above off's highest.
+  - **The gate.** Not met; the default stays off. Two of its three clauses hold: ground players
+    killed a round fell from 49.8 to 37.7 (p < 0.001), and nodes captured (p 1.000) and the share
+    of node-time (p 0.342) are within off's spread by the permutation test, though on's node-time
+    spread is the wider (0.069–0.738 against 0.549–0.713). The third does not: under on, three
+    scenarios fail claims they pass under off (the suite, below).
+    - `tactics_move_to_node`: the squad takes the node 1,219 ticks after the round starts, as off's
+      does at 1,207, then kills 3 ground bots in each seed and loses all seven units and the node;
+      at E7 under off it killed 8–9, lost 4–5 and held the node. Its claim of five kills in half the
+      seeds fails. This is the pacing's lower lethality (a unit's rounds hit half as often in the
+      bot-only rounds) on a squad holding a node it has taken, and §8's first risk — units that lose
+      fights lose nodes — in one scenario.
+    - `sandbag_cover`: the control, a rifleman killing a player crouched in the open within 12 s,
+      fails in seed 12, where the rifleman fired 29 rounds in 11 s of trigger time and hit three
+      times of the five that kill. Over seeds 1–12 with the scenario's time doubled to 24 s, the
+      control's kill took 6.7–17.4 s under on (six of the twelve after 12 s) and 2.0–7.1 s under
+      off; every seed passed every claim at 24 s under both settings. The claim under test, that
+      the wall hides the other player, held in every run.
+    - `armour_vs_rifleman`: the player in heavy armour died to 7 hits in seed 7, three of them to
+      the head, against a band of 8–10. Over seeds 1–12 under each setting the heavy armour took
+      7–10 hits under on and 6–10 under off: the band holds for the file's two seeds under off and
+      for neither setting over more seeds, so this failure is the seeds', not the pacing's.
+
+    What would let the switch go on is a decision on `tactics_move_to_node`'s kills under the
+    pacing — a claim set against full-auto fire, which E2 and E6 meant to change, beside a squad
+    that now loses the node it took — together with the people playtest: in the bot-only rounds the
+    strategist won 1 round of 9 under on against 8 under off. `sandbag_cover`'s 24 s and a band for
+    `armour_vs_rifleman` set over more seeds are changes to two scenarios' tolerances that the
+    evidence above supports; they are not made here, since the default stays off.
+  - **The unit pass's cost.** As T8's (TACTICS.md §6, T8): a temporary print, not committed, of
+    `UnitMilliseconds` every second at `576fd57`; 56 units placed — 46 riflemen, 6 heavy gunners, 4
+    snipers — and the commander's own, against five HTN ground bots, 2 × 90 s each way, one run at a
+    time with nothing else running. At 50–57 live units it averaged 1.68 ms a tick on (1.24–3.12
+    over 102 one-second windows) and 1.51 ms off (1.05–2.56 over 59); at 50–61, 1.62 ms on and
+    1.55 ms off over 180 windows each. The rise is 0.07–0.17 ms, under the 0.5 ms that would block
+    the switch. T8 measured 2.09 ms on with two other servers running.
+  - **Decisions settled.**
+    - *The gate*: as recommended — deaths a round fall, captures and node-time within off's spread
+      by a permutation test, as T8's, and the suite under both settings. Not met on the
+      suite (above); the default stays off, and the switch stays a one-line change.
+    - *E-D2, K inside 12 m*: unchanged, 2 at every range (`HitTokensClose` 2). Of 265 units the
+      ground bots killed under on, 2 were within 12 m of them (0.8 %); the median was 37.6 m (49.9
+      m off). The rounds show no rushes; whether people rush is for the playtest.
+    - *E-D6, waves*: unchanged, `TeamStaggerTicks` 0. The bot-only rounds cannot say whether teams
+      arriving from separate axes read as one crowd; that is a question for people.
+    - *E-D8, mounted guns*: under on, 221 of 1,251 hits on players (17.7 %) came from a technical's
+      or a tank's gun, against 100 of 2,031 off (4.9 %), 194 of 1,987 in E0's rounds (9.8 %), and
+      LR0's 364 of 4,801 (7.6 %). The share rose because the other units' hits fell (114 a round
+      against 215); the mounted guns' hits per minute were 4.11 on and 2.20 off (p 0.091), and 4.29 in E0's.
+      The share is more than twice LR0's, which the issue's recommendation names as the case for a
+      follow-up issue on tokens for mounted guns. Recommended; not opened in this
+      phase.
+    - *The unit pass's cost*: reported above; not blocking.
+    - *Traits*: every number stays a trait. E8 adds none; the default is the switch's.
+    - *The people playtest*: not done. It needs people on the ground side, which this phase's
+      sessions do not have. The questions stand as §6 lists them: does fire from a group feel
+      dangerous; can a player tell where it comes from; do they get windows to return fire; does
+      the strategist side still take ground; is "two of them aim" noticeable. The bot-only rounds
+      answer the fourth for bots only (3.22 captures a round under on, 3 off) and touch the third
+      (bots ducked 3.2 times as long under on, and the first hit on a player newly seen came 3.65 s
+      after against 0.49).
+  - **The suite.** At `576fd57`, one scenario at a time, each setting from its own copy of the
+    tree, the two runs side by side; the on run was stopped once for the unit pass's timing and
+    once by a restart of the machine, and resumed at the scenario it was in. By assertion:
+
+    | | pass | fail | refused |
+    |---|---|---|---|
+    | off | 71 | 14 | 1 |
+    | on | 77 | 8 | 1 |
+
+    *Off against E7's off suite at `1ddae81`*: the same scenarios fail on the same assertions, and
+    `pacing_dry_squad`, added after it, fails as it should. Values differ in two:
+    `htn_squad_retreats` retreats in 1 of 4 seeds (0 at E7), and `htn_locker_runner_kit` takes no
+    launcher kit in either seed (seed 1 took one at E7), as at E2.
+
+    *On against off*: on passes the seven `pacing_*` files that name it, which off fails, and
+    `htn_squad_retreats` (3 of 4 seeds retreat). It fails three claims that off passes:
+    `armour_vs_rifleman`, `sandbag_cover`, and `tactics_move_to_node`'s kills (the gate, above).
+    Both fail six others on the same assertions: `htn_commander_trains` (refused: the sniper
+    tower's ground is too steep), `htn_locker_runner_kit`, `htn_strategist_digs_in` (under on the
+    pillbox is placed in both seeds and not built in seed 2; off it is neither),
+    `locker_resupply_under_fire`, `operative_covering_fire`, and `vehicle_4x4_small_arms` (the 4x4
+    is hit 30 times in seed 1 under on and 58 under off, of 60 claimed); and both fail
+    `tactics_move_to_node`'s assault phase.
+  - **Differences from the plan above.**
+    - *Ground bots' ducking* is counted with their time suppressed: `GroundFact.Suppressed` is
+      what a bot perceives, the duck what it does about it, and the ring raised the second more
+      than the first (3.2 times against 1.15 times off's a round).
+    - *Hits by the attacker*, not by the weapon, for the mounted guns' share (above).
+    - *The people playtest* is recorded as open, not as done (above).
 
 ---
 
