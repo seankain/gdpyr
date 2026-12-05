@@ -315,6 +315,13 @@ public sealed class Commander
 	/// <summary>The garrison's slot. The others are scouts and assaults, in any order.</summary>
 	public const int GarrisonSlot = 0;
 
+	/// <summary>
+	/// The commander's own squads (§4.3). Its own constant, not the board's: the board holds a
+	/// person's squads beside the commander's (docs/SQUADS.md §10), and the commander's
+	/// behaviour does not change with the board's size.
+	/// </summary>
+	public const int DefaultSquads = 8;
+
 	private readonly CommanderPlanning _planning;
 	private readonly CommanderTraits _traits;
 	private readonly ThreatWeights _weights;
@@ -371,7 +378,7 @@ public sealed class Commander
 	private uint _lastLiveTick;
 	private bool _started;
 
-	public Commander(CommanderPlanning planning, in ThreatWeights weights, int squads = SquadBoard.DefaultSquads,
+	public Commander(CommanderPlanning planning, in ThreatWeights weights, int squads = DefaultSquads,
 		int members = SimConfig.MaxUnits)
 	{
 		_planning = planning ?? throw new ArgumentNullException(nameof(planning));
@@ -1773,25 +1780,8 @@ public sealed class Commander
 		return false;
 	}
 
-	/// <summary>
-	/// Where a squad stages: <see cref="CommanderTraits.StagingMeters"/> short of the
-	/// target on its own side, past what the target's eyes reach; where it stands
-	/// when it is already that near.
-	/// </summary>
-	public Vector3 Staging(Vector3 target, Vector3 centroid)
-	{
-		Vector3 away = centroid - target;
-		away.Y = 0f;
-		float distance = away.Length();
-		if (distance <= _traits.StagingMeters + _traits.AssembleMeters)
-		{
-			return centroid;
-		}
-
-		Vector3 point = target + (away / distance * _traits.StagingMeters);
-		point.Y = centroid.Y;
-		return point;
-	}
+	/// <summary>Where a squad stages under this commander's traits: <see cref="StagingRules.Point"/>.</summary>
+	public Vector3 Staging(Vector3 target, Vector3 centroid) => StagingRules.Point(_traits, target, centroid);
 
 	// ---- fire teams (docs/ENGAGEMENT.md §4.5, E5) ----------------------------
 

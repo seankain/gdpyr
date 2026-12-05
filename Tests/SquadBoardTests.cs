@@ -167,6 +167,28 @@ public class SquadBoardTests
 	}
 
 	[Fact]
+	public void ADefaultBoard_HoldsTheCommandersSquadsAndEightMore_WithoutRecycling()
+	{
+		// A person's squads beside a full commander (docs/SQUADS.md §10): with eight slots the
+		// ninth order recycled a squad and sent a gathering one in early.
+		Assert.Equal(8, Commander.DefaultSquads);
+		var board = new SquadBoard();
+		for (int s = 0; s < Commander.DefaultSquads; s++)
+		{
+			Order(board, (uint)(100 + s), Bot, OrderKind.Attack, new Vector3(s * 10f, 0f, 0f), (ushort)(11 + s));
+		}
+
+		for (int s = 0; s < 8; s++)
+		{
+			Order(board, (uint)(200 + s), Human, OrderKind.Move, new Vector3(s * 10f, 0f, 50f), (ushort)(31 + s));
+		}
+
+		Assert.Equal(16, board.Count);
+		Assert.Equal(0, board.Evictions);
+		Assert.Equal(SquadBoard.DefaultSquads, board.Capacity);
+	}
+
+	[Fact]
 	public void AFullMembershipTable_RefusesTheRest()
 	{
 		var board = new SquadBoard(members: 2);

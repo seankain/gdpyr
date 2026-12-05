@@ -1,7 +1,7 @@
 # Standing production, squads and squad orders — implementation plan
 
-Status: **Planned, nothing built. Decisions SQ-D1 to SQ-D11 are proposals, open to objection
-(§13).** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
+Status: **SQ0, SQ1 and SQ3 built (`dotnet test` only: SQ0's `htn_*` scenarios and `--listen` key
+check are not yet run); SQ2 and SQ4 onwards planned. Decisions SQ-D1 to SQ-D11 are proposals, open to objection (§13).** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
 SDK. It builds on the strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad
 board of [`HTN_BOTS.md`](HTN_BOTS.md) §4.3, the commander's squad domain of HTN_BOTS.md §5.3 and the
 take-the-point drill of [`TACTICS.md`](TACTICS.md) §5.5–§5.6.

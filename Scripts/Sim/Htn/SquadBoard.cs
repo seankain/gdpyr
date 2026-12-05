@@ -107,8 +107,12 @@ public struct Squad
 /// </summary>
 public sealed class SquadBoard
 {
-	/// <summary>Up to eight squads (§4.3).</summary>
-	public const int DefaultSquads = 8;
+	/// <summary>
+	/// Up to sixteen squads (§4.3): room for a person's squads beside the commander's eight
+	/// (<see cref="Commander.DefaultSquads"/>), so that neither recycles the other's
+	/// (docs/SQUADS.md §10).
+	/// </summary>
+	public const int DefaultSquads = 16;
 
 	/// <summary>How close two orders' targets are to be the same order. About a unit's arrival radius.</summary>
 	public const float MergeRadiusMeters = 2f;

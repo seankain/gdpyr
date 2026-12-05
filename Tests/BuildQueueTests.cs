@@ -231,4 +231,98 @@ public class BuildQueueTests
 		queue.CancelLast(ledger);
 		Assert.Equal(1, queue.CountOf(Infantry));
 	}
+
+	// ---- the tag (docs/SQUADS.md §4.2) -------------------------------------------------
+
+	[Fact]
+	public void AnEntryQueuedByHand_IsTaggedZero()
+	{
+		var queue = new BuildQueue();
+		queue.TryEnqueue(Infantry, Cost, 1, Funded());
+
+		Assert.Equal(0, queue.TagAt(0));
+		Assert.Equal(1, queue.CountOfTag(0));
+		Assert.False(queue.Tick(0, out _, out _));
+		Assert.True(queue.Tick(1, out _, out byte tag));
+		Assert.Equal(0, tag);
+	}
+
+	[Fact]
+	public void TheTag_SurvivesTick()
+	{
+		var queue = new BuildQueue();
+		ResourceLedger ledger = Funded();
+		queue.TryEnqueue(Infantry, Cost, 1, ledger, tag: 4);
+		queue.TryEnqueue(Infantry, Cost, 1, ledger, tag: 7);
+		queue.TryEnqueue(Infantry, Cost, 1, ledger);
+
+		Assert.False(queue.Tick(0, out _, out _));
+		Assert.True(queue.Tick(1, out _, out byte first));
+		Assert.Equal(4, first);
+		Assert.Equal(7, queue.TagAt(0));
+		Assert.Equal(0, queue.TagAt(1));
+
+		Assert.False(queue.Tick(2, out _, out _));
+		Assert.True(queue.Tick(3, out _, out byte second));
+		Assert.Equal(7, second);
+		Assert.Equal(1, queue.CountOfTag(0));
+		Assert.Equal(0, queue.CountOfTag(7));
+	}
+
+	[Fact]
+	public void TheTag_SurvivesCancelLast()
+	{
+		var queue = new BuildQueue();
+		ResourceLedger ledger = Funded();
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger, tag: 2);
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger, tag: 3);
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger, tag: 5);
+
+		Assert.True(queue.CancelLast(ledger));
+
+		Assert.Equal(0, queue.CountOfTag(5));
+		Assert.Equal(2, queue.TagAt(0));
+		Assert.Equal(3, queue.TagAt(1));
+		Assert.Equal(0, queue.TagAt(2));
+
+		// The slot the cancelled entry left is written afresh by the next one.
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger);
+		Assert.Equal(0, queue.TagAt(2));
+		Assert.Equal(1, queue.CountOfTag(0));
+	}
+
+	[Fact]
+	public void Retag_ChangesEveryEntryWithTheTag_AndBumpsTheVersionOnlyWhenItDoes()
+	{
+		var queue = new BuildQueue();
+		ResourceLedger ledger = Funded();
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger, tag: 9);
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger, tag: 1);
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, ledger, tag: 9);
+		uint version = queue.Version;
+
+		Assert.Equal(2, queue.Retag(9, 0));
+
+		Assert.Equal(0, queue.CountOfTag(9));
+		Assert.Equal(2, queue.CountOfTag(0));
+		Assert.Equal(1, queue.CountOfTag(1));
+		Assert.NotEqual(version, queue.Version);
+
+		version = queue.Version;
+		Assert.Equal(0, queue.Retag(9, 0));
+		Assert.Equal(0, queue.Retag(1, 1));
+		Assert.Equal(version, queue.Version);
+	}
+
+	[Fact]
+	public void TagAt_PastTheEnd_IsZero()
+	{
+		var queue = new BuildQueue();
+		queue.TryEnqueue(Infantry, Cost, BuildTicks, Funded(), tag: 6);
+
+		Assert.Equal(6, queue.TagAt(0));
+		Assert.Equal(0, queue.TagAt(1));
+		Assert.Equal(0, queue.TagAt(-1));
+		Assert.Equal(0, queue.TagAt(BuildQueue.Capacity));
+	}
 }
