@@ -306,6 +306,7 @@ public partial class UnitManager
 		vehicle.NextScanTick = 0;
 		ResetPlan(vehicle);
 		Squads.Leave(vehicle.UnitId);
+		CountSquadOrder(vehicle.UnitId, senderPeerId);
 		return true;
 	}
 
@@ -464,6 +465,7 @@ public partial class UnitManager
 		ResetPlan(unit);
 		Suppression.Clear(ref unit.LastSeen);
 		Squads.Leave(unit.UnitId);
+		CountSquadOrder(unit.UnitId, issuer);
 	}
 
 	// ---- server: the tick (docs/VEHICLES.md §5.3) -----------------------------

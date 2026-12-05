@@ -132,6 +132,16 @@ public partial class StrategistHud : CanvasLayer
 	private Label _reserveLabel;
 
 	private Control _card;
+
+	/// <summary>Where the card's bottom edge is, from the screen's bottom: above the key list while it is open.</summary>
+	private float _cardBottom = -Margin;
+
+	// The squad bar over the card (docs/SQUADS.md §7): a button per squad, and what each says.
+	private Control _squadBar;
+	private readonly Button[] _squadButtons = new Button[SquadRoster.SquadCount];
+	private readonly (bool Has, int OnField, SquadCommandKind Kind, RosterPhase Phase)[] _squadShown =
+		new (bool, int, SquadCommandKind, RosterPhase)[SquadRoster.SquadCount];
+
 	private Label _cardStatus;
 	private ProgressBar _cardProgress;
 	private Control _unitRow;
@@ -199,6 +209,9 @@ public partial class StrategistHud : CanvasLayer
 	/// <summary>The reserve's -/+ was pressed: carries the reserve asked for.</summary>
 	public event Action<int> ProductionReserveRequested;
 
+	/// <summary>A squad's button on the bar (0–7), and whether Shift was held: select it, or add it to the selection.</summary>
+	public event Action<int, bool> SquadPressed;
+
 	/// <summary>Points the reserve's -/+ step by: 50, or 10 with Shift.</summary>
 	private static int ReserveStep(bool fine) => fine ? 10 : 50;
 
@@ -235,6 +248,7 @@ public partial class StrategistHud : CanvasLayer
 		BuildKeys(root);
 		BuildMinimap(root);
 		BuildCard(root);
+		BuildSquadBar(root);
 		ShowKeys(s_keysShown);
 	}
 
@@ -294,6 +308,7 @@ public partial class StrategistHud : CanvasLayer
 			selection.Builders, selection.Vehicles);
 
 		_card.Visible = mode != StrategistCardMode.None;
+		RefreshSquadBar(units);
 		if (mode == StrategistCardMode.None)
 		{
 			return;
@@ -672,6 +687,80 @@ public partial class StrategistHud : CanvasLayer
 			: 0f);
 		_card.OffsetTop = bottom;
 		_card.OffsetBottom = bottom;
+		_cardBottom = bottom;
+	}
+
+	/// <summary>
+	/// The squad bar (docs/SQUADS.md §7): eight buttons over the card, each with the squad's
+	/// number, its members on the field, and its standing command and phase. Pinned by its
+	/// bottom-right corner, as the card is, and moved to sit on the card each refresh.
+	/// </summary>
+	private void BuildSquadBar(Control root)
+	{
+		var bar = new HBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+		bar.AddThemeConstantOverride("separation", 4);
+		root.AddChild(bar);
+
+		for (int i = 0; i < _squadButtons.Length; i++)
+		{
+			int squad = i;
+			Button button = NewCardButton(bar, new Vector2(56f, 26f));
+			button.AddThemeFontSizeOverride("font_size", 12);
+			button.TooltipText = $"squad {i + 1}: click selects it, Shift+click adds it, a double click looks at it;"
+				+ $" Ctrl+{i + 1} makes it of the selection, Ctrl+Shift+{i + 1} adds the selection to it";
+			button.Pressed += () => SquadPressed?.Invoke(squad, Input.IsKeyPressed(Key.Shift));
+			_squadButtons[i] = button;
+			_squadShown[i] = (true, -1, SquadCommandKind.None, RosterPhase.None);
+		}
+
+		float right = -Margin - Minimap.SizePixels - Gap;
+		bar.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+		bar.GrowHorizontal = Control.GrowDirection.Begin;
+		bar.GrowVertical = Control.GrowDirection.Begin;
+		bar.OffsetLeft = right;
+		bar.OffsetRight = right;
+		bar.OffsetTop = -Margin;
+		bar.OffsetBottom = -Margin;
+		_squadBar = bar;
+	}
+
+	/// <summary>
+	/// The squad bar from the squads as this peer knows them: shown once any squad has
+	/// anything in it, with an empty squad's button dimmed; on the card when the card is up.
+	/// </summary>
+	private void RefreshSquadBar(UnitManager units)
+	{
+		bool any = false;
+		for (int i = 0; i < _squadButtons.Length; i++)
+		{
+			SquadView view = default;
+			bool has = units != null && units.TrySquad(i, out view);
+			int onField = 0;
+			if (has)
+			{
+				units.TrySquadCentroid(i, out _, out onField);
+			}
+
+			any |= has && view.Members > 0;
+			var shown = (has, onField, view.Kind, view.Phase);
+			if (shown != _squadShown[i])
+			{
+				_squadShown[i] = shown;
+				_squadButtons[i].Text = StrategistCards.SquadLabel(i, onField, view.Kind, view.Phase);
+				_squadButtons[i].Modulate = onField > 0 ? Colors.White : new Color(1f, 1f, 1f, 0.45f);
+			}
+		}
+
+		_squadBar.Visible = any;
+		if (!any)
+		{
+			return;
+		}
+
+		float rootHeight = _squadBar.GetParentControl()?.Size.Y ?? 0f;
+		float bottom = _card.Visible && rootHeight > 0f ? _card.Position.Y - Gap - rootHeight : _cardBottom;
+		_squadBar.OffsetTop = bottom;
+		_squadBar.OffsetBottom = bottom;
 	}
 
 	/// <summary>A structure's name as a person reads it: "sniper tower", not "sniper_tower".</summary>

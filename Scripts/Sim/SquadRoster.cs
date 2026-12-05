@@ -68,6 +68,9 @@ public enum RosterFilter : byte
 
 	/// <summary>Attached members that were in the squad when its command was given: the ones its gathering counts.</summary>
 	Counted = 2,
+
+	/// <summary>Members detached by a direct order (SQ-D5): <see cref="All"/> less <see cref="Attached"/>.</summary>
+	Detached = 3,
 }
 
 /// <summary>A unit offered to a squad, and whether it is an aircraft, which no squad takes.</summary>
@@ -229,6 +232,7 @@ public sealed class SquadRoster
 			{
 				RosterFilter.Attached => !_detached[row],
 				RosterFilter.Counted => Counts(row),
+				RosterFilter.Detached => _detached[row],
 				_ => true,
 			};
 			if (passes)

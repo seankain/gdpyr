@@ -100,6 +100,46 @@ public partial class StrategistController : Node3D
 
 	private readonly List<Unit> _selected = new();
 
+	// The squad keys (docs/SQUADS.md §7, SQ-D8), by squad 0–7, each read with an exact match so
+	// that Ctrl+Shift+1 is not also Ctrl+1, Shift+1 or the 1 that queues a rifleman. Named here
+	// one by one, as every rts_* action is (Tests/StrategistCardTests.cs).
+	private static readonly string[] SquadSetActions =
+	{
+		"rts_squad_set_1", "rts_squad_set_2", "rts_squad_set_3", "rts_squad_set_4",
+		"rts_squad_set_5", "rts_squad_set_6", "rts_squad_set_7", "rts_squad_set_8",
+	};
+
+	private static readonly string[] SquadAddActions =
+	{
+		"rts_squad_add_1", "rts_squad_add_2", "rts_squad_add_3", "rts_squad_add_4",
+		"rts_squad_add_5", "rts_squad_add_6", "rts_squad_add_7", "rts_squad_add_8",
+	};
+
+	private static readonly string[] SquadSelectActions =
+	{
+		"rts_squad_select_1", "rts_squad_select_2", "rts_squad_select_3", "rts_squad_select_4",
+		"rts_squad_select_5", "rts_squad_select_6", "rts_squad_select_7", "rts_squad_select_8",
+	};
+
+	private enum SquadKey
+	{
+		Set,
+		Add,
+		Select,
+	}
+
+	/// <summary>The squad last selected by key or by the bar, and when, for the double press that centres on it.</summary>
+	private int _lastSquadPress = -1;
+	private double _lastSquadPressAt;
+
+	/// <summary>
+	/// Ctrl is both the camera's lower (crouch) and the squad keys' modifier. The height the
+	/// camera had when Ctrl went down, which a Ctrl+digit chord puts back, and whether the Ctrl
+	/// still held is a chord's, which the lift ignores until it is released (docs/SQUADS.md §7).
+	/// </summary>
+	private float _heightAtCrouch;
+	private bool _crouchIsChord;
+
 	/// <summary>Rebuilt every simulation tick and handed to the overlay to draw.</summary>
 	private readonly List<SelectionOverlay.Contact> _contacts = new();
 
@@ -194,6 +234,9 @@ public partial class StrategistController : Node3D
 			UnitManager.Instance?.RequestProduction(site, kind, seconds, squad);
 		_hud.ProductionPauseRequested += paused => UnitManager.Instance?.RequestProductionPaused(paused);
 		_hud.ProductionReserveRequested += points => UnitManager.Instance?.RequestProductionReserve(points);
+
+		// The squad bar (docs/SQUADS.md §7): a click selects, Shift+click adds, a double click centres.
+		_hud.SquadPressed += PressSquad;
 		_hud.Minimap.MapEvent += OnMapEvent;
 		_hud.Minimap.Track(_selected);
 		_hud.Minimap.Survey(_groundY);
@@ -262,6 +305,7 @@ public partial class StrategistController : Node3D
 		else if (@event.IsActionPressed("rts_order_defend")) { Arm(OrderKind.Defend); }
 		else if (@event.IsActionPressed("rts_order_stop")) { Stop(); }
 		else if (@event.IsActionPressed("rts_select_all")) { SelectAll(); }
+		else if (IsSquadKey(@event, out int squad, out SquadKey key)) { SquadKeyPressed(squad, key); }
 		// The digits 1–8 match exactly, as the debug HUD's and the console's keys do: a
 		// chord on them is a squad key (docs/SQUADS.md §7), and an inexact match would
 		// queue a unit or arm a placement under Ctrl or Shift as well.
@@ -541,7 +585,21 @@ public partial class StrategistController : Node3D
 		// Space and Ctrl, as on the demo camera (Scripts/Ui/DemoCamera.cs). A
 		// strategist's character is never alive, so the jump and crouch it is also
 		// sent do nothing.
-		float lift = (Input.IsActionPressed("jump") ? 1f : 0f) - (Input.IsActionPressed("crouch") ? 1f : 0f);
+		// Ctrl held for a squad key does not lower it (docs/SQUADS.md §7): the height it had
+		// when Ctrl went down is kept for SquadKeyPressed to put back, and once a chord has
+		// used Ctrl it is not the camera's again until it is released.
+		bool crouch = Input.IsActionPressed("crouch");
+		if (Input.IsActionJustPressed("crouch"))
+		{
+			_heightAtCrouch = _position.Y;
+		}
+
+		if (!crouch)
+		{
+			_crouchIsChord = false;
+		}
+
+		float lift = (Input.IsActionPressed("jump") ? 1f : 0f) - (crouch && !_crouchIsChord ? 1f : 0f);
 
 		if (axes == Vector2.Zero && lift == 0f)
 		{
@@ -795,6 +853,135 @@ public partial class StrategistController : Node3D
 		_hud.Overlay.SetSelection(_selected);
 		SelectBarracks(barracks);
 		SelectStructure(structure);
+	}
+
+	// ---- squads (docs/SQUADS.md §5, §7) ------------------------------------------
+
+	/// <summary>Whether the event is one of the 24 squad keys: which squad (0–7), and which key.</summary>
+	private static bool IsSquadKey(InputEvent @event, out int squad, out SquadKey key)
+	{
+		for (int n = 0; n < SquadSetActions.Length; n++)
+		{
+			if (@event.IsActionPressed(SquadSetActions[n], exactMatch: true))
+			{
+				(squad, key) = (n, SquadKey.Set);
+				return true;
+			}
+
+			if (@event.IsActionPressed(SquadAddActions[n], exactMatch: true))
+			{
+				(squad, key) = (n, SquadKey.Add);
+				return true;
+			}
+
+			if (@event.IsActionPressed(SquadSelectActions[n], exactMatch: true))
+			{
+				(squad, key) = (n, SquadKey.Select);
+				return true;
+			}
+		}
+
+		(squad, key) = (-1, SquadKey.Select);
+		return false;
+	}
+
+	private void SquadKeyPressed(int squad, SquadKey key)
+	{
+		if (key == SquadKey.Select)
+		{
+			PressSquad(squad, add: false);
+			return;
+		}
+
+		// Ctrl is down: the camera goes back to the height it had before Ctrl lowered it,
+		// and stays there while Ctrl is held for this chord or the next.
+		if (Input.IsActionPressed("crouch"))
+		{
+			_crouchIsChord = true;
+			_position.Y = _heightAtCrouch;
+			KeepOverTheGround();
+			_camera.GlobalTransform = new Transform3D(Look, _position);
+		}
+
+		PruneSelection();
+		if (UnitManager.Instance is not { } units || (key == SquadKey.Add && _selected.Count == 0))
+		{
+			return;
+		}
+
+		var ids = new int[_selected.Count];
+		for (int i = 0; i < ids.Length; i++)
+		{
+			ids[i] = _selected[i].UnitId;
+		}
+
+		units.RequestSquadMembers(squad, key == SquadKey.Set ? RosterMode.Set : RosterMode.Add, ids);
+		ShowNotice(key == SquadKey.Set
+			? $"squad {squad + 1}: {ids.Length} unit{(ids.Length == 1 ? string.Empty : "s")}"
+			: $"squad {squad + 1}: {ids.Length} added");
+	}
+
+	/// <summary>
+	/// Shift+n or a click on the squad bar: selects squad <paramref name="squad"/>'s members
+	/// on the field, or adds them to the selection; the second press within
+	/// <see cref="StrategistCards.DoublePressSeconds"/> centres the camera on them.
+	/// </summary>
+	private void PressSquad(int squad, bool add)
+	{
+		double now = Time.GetTicksMsec() / 1000.0;
+		bool twice = StrategistCards.IsDoublePress(squad, _lastSquadPress, now, _lastSquadPressAt);
+		_lastSquadPress = twice ? -1 : squad;
+		_lastSquadPressAt = now;
+
+		SelectSquad(squad, add);
+		if (twice && UnitManager.Instance is { } units && units.TrySquadCentroid(squad, out Vector3 centroid, out _))
+		{
+			CentreOn(centroid);
+		}
+	}
+
+	private void SelectSquad(int squad, bool add)
+	{
+		UnitManager units = UnitManager.Instance;
+		if (units == null || !units.TrySquad(squad, out SquadView view))
+		{
+			return;
+		}
+
+		if (!add)
+		{
+			_selected.Clear();
+			SelectBarracks(-1);
+			SelectStructure(-1);
+		}
+
+		Team team = CombatManager.Instance?.Local?.Team ?? Team.Strategist;
+		ReadOnlySpan<ushort> members = units.SquadMembers(view);
+		for (int i = 0; i < members.Length; i++)
+		{
+			Unit unit = units.Find(members[i]);
+			if (IsSelectable(unit, team) && !_selected.Contains(unit))
+			{
+				_selected.Add(unit);
+			}
+		}
+
+		_hud.Overlay.SetSelection(_selected);
+	}
+
+	/// <summary>
+	/// The camera moved level until <paramref name="point"/> is in the middle of the screen,
+	/// at the height, pitch and yaw it had.
+	/// </summary>
+	private void CentreOn(Vector3 point)
+	{
+		Vector3 forward = Look * Vector3.Forward;
+		float down = Mathf.Max(-forward.Y, Mathf.Sin(MinPitch));
+		float along = Mathf.Max(_position.Y - point.Y, 0f) / down;
+		_position.X = point.X - (forward.X * along);
+		_position.Z = point.Z - (forward.Z * along);
+		KeepOverTheGround();
+		_camera.GlobalTransform = new Transform3D(Look, _position);
 	}
 
 	private void SelectAll()

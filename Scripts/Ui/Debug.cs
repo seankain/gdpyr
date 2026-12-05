@@ -258,6 +258,10 @@ public partial class Debug : PanelContainer
 			// Standing production (docs/SQUADS.md §4): rules on, rules waiting, and units
 			// queued by rules this round.
 			SetProperty("production", units.DescribeProduction());
+
+			// The side's squads 1–8 (docs/SQUADS.md §7): squads, members, running commands,
+			// orders to an owned squad's member by anybody but its owner, and the board's evictions.
+			SetProperty("squads", units.DescribeSquads());
 		}
 
 		// Builders' work (docs/NETCODE.md §10.5). "0 built" across a session means the
@@ -327,9 +331,10 @@ public partial class Debug : PanelContainer
 		ContactMemory ground = PlayerManager.Instance?.Bots?.GroundContacts;
 		SetProperty("contacts", $"strategist {Describe(strategist, tick)}  ground {Describe(ground, tick)}");
 
+		// The strategist's board (docs/HTN_BOTS.md §4.3): one squad per order, recycled when full.
 		if (UnitManager.Instance?.Squads is { } squads)
 		{
-			SetProperty("squads", $"{squads.Count}/{squads.Capacity}  {squads.MemberCount} units"
+			SetProperty("board", $"{squads.Count}/{squads.Capacity}  {squads.MemberCount} units"
 				+ (squads.Evictions > 0 ? $"  {squads.Evictions} recycled" : string.Empty)
 				+ (squads.Overflows > 0 ? $"  {squads.Overflows} dropped" : string.Empty));
 		}

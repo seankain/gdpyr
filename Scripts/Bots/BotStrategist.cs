@@ -387,19 +387,17 @@ public sealed class BotStrategist
 	/// person, or a seat an external policy drives, that ordered it in the last 30 s;
 	/// or another computer strategist, for as long as it is one — two bots sharing
 	/// an army each keep the units they ordered rather than re-ordering each other's
-	/// on every decision.
+	/// on every decision. And a unit in a squad a person or a policy owns, for as long
+	/// as it is in it (docs/SQUADS.md §5.2): a person's gathering squad, and the units a
+	/// rule sends to it, are never this bot's. The rule is <see cref="StrategistClaims.IsClaimed"/>.
 	/// </summary>
 	private bool IsClaimed(Unit unit, uint tick)
 	{
 		int issuer = unit.OrderIssuer;
-		if (issuer == 0 || issuer == _peerId)
-		{
-			return false;
-		}
-
-		bool bot = (PlayerManager.Instance?.Bots?.IsBot(issuer) ?? false)
+		bool bot = issuer != 0 && issuer != _peerId && (PlayerManager.Instance?.Bots?.IsBot(issuer) ?? false)
 			&& !(Gdpyr.Agent.AgentServer.Instance?.IsAttached(issuer) ?? false);
-		return bot || tick - unit.OrderTick < (uint)_claimTicks;
+		bool inSquad = UnitManager.Instance?.IsInCommandedSquad(unit.UnitId, _peerId) ?? false;
+		return StrategistClaims.IsClaimed(issuer, _peerId, unit.OrderTick, tick, _claimTicks, bot, inSquad);
 	}
 
 	/// <summary>
@@ -775,9 +773,11 @@ public sealed class BotStrategist
 
 			// Counted riding or not — a riding builder is still one, and skipping it would
 			// buy a second — but only one on foot and not on its way into a vehicle is
-			// idle: a rider's order is Embark, not Build (docs/VEHICLES.md §9.1).
+			// idle: a rider's order is Embark, not Build (docs/VEHICLES.md §9.1). Nor is
+			// one in a person's or a policy's squad, which is theirs (docs/SQUADS.md §5.2).
 			builders++;
-			if (unit.IsOnField && unit.Order.Kind is not (OrderKind.Build or OrderKind.Embark))
+			if (unit.IsOnField && unit.Order.Kind is not (OrderKind.Build or OrderKind.Embark)
+				&& !units.IsInCommandedSquad(unit.UnitId, _peerId))
 			{
 				_idleBuilders[idle++] = unit.UnitId;
 			}

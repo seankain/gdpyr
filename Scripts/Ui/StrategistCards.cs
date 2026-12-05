@@ -71,6 +71,8 @@ public static class StrategistCards
 		+ "select: LMB click or drag · F select all · click the barracks, a finished tower or a pillbox for its queue\n"
 		+ "orders: RMB order · X attack-move · C patrol · B defend · Z stop · H tactics auto/direct · U unload\n"
 		+ "    RMB an enemy to attack it · RMB a technical (4 seats) or dropship (8) with units selected to board\n"
+		+ "squads: Ctrl+1-8 make a squad of the selection · Ctrl+Shift+1-8 add to it · Shift+1-8 select it,\n"
+		+ "    twice to look at it · the bar over the card: click select, Shift+click add, double-click look\n"
 		+ "barracks: 1 infantry · 2 technical · 3 tank · 4 builder · 8 supply truck · T dropship · Backspace cancel\n"
 		+ "    RMB the ground with nothing selected moves the rally point\n"
 		+ "    under each unit: auto queues one every so often while the points last; - + the interval\n"
@@ -248,4 +250,44 @@ public static class StrategistCards
 		return $"{head} · {tail}";
 	}
 
+	/// <summary>How soon a second Shift+n, or a second click on a squad's button, centres the camera on it (SQ-D8).</summary>
+	public const double DoublePressSeconds = 0.4;
+
+	/// <summary>Whether selecting <paramref name="squad"/> at <paramref name="seconds"/> is the second of a double press.</summary>
+	public static bool IsDoublePress(int squad, int lastSquad, double seconds, double lastSeconds) =>
+		squad >= 0 && squad == lastSquad && seconds - lastSeconds >= 0 && seconds - lastSeconds <= DoublePressSeconds;
+
+	/// <summary>A squad's standing command and its phase as the squad bar says them: <c>take · gathering</c>.</summary>
+	public static string SquadCommand(SquadCommandKind kind, RosterPhase phase)
+	{
+		string command = kind switch
+		{
+			SquadCommandKind.Move => "move",
+			SquadCommandKind.Attack => "attack",
+			SquadCommandKind.Patrol => "patrol",
+			SquadCommandKind.Defend => "defend",
+			SquadCommandKind.Take => "take",
+			SquadCommandKind.Assault => "assault",
+			_ => string.Empty,
+		};
+		string stage = phase switch
+		{
+			RosterPhase.Gathering => "gathering",
+			RosterPhase.Striking => "striking",
+			RosterPhase.Holding => "holding",
+			RosterPhase.Done => "done",
+			_ => string.Empty,
+		};
+		return command.Length == 0 || stage.Length == 0 ? command : $"{command} · {stage}";
+	}
+
+	/// <summary>
+	/// A squad's button on the bar (docs/SQUADS.md §7): its number on screen (1–8), its members
+	/// on the field, and its command and phase: <c>3 · 6 · take · gathering</c>.
+	/// </summary>
+	public static string SquadLabel(int squad, int onField, SquadCommandKind kind, RosterPhase phase)
+	{
+		string command = SquadCommand(kind, phase);
+		return $"{squad + 1} · {onField}" + (command.Length > 0 ? $" · {command}" : string.Empty);
+	}
 }
