@@ -107,7 +107,9 @@ and effects.
 they are ground 37 and 62, unit 96 and 212 — 71 and 188 before T6 — squad 24 and 16, and the
 drill ([`TACTICS.md`](TACTICS.md) §5.5) 25 and 23. The unit domain is the one near the limit: each
 of its drill's steps holds by one executing condition rather than four for that reason. After T9's
-escort (§5.10), which holds by one as well, it is 99 and 217.
+escort (§5.10), which holds by one as well, it is 99 and 217. After [`ENGAGEMENT.md`](ENGAGEMENT.md)
+E7's method for a dry unit — a method, its sequence and one operator; four planning conditions and
+two executing — it is 102 and 223.
 
 **A task travels as its index.** The server numbers the domains its bots plan with
 (`GroundPlanning.Map`, `UnitPlanning.Map`, `CommanderPlanning.Map`); a spectator builds the same

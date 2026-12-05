@@ -204,6 +204,54 @@ public class ReactToFireTests
 	}
 
 	[Fact]
+	public void ADryUnit_RunsForCover_AndStaysDownInIt_AnsweringNothing_UntilItHasRoundsAgain()
+	{
+		// docs/ENGAGEMENT.md §4.4: nothing to fire, so nothing to stand up for.
+		Rig unit = FiredUponHolding();
+		unit.C.SenseWeapon(reloading: false, dry: true);
+		unit.Round();
+		unit.Tick();
+		Assert.Equal(UnitGoal.TakeCoverFromFire, unit.Goal);
+		Assert.Equal(Spot, unit.C.Intent.Point);
+		Assert.False(unit.C.Intent.FireAt);
+
+		unit.C.Position = Spot;
+		unit.Round();
+		unit.Tick();
+		Assert.Equal(UnitGoal.ReturnFire, unit.Goal);
+		Assert.False(unit.C.Intent.FireAt);
+		Assert.True(unit.C.Intent.Crouch);
+
+		unit.C.SenseWeapon(reloading: false);
+		unit.Round();
+		unit.Tick();
+		Assert.Equal(UnitGoal.ReturnFire, unit.Goal);
+		Assert.True(unit.C.Intent.FireAt);
+		Assert.False(unit.C.Intent.Crouch);
+	}
+
+	[Fact]
+	public void InASpotBehindALowWall_ItKeepsTheCoverRhythm_NotOnTheWay_NorBehindATallBox()
+	{
+		// docs/ENGAGEMENT.md §4.3: ReturnFire is one of the five tasks that keep it.
+		Rig unit = FiredUponHolding();
+		unit.C.FireCoverLow = true;
+		unit.Tick();
+		Assert.Equal(UnitGoal.TakeCoverFromFire, unit.Goal);
+		Assert.False(unit.C.Intent.Rhythm);
+
+		unit.C.Position = Spot;
+		unit.Tick();
+		Assert.Equal(UnitGoal.ReturnFire, unit.Goal);
+		Assert.True(unit.C.Intent.Rhythm);
+
+		unit.C.FireCoverLow = false;
+		unit.Tick();
+		Assert.Equal(UnitGoal.ReturnFire, unit.Goal);
+		Assert.False(unit.C.Intent.Rhythm);
+	}
+
+	[Fact]
 	public void AShooterBeyondItsEngageRange_IsHiddenFrom_NotAnswered_SoItStaysDown()
 	{
 		var unit = new Rig();

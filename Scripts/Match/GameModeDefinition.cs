@@ -100,7 +100,7 @@ public partial class GameModeDefinition : Resource
 	/// <summary>
 	/// Whether the strategist side's units pace their fire, spacing and ammunition
 	/// (docs/ENGAGEMENT.md §4), under <c>--bot-ai htn</c>; <c>--unit-pacing</c> overrides
-	/// it. Off until E8 measures on against it.
+	/// it. Off: E8 measured on against it and kept off (docs/ENGAGEMENT.md §5, E8).
 	/// </summary>
 	[Export]
 	public UnitPacing UnitPacing = UnitPacingNames.Default;

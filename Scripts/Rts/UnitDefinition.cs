@@ -258,6 +258,13 @@ public partial class UnitDefinition : Resource
 	public float TargetLostSeconds = 2f;
 
 	/// <summary>
+	/// How long it stands before a burst after a pause it spent down behind a low wall [s]
+	/// (docs/ENGAGEMENT.md §4.3, the cover rhythm). Zero rises and fires on one tick.
+	/// </summary>
+	[Export]
+	public float RiseSeconds;
+
+	/// <summary>
 	/// Hit tokens and the miss ring (docs/ENGAGEMENT.md §4.2), under <c>--unit-pacing on</c> and
 	/// <c>--bot-ai htn</c>: a holder's cone on its first round at a player newly noticed, as a
 	/// multiple of <see cref="AccuracyConeDegrees"/>, falling to 1 over
@@ -314,7 +321,8 @@ public partial class UnitDefinition : Resource
 		WeaponStats.SecondsToTicks(ReactionSecondsMax),
 		WeaponStats.SecondsToTicks(FireReactionSecondsMin),
 		WeaponStats.SecondsToTicks(FireReactionSecondsMax),
-		WeaponStats.SecondsToTicks(TargetLostSeconds));
+		WeaponStats.SecondsToTicks(TargetLostSeconds),
+		WeaponStats.SecondsToTicks(RiseSeconds));
 
 	/// <summary>
 	/// Rounds it carries for its weapon (<see cref="Ammunition"/>, docs/NETCODE.md
@@ -333,6 +341,18 @@ public partial class UnitDefinition : Resource
 	/// or <see cref="Ammunition.Unlimited"/>.
 	/// </summary>
 	public int FullRounds => Ammunition.Full(MaxRounds);
+
+	/// <summary>
+	/// Rounds it carries under <c>--unit-pacing on</c> (docs/ENGAGEMENT.md §4.4, E-D5): with
+	/// bursts a load lasts longer, so the paced side carries less, and a squad that has fired
+	/// it is pulled back to a truck by its commander. The rifleman carries three magazines, the
+	/// heavy gunner two belts. Zero carries <see cref="MaxRounds"/>, as every other kind does.
+	/// </summary>
+	[Export]
+	public int PacedMaxRounds;
+
+	/// <summary>What it carries full, paced or not (<see cref="PacedMaxRounds"/>).</summary>
+	public int FullRoundsFor(bool paced) => Ammunition.FullFor(MaxRounds, PacedMaxRounds, paced);
 
 	/// <summary>
 	/// Hand grenades it carries for its life (docs/NETCODE.md §10.9): three for anything

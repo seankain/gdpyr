@@ -133,7 +133,10 @@ public sealed class EpisodeMetrics
 	/// that had one. And from the last <c>unit_fire</c> record of each unit: the units' rate of
 	/// fire — every round they fired over every second they had the trigger to pull — the
 	/// shares of their engaging seconds they spent crouched and in cover, and of the units that
-	/// died, how many, their mean rounds fired, and how many died dry.
+	/// died, how many, their mean rounds fired, and how many died dry. And from the last
+	/// <c>cover_rhythm</c> record of each unit (§4.3): the seconds the units fought keeping the
+	/// cover rhythm, the share of those they were crouched, and how many times a plan left its
+	/// task while its unit was down in a pause.
 	/// </summary>
 	public static readonly string[] PacingNames =
 	{
@@ -143,6 +146,7 @@ public sealed class EpisodeMetrics
 		"pacing.seen_to_round.mean", "pacing.seen_to_round.min", "pacing.seen_to_round.max",
 		"pacing.fire_rate", "pacing.crouched_share", "pacing.cover_share", "pacing.unit_deaths",
 		"pacing.rounds_per_life", "pacing.dry_at_death",
+		"pacing.rhythm_seconds", "pacing.rhythm_share", "pacing.left_down",
 	};
 
 	/// <summary>
@@ -189,6 +193,10 @@ public sealed class EpisodeMetrics
 		"fire_felt" => "delay",
 		"hit_token" => "holders",
 		"drill_cover" => "fired",
+		"cover_rhythm" => "crouched_seconds",
+		"unit_dry" => "rounds_fired",
+		"squad_refill" => "dry",
+		"ground_suppressed" => "suppressed_seconds",
 		_ => null,
 	};
 
@@ -386,6 +394,11 @@ public sealed class EpisodeMetrics
 			return TryUnitFire(metric, out value, out tick);
 		}
 
+		if (metric is "pacing.rhythm_seconds" or "pacing.rhythm_share" or "pacing.left_down")
+		{
+			return TryCoverRhythm(metric, out value, out tick);
+		}
+
 		var last = new Dictionary<(double Peer, double Life), IReadOnlyDictionary<string, double>>();
 		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
 		{
@@ -516,6 +529,46 @@ public sealed class EpisodeMetrics
 	}
 
 	/// <summary>
+	/// The <c>cover_rhythm</c> half of <see cref="PacingNames"/>, from each unit's last record. A
+	/// share with no second kept in the rhythm answers to nothing.
+	/// </summary>
+	private bool TryCoverRhythm(string metric, out double value, out uint tick)
+	{
+		value = 0d;
+		tick = EndTick;
+		var last = new Dictionary<double, IReadOnlyDictionary<string, double>>();
+		foreach ((string Kind, uint Tick, IReadOnlyDictionary<string, double> Fields) record in _records)
+		{
+			if (record.Kind == "cover_rhythm" && record.Fields != null && record.Fields.TryGetValue("unit", out double unit))
+			{
+				last[unit] = record.Fields;
+				tick = record.Tick;
+			}
+		}
+
+		double seconds = 0d, crouched = 0d, leftDown = 0d;
+		foreach (IReadOnlyDictionary<string, double> fields in last.Values)
+		{
+			seconds += fields.GetValueOrDefault("rhythm_seconds");
+			crouched += fields.GetValueOrDefault("crouched_seconds");
+			leftDown += fields.GetValueOrDefault("left_down");
+		}
+
+		switch (metric)
+		{
+			case "pacing.rhythm_seconds":
+				value = seconds;
+				return true;
+			case "pacing.left_down":
+				value = leftDown;
+				return true;
+			default:
+				value = seconds > 0d ? crouched / seconds : 0d;
+				return seconds > 0d;
+		}
+	}
+
+	/// <summary>
 	/// <c>events.&lt;kind&gt;[.&lt;field&gt;].distinct</c>: how many different values the field
 	/// took over every record of the kind; the kind's own field when none is named. Nothing
 	/// recorded reads zero, as a count does; a kind or field nothing answers to fails, and so
@@ -575,7 +628,7 @@ public sealed class EpisodeMetrics
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover",
+		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill", "ground_suppressed",
 	};
 
 	/// <summary>
@@ -631,6 +684,10 @@ public sealed class EpisodeMetrics
 		["fire_felt"] = new[] { "unit", "tier", "fire", "delay", "x", "z" },
 		["hit_token"] = new[] { "unit", "tier", "peer", "holders", "meters", "waited", "act" },
 		["drill_cover"] = new[] { "squad", "serial", "holders", "fired", "over", "covering" },
+		["cover_rhythm"] = new[] { "unit", "tier", "left_down", "rhythm_seconds", "crouched_seconds" },
+		["unit_dry"] = new[] { "unit", "tier", "full", "rounds_fired", "x", "z" },
+		["squad_refill"] = new[] { "strategist", "squad", "members", "dry", "share" },
+		["ground_suppressed"] = new[] { "peer", "suppressed_seconds", "ducking_seconds", "life" },
 	};
 
 	/// <summary>

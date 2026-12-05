@@ -37,6 +37,13 @@ public struct FireTakenLife
 	public bool FiredAt;
 	public uint FirstRoundTick;
 
+	/// <summary>
+	/// Ticks a ground bot spent under fire it reacts to (<c>GroundFact.Suppressed</c>), and of
+	/// those the ticks it was down behind its wall (docs/ENGAGEMENT.md §5 E8). Zero for a person.
+	/// </summary>
+	public int SuppressedTicks;
+	public int DuckingTicks;
+
 	/// <summary>Something was counted since the record was last sent.</summary>
 	public bool Changed;
 
@@ -56,6 +63,10 @@ public struct FireTakenLife
 	/// <summary>Seconds from the first unit seeing the player to the first unit round fired at them; -1 with none.</summary>
 	public readonly float SeenToRoundSeconds =>
 		FiredAt && Seen ? (FirstRoundTick - FirstSeenTick) / (float)SimConfig.TickRate : -1f;
+
+	public readonly float SuppressedSeconds => SuppressedTicks / (float)SimConfig.TickRate;
+
+	public readonly float DuckingSeconds => DuckingTicks / (float)SimConfig.TickRate;
 }
 
 /// <summary>
@@ -148,6 +159,26 @@ public sealed class FireTakenBook
 
 		SeeAt(ref life, tick);
 		life.Changed = true;
+	}
+
+	/// <summary>
+	/// A ground bot's plan holds <c>GroundFact.Suppressed</c> on this tick, and it is
+	/// <paramref name="ducking"/> behind its wall or not (docs/ENGAGEMENT.md §5 E8). Counted on
+	/// the player's open life only: fire before any unit saw them or fired near them is not
+	/// the units'.
+	/// </summary>
+	public void NoteSuppressed(int peerId, bool ducking)
+	{
+		for (int i = 0; i < Capacity; i++)
+		{
+			if (_lives[i].Open && _lives[i].PeerId == peerId)
+			{
+				_lives[i].SuppressedTicks++;
+				_lives[i].DuckingTicks += ducking ? 1 : 0;
+				_lives[i].Changed = true;
+				return;
+			}
+		}
 	}
 
 	/// <summary>Starts a tick's count of units with a line to each player.</summary>
@@ -290,9 +321,24 @@ public struct UnitFireTally
 	/// <summary>Of <see cref="EngagedTicks"/>, those it stood in a cover spot that still hid it from the threat.</summary>
 	public int CoverTicks;
 
+	/// <summary>
+	/// Of <see cref="EngagedTicks"/>, those it kept the cover rhythm (docs/ENGAGEMENT.md §4.3):
+	/// in a spot behind a low wall under a task that keeps it, under <c>--unit-pacing on</c>.
+	/// </summary>
+	public int RhythmTicks;
+
+	/// <summary>Of <see cref="RhythmTicks"/>, those it was crouched.</summary>
+	public int RhythmCrouchedTicks;
+
+	/// <summary>How many times its plan left its task while it was down in a pause by the rhythm, its last target alive.</summary>
+	public int LeftDown;
+
 	public bool Changed;
 	public bool Sent;
 	public uint SentTick;
+
+	/// <summary>It was dry when last asked (<see cref="WentDry"/>).</summary>
+	public bool Dry;
 
 	public readonly float TriggerSeconds => TriggerTicks / (float)SimConfig.TickRate;
 
@@ -301,6 +347,13 @@ public struct UnitFireTally
 	public readonly float CrouchedSeconds => CrouchedTicks / (float)SimConfig.TickRate;
 
 	public readonly float CoverSeconds => CoverTicks / (float)SimConfig.TickRate;
+
+	public readonly float RhythmSeconds => RhythmTicks / (float)SimConfig.TickRate;
+
+	public readonly float RhythmCrouchedSeconds => RhythmCrouchedTicks / (float)SimConfig.TickRate;
+
+	/// <summary>It has kept the rhythm, or left its task down: a <c>cover_rhythm</c> record is due with its <c>unit_fire</c>.</summary>
+	public readonly bool KeptRhythm => RhythmTicks > 0 || LeftDown > 0;
 
 	public void Fired()
 	{
@@ -314,13 +367,33 @@ public struct UnitFireTally
 		Changed = true;
 	}
 
-	/// <summary>A tick it was engaging: crouched or not, in cover or not.</summary>
-	public void Engaged(bool crouched, bool inCover)
+	/// <summary>A tick it was engaging: crouched or not, in cover or not, keeping the cover rhythm or not.</summary>
+	public void Engaged(bool crouched, bool inCover, bool rhythm = false)
 	{
 		EngagedTicks++;
 		CrouchedTicks += crouched ? 1 : 0;
 		CoverTicks += inCover ? 1 : 0;
+		RhythmTicks += rhythm ? 1 : 0;
+		RhythmCrouchedTicks += rhythm && crouched ? 1 : 0;
 		Changed = true;
+	}
+
+	/// <summary>Its plan left its task while it was down in a pause by the cover rhythm.</summary>
+	public void LeftWhileDown()
+	{
+		LeftDown++;
+		Changed = true;
+	}
+
+	/// <summary>
+	/// Whether it ran dry since it was last asked (docs/ENGAGEMENT.md §4.4): dry now and not
+	/// then. Filled up, it can run dry again.
+	/// </summary>
+	public bool WentDry(bool dry)
+	{
+		bool went = dry && !Dry;
+		Dry = dry;
+		return went;
 	}
 
 	/// <summary>Whether a record is due on <paramref name="tick"/> while the unit lives; marks it sent if so.</summary>

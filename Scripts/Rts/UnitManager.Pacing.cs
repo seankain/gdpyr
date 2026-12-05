@@ -77,6 +77,18 @@ public partial class UnitManager
 	/// <summary>A unit round struck ground player <paramref name="peerId"/>. From <c>CombatManager</c>.</summary>
 	public void CountUnitHit(int peerId, uint tick) => _fireTaken.NoteHit(peerId, tick);
 
+	/// <summary>
+	/// Ground bot <paramref name="peerId"/>'s plan holds it suppressed this tick, down behind
+	/// its wall or not (docs/ENGAGEMENT.md §5 E8). From <c>BotDirector</c>.
+	/// </summary>
+	public void CountSuppressed(int peerId, bool ducking)
+	{
+		if (CombatManager.Instance?.Find(peerId) is { IsAlive: true })
+		{
+			_fireTaken.NoteSuppressed(peerId, ducking);
+		}
+	}
+
 	/// <summary>A unit round went close by ground player <paramref name="peerId"/> and did not hit them.</summary>
 	public void CountUnitNearMiss(int peerId, uint tick) => _fireTaken.NoteNearMiss(peerId, tick);
 
@@ -121,16 +133,27 @@ public partial class UnitManager
 		EmitUnitFire(unit, tick, dead: true);
 	}
 
-	/// <summary><c>end</c>: 0 alive, 1 dead with rounds left, 2 dead and dry.</summary>
-	private static void EmitUnitFire(Unit unit, uint tick, bool dead) =>
+	/// <summary>
+	/// <c>end</c>: 0 alive, 1 dead with rounds left, 2 dead and dry. With it a <c>cover_rhythm</c>
+	/// once the unit has kept the rhythm (docs/ENGAGEMENT.md §4.3).
+	/// </summary>
+	private static void EmitUnitFire(Unit unit, uint tick, bool dead)
+	{
 		AgentEventBus.Emit(AgentEventKind.UnitFire, tick, unit.UnitId, unit.DefinitionId, unit.FireTally.RoundsFired,
 			unit.FireTally.TriggerSeconds, unit.FireTally.EngagedSeconds, unit.FireTally.CrouchedSeconds,
 			dead ? (unit.IsDry ? 2 : 1) : 0, unit.FireTally.CoverSeconds);
+		if (unit.FireTally.KeptRhythm)
+		{
+			AgentEventBus.Emit(AgentEventKind.CoverRhythm, tick, unit.UnitId, unit.DefinitionId, unit.FireTally.LeftDown,
+				unit.FireTally.RhythmSeconds, unit.FireTally.RhythmCrouchedSeconds);
+		}
+	}
 
 	/// <summary>
 	/// A tick a planning unit fought: engaging, on the field. Crouched is its posture; in
 	/// cover is its plan's own word for it, a spot it stands in that still hides it from the
-	/// fight or from the fire (<see cref="CoverState.In"/>).
+	/// fight or from the fire (<see cref="CoverState.In"/>); the rhythm, that it kept the
+	/// cover rhythm this tick (docs/ENGAGEMENT.md §4.3).
 	/// </summary>
 	private static void CountEngaged(Unit unit)
 	{
@@ -141,7 +164,7 @@ public partial class UnitManager
 
 		bool inCover = unit.Plan.Get(UnitFact.Cover) == (byte)CoverState.In
 			|| unit.Plan.Get(UnitFact.FireCover) == (byte)CoverState.In;
-		unit.FireTally.Engaged(unit.Posture == UnitPosture.Crouched, inCover);
+		unit.FireTally.Engaged(unit.Posture == UnitPosture.Crouched, inCover, unit.Rhythm);
 	}
 
 	/// <summary>
@@ -211,6 +234,12 @@ public partial class UnitManager
 			{
 				EmitUnitFire(unit, tick, dead: false);
 			}
+
+			if (unit.IsAlive && unit.FireTally.WentDry(unit.IsDry))
+			{
+				AgentEventBus.Emit(AgentEventKind.UnitDry, tick, unit.UnitId, unit.DefinitionId, unit.FullRounds,
+					unit.FireTally.RoundsFired, unit.GlobalPosition.X, unit.GlobalPosition.Z);
+			}
 		}
 
 		_fireTaken.EndLines(tick);
@@ -229,6 +258,11 @@ public partial class UnitManager
 			{
 				AgentEventBus.Emit(AgentEventKind.FireTaken, tick, life.PeerId, life.Hits, life.NearMisses,
 					life.SeenToHitSeconds, life.SeenToRoundSeconds, life.MostLines, life.RoundsAt, life.StartTick);
+				if (life.SuppressedTicks > 0)
+				{
+					AgentEventBus.Emit(AgentEventKind.GroundSuppressed, tick, life.PeerId, 0, 0,
+						life.SuppressedSeconds, life.DuckingSeconds, life.StartTick);
+				}
 			}
 		}
 

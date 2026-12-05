@@ -125,8 +125,9 @@ public partial class UnitManager
 				continue;
 			}
 
-			bool element = unit.Plan != null && unit.Autonomy == MicroAutonomy.On
-				&& unit.Traits.Doctrine != UnitDoctrine.None && !(unit.Definition?.IsVehicle ?? false);
+			// A unit dry under the pacing takes no part (docs/ENGAGEMENT.md §4.4): never a base.
+			bool element = DrillMember.TakesPart(unit.Plan != null, unit.Autonomy, unit.Traits.Doctrine,
+				unit.Definition?.IsVehicle ?? false, DryPaced(unit));
 			bool fired = FiredUpon.IsRecent(unit.Fire, tick);
 			_drillMembers[count++] = new DrillMember
 			{
@@ -214,8 +215,9 @@ public partial class UnitManager
 	/// <summary>
 	/// What its squad's drill tells a unit, on its scan (§5.5): the phase, its task, its
 	/// spot, where a rush goes, and whether its fire may go to the threat point — in its
-	/// engage range from its standing eye, with a line over the cover board. Nothing for a
-	/// unit in no drill, or whose micro-autonomy is off.
+	/// engage range from its standing eye, with a line over the cover board; and whether the
+	/// box that hides its spot is low enough to fire over, for the cover rhythm
+	/// (docs/ENGAGEMENT.md §4.3). Nothing for a unit in no drill, or whose micro-autonomy is off.
 	/// </summary>
 	private void SenseDrill(Unit unit, UnitContext plan, int squad)
 	{
@@ -230,8 +232,16 @@ public partial class UnitManager
 		bool hasThreat = board.TryThreat(squad, out Vector3 threat);
 		Vector3 eye = unit.GlobalPosition + (Vector3.Up * unit.Body.EyeHeight(UnitPosture.Standing));
 		bool fires = hasThreat && GunnerPlan.IsEntry(eye, threat, unit.Traits.EngageRangeMeters, Cover);
+		bool low = false;
+		if (d.HasSpot && d.Covered && hasThreat)
+		{
+			CoverQuery query = UnitCoverQuery(unit, threat, mustFire: true, UnitCoverSearchMeters);
+			int box = Cover.ProtectingBox(d.Spot, query);
+			low = box >= 0 && IsLow(box, query);
+		}
+
 		plan.SenseDrill(board.PhaseOf(squad), d.Task, d.HasSpot, d.Spot, d.Covered, fires, GunnerPlan.AimPoint(threat),
-			board.RushPointOf(squad), d.Covers);
+			board.RushPointOf(squad), d.Covers, low);
 	}
 
 	/// <summary>

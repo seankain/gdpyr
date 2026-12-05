@@ -210,6 +210,7 @@ public partial class UnitManager
 		Vector3 point, bool holds)
 	{
 		plan.HasFireCoverPoint = false;
+		plan.FireCoverLow = false;
 		bool reacts = unit.Autonomy == MicroAutonomy.On && unit.Traits.Doctrine != UnitDoctrine.None
 			&& Cover.Count > 0 && FiredUpon.IsRecent(unit.Fire, tick)
 			&& order.Kind is not (OrderKind.Build or OrderKind.Embark or OrderKind.Unload)
@@ -245,6 +246,7 @@ public partial class UnitManager
 
 		plan.HasFireCoverPoint = true;
 		plan.FireCoverPoint = spot.Position;
+		plan.FireCoverLow = spot.Low;
 		return true;
 	}
 

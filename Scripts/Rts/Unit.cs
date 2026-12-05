@@ -81,8 +81,18 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	/// </summary>
 	public int Rounds { get; set; } = Ammunition.Unlimited;
 
-	/// <summary>What it carries full (<see cref="UnitDefinition.FullRounds"/>); <see cref="Ammunition.Unlimited"/> for a unit that never runs out.</summary>
-	public int FullRounds => Definition?.FullRounds ?? Ammunition.Unlimited;
+	/// <summary>
+	/// What it carries full (<see cref="UnitDefinition.FullRoundsFor"/>): the paced load under
+	/// <see cref="PacedLoad"/>; <see cref="Ammunition.Unlimited"/> for a unit that never runs out.
+	/// </summary>
+	public int FullRounds => Definition?.FullRoundsFor(PacedLoad) ?? Ammunition.Unlimited;
+
+	/// <summary>
+	/// It carries its kind's paced load (<see cref="UnitDefinition.PacedMaxRounds"/>,
+	/// docs/ENGAGEMENT.md §4.4): a strategist unit under <c>--unit-pacing on</c>. Set before it
+	/// enters the tree; on a client, from the last <c>ServerAmmoState</c>.
+	/// </summary>
+	public bool PacedLoad;
 
 	/// <summary>False only for a unit that has fired every round it carries.</summary>
 	public bool HasRounds => Ammunition.CanFire(Rounds);
@@ -98,6 +108,20 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 	/// its bursts and pauses (docs/ENGAGEMENT.md §4.1). Never replicated.
 	/// </summary>
 	public FireDisciplineState Discipline;
+
+	/// <summary>
+	/// Server-side, under <c>--unit-pacing on</c>: it keeps the cover rhythm this tick
+	/// (docs/ENGAGEMENT.md §4.3) — its plan's <see cref="UnitIntent.Rhythm"/>, of a kind that
+	/// rises (<see cref="FireDisciplineTraits.Rises"/>).
+	/// </summary>
+	public bool Rhythm;
+
+	/// <summary>
+	/// Server-side: down behind its low wall by the rhythm this tick, in a pause that has not
+	/// ended. Read on the next tick's scan, which keeps the target without a ray while the pause
+	/// lasts (<see cref="FireDiscipline.KeepsTarget"/>).
+	/// </summary>
+	public bool RhythmDown;
 
 	/// <summary>How its kind paces its trigger (<see cref="UnitDefinition.ToFireDiscipline"/>).</summary>
 	public FireDisciplineTraits DisciplineTraits { get; private set; }

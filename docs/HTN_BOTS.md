@@ -606,6 +606,22 @@ a unit the strategist buys (§8); the branch sits second, below Retreat, as the 
 | Give-up | A resupply that has not ended in 60 s fails, is counted, and turns `Supply` off for 30 s. | P4: success depends on the world — the unit reaching the reach, and not being hit in it — so it needs a give-up, or it would plan the same trip for ever. |
 | Walking out | A wounded unit inside a reach that its order walks out of: `Supplied` goes, Resupply pre-empts the order, the unit steps back in and stays until it is healed. | The one pre-emption this branch makes; it happens once, at the edge. |
 
+**Under the engagement pacing, E1–E8** ([`ENGAGEMENT.md`](ENGAGEMENT.md); `--unit-pacing on`,
+off by default (E8)). The tree above is unchanged but for one fact, one method and one intent; the engine
+half paces what the plan asks for:
+
+| Where | Built | Why |
+|---|---|---|
+| Fire | `ServerFire` fires a planning unit's rounds through its `FireDiscipline` (`Scripts/Sim/FireDiscipline.cs`): bursts of 3–5 rounds with pauses of 0.7–1.3 s for a rifleman, of 6–10 with 0.8–1.5 s for a heavy gunner at a target it sees; 0.3–1.0 s from a player newly seen to the first burst; and the plan feels fire 0.15–0.6 s after the round (`UnitManager.FeltFire`). With micro-autonomy off too (E-D1). | A unit with a target it could see held the trigger every tick: full auto, 5.88 rounds a second (ENGAGEMENT.md §2.1). |
+| Hits | Once a tick (`AssignHitTokens`, `Scripts/Sim/HitTokens.cs`) at most two units hold a hit token on one ground player, each for 3 s while it still has them as its target. A holder's cone is doubled on its first round at a player newly seen, settling over 1.5 s, and on any tick it walks; the rest aim on a ring 0.7–1.6 m beside the player, and a guard turns any of their rounds that would cross the player away. | Hits come from one or two directions at a time, and the rest of a squad's rounds land round the player (§4.2). |
+| Grenades | A unit waits 4–8 s after its own throw, a board squad throws one in 8 s, and no two units of a side throw at one player, or one place fired from, within 4 s (`GrenadeClaims`). | Units engaging one player that stood still all threw within the same scan (§2.1). |
+| Spacing | A board squad with micro-autonomy on walks on lanes 5 m apart across its way (`Formation.Offset`), waits on posts 5 m apart round its staging point, and claims cover 4 m from its squad-mates, at most two to a box ([`COVER.md`](COVER.md) §6). | |
+| The cover rhythm | `UnitIntent.Rhythm`, set by `HoldCover`, `HoldPointCover`, `ReturnFire`, `DrillFirePosition` and `DrillHold` in a spot behind a low wall: the engine crouches the unit through each pause between bursts and stands it 0.3 s before the next, and `AcquireTarget` keeps its target through the pause without a ray. `HoldCover` fires one burst before it walks to its spot when its target is beyond 20 m. | A unit fighting from cover shows itself 38 % of the time rather than all of it (§4.3). Without keeping the target, a crouched eye loses it and the plan leaves its task (TACTICS.md §5.3, T4). |
+| Ammunition | A rifleman carries 90 rounds, a heavy gunner 300. `AmmoLow` no longer sets `Wounded`: health sends a unit to resupply, rounds alone do not. `UnitFact.Dry` — no rounds and not reloading — gives a unit with micro-autonomy on no target, no places to suppress, no fire back and no place in its drill, and a method below resupply: [MicroAutonomy=on ∧ Doctrine≠none ∧ Dry ∧ Cover≠none] `TakeCover` {Dry, Cover≠none}, crouched in its spot. | A unit with nothing to fire stays out of the open; its squad, not the unit, goes back for rounds (§5.3). |
+
+The unit domain is 102 tasks and 223 conditions of the debugger's 255 ([`AI_DEBUG.md`](AI_DEBUG.md)
+§3.1).
+
 ### 5.3 Strategist commander
 
 Every 30 ticks, over `ZoneBoard`, `ContactMemory` (live contacts *and* ghosts — D4), the economy and
@@ -752,6 +768,17 @@ the most riflemen first, else the squad forming, else a new one, else none. A sn
 holding a zone, the garrison at home or one reinforcing a zone, the fewest snipers first, and waits
 in no squad while there is none; the garrison's snipers are on top of its four riflemen. Legacy
 trains nothing at a structure (D5).
+
+**Under the engagement pacing, E5 and E7** ([`ENGAGEMENT.md`](ENGAGEMENT.md) §4.4, §4.5;
+`--unit-pacing on`, off by default (E8)). With the side's micro-autonomy on (`Commander.Teams`), an assault
+given its target is sent as teams of at most four on foot (`MaxTeamSize`; a heavy gunner and a sniper
+count, a tank and a technical do not), each an assault squad of its own with a staging point on an
+arc round the target, 30° or 20 m from its neighbour's, whichever is further, and an attack point of
+its own on the node (`FormTeams`). `Assembled` still counts every team, so they strike on one
+decision and arrive from separate directions. `ForceRatio.Strength` counts a dry unit at a quarter
+of itself (`DryStrengthShare`), so a squad that has fired its load reads depleted, and Refill — or
+Retreat, with an enemy near — brings it back to a truck or home, the only way it gets rounds. The
+domain is unchanged: 24 nodes and 16 conditions.
 
 ### 5.4 The five tasks at each layer
 

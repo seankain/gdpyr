@@ -31,6 +31,12 @@ public partial class UnitManager
 
 	private readonly UnitAmmoRecord[] _ammoRecords = new UnitAmmoRecord[AmmoStateCodec.MaxRecords];
 
+	/// <summary>
+	/// A client's: the side carries its paced loads (docs/ENGAGEMENT.md §4.4), as the last
+	/// <c>ServerAmmoState</c> said. What a strategist unit it creates starts with.
+	/// </summary>
+	private bool _pacedLoadsHeard;
+
 	/// <summary>A new round: every unit is new and full, and every peer is sent that.</summary>
 	private void ResetAmmo()
 	{
@@ -90,7 +96,7 @@ public partial class UnitManager
 			}
 		}
 
-		_ammoPayload = AmmoStateCodec.Encode(_ammoRecords.AsSpan(0, count));
+		_ammoPayload = AmmoStateCodec.Encode(_ammoRecords.AsSpan(0, count), PacesFire);
 		_ammoPayloadRevision = _ammoRevision;
 		return _ammoPayload;
 	}
@@ -101,15 +107,17 @@ public partial class UnitManager
 	private void ServerAmmoState(byte[] payload)
 	{
 		NetworkManager.Instance?.Stats.RecordReceived(payload?.Length ?? 0);
-		if (!AmmoStateCodec.TryDecode(payload, _ammoRecords, out int count))
+		if (!AmmoStateCodec.TryDecode(payload, _ammoRecords, out int count, out bool paced))
 		{
 			return;
 		}
 
+		_pacedLoadsHeard = paced;
 		for (int i = 0; i < _ordered.Count; i++)
 		{
 			if (_ordered[i].Team == Team.Strategist)
 			{
+				_ordered[i].PacedLoad = paced;
 				_ordered[i].Rounds = _ordered[i].FullRounds;
 			}
 		}

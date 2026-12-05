@@ -1160,11 +1160,13 @@ defences and structures' guns are not units and are unchanged.
 | | tank | rifleman | technical | heavy gunner | sniper | builder | supply truck |
 |---|---|---|---|---|---|---|---|
 | `MaxRounds` | 30 | 210 | 300 | 600 | 40 | 48 | 48 |
+| `PacedMaxRounds`, under `--unit-pacing on` | — | 90 | — | 300 | — | — | — |
 
 The tank's thirty is three minutes of its gun at its fastest — a round every six seconds, the
 3 s cycle and the 3 s reload — and a rifleman's 210 seven magazines. On the wire it is one message,
-`ServerAmmoState` (`AmmoStateCodec`: 2 B, then 4 B — unit id, rounds — for every living strategist
-unit short of a full load; every unit not listed is full), reliable, **to strategist peers only**, on
+`ServerAmmoState` (`AmmoStateCodec`: 2 B — the count, whose top bit says the side carries its paced
+loads — then 4 B — unit id, rounds — for every living strategist unit short of a full load; every
+unit not listed is full), reliable, **to strategist peers only**, on
 the barracks report's 5 Hz tick to every one that has not been sent the current revision, which every
 round fired and every refill bumps — micro-autonomy's scheme (§7). Not in the unit snapshot, which
 every ground client receives: what a tank has left is the strategist's to know. The card's status line
@@ -1175,6 +1177,15 @@ Under `--bot-ai htn` a unit a bot ordered with under a quarter of its rounds lef
 (`UnitPlanTraits.AmmoLowFraction`) and nothing in sight goes to a source in range as a wounded one
 does, and stays until it is full, which is the moment it is inside (`UnitFact.Wounded` is "wants
 resupply"). The agent schema is unchanged.
+
+Under `--unit-pacing on` ([`ENGAGEMENT.md`](ENGAGEMENT.md) §4.4, E7) a kind with a
+`UnitDefinition.PacedMaxRounds` carries that instead (`Ammunition.FullFor`; zero carries
+`MaxRounds`): the rifleman three magazines, the heavy gunner two belts. The bit above tells the
+strategist's client so, whose card would otherwise read the full load off the file. Rounds alone then send no unit to a source: a dry unit under micro-autonomy
+picks no target, takes cover within reach of the shooter or the nearest contact and stays down in it,
+and leaves its fire team's drill; it counts a quarter of itself in its squad's strength, so a squad
+mostly dry is depleted and its commander sends it to a truck (`unit_dry`, `squad_refill`). A payload
+from before the bit reads as unpaced, and the size of every payload is unchanged.
 
 ### 10.8 Units a structure trains: the sniper and the heavy gunner
 

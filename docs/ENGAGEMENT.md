@@ -1,8 +1,10 @@
 # Engagement pacing — evaluation and implementation plan
 
-Status: **E0–E5 built (§5): the `--unit-pacing` switch, the counters and the baseline at
+Status: **E0–E8 built (§5): the `--unit-pacing` switch, the counters and the baseline at
 `df5a6a6`; fire discipline and reaction time, hit tokens, the miss ring and the settle, grenade
-rationing, spacing, and fire teams on separate axes, under `--unit-pacing on`.** Planned from the code at
+rationing, spacing, fire teams on separate axes, the cover rhythm, and ammunition and the dry
+unit, under `--unit-pacing on`; E8 measured on against off and kept the default off: under
+on, `tactics_move_to_node`'s squad kills too few and loses the node it took (§5, E8).** Planned from the code at
 `715beb5`. Extends the unit HTN of
 [`HTN_BOTS.md`](HTN_BOTS.md) §5.2, the commander of §5.3, [`TACTICS.md`](TACTICS.md) and
 [`COVER.md`](COVER.md). Every number in §2 and §4 comes from
@@ -1059,11 +1061,380 @@ went, and captures, node-time and ground players killed per unit lost are within
 50–70 % of the fight, the plan does not leave "engage from cover" during a pause (a test and the
 event stream), and `tactics_react_to_fire` and `sandbag_cover` pass.
 
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4680 passed, 0 failed (4648 at E5; 32 new: 18 in `UnitHtnTests`, 6 in
+    `FireDisciplineTests`, 2 in `SquadDrillTests`, 2 in `PacingCountersTests`, and 1 each in
+    `ReactToFireTests`, `EscortTests`, `AgentEventTests` and `ScenarioTests`).
+    `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - `FireDiscipline`, pure. `FirePhase.Rising` (4) and the trait `RiseTicks`
+      (`UnitDefinition.RiseSeconds`, 0.3 s on the rifleman and the heavy gunner, 0 on every other
+      kind). `Step` takes `rhythm`: a pause that ends while the unit keeps the rhythm, its kind
+      with a rise, becomes `Rising` for `RiseTicks`, standing and not firing, then `Ready` and the
+      burst. Out of the rhythm, or with no rise, it fires on the ticks it fired on before (a
+      test). `Down(state, tick)`: a pause that has not ended. `KeepsTarget(down, state, tick)`:
+      last tick it was down by the rhythm and the pause still runs. A player newly seen while
+      rising is reacted to as one seen in a pause: the rise counts as pausing, and a reaction that
+      outlasts it is waited out.
+    - The unit domain marks the rhythm (`UnitIntent.Rhythm`): set in `Perform` when the unit is in
+      a spot behind a low wall for its task, micro-autonomy on. Under `HoldCover` and
+      `HoldPointCover` the spot is its `Cover` spot (`In`) and `CoverLow`; under `ReturnFire` its
+      `FireCover` spot and `FireCoverLow`; under `DrillFirePosition` and `DrillHold` its drill spot
+      (`DrillSpot` `In`), covering, and `DrillLow`. Every other task, `GuardBuilder` with it,
+      leaves it false, and on the way to a spot it is false. The engine sets the three `…Low`
+      facts from the spot it found (`CoverSpot.Low`); the drill's from the box that protects its
+      spot from the threat (`SenseDrill`).
+    - The engine half (`UnitManager`): `unit.Rhythm` is the switch, a unit not hunting, the
+      plan's `Intent.Rhythm`, and a kind with a rise; `unit.RhythmDown` is that and `Down`. The
+      posture is crouched for `Intent.Crouch` or `RhythmDown`, so the planner's crouch still wins
+      and the rhythm only adds one. `ServerFire` passes `rhythm` to `Step`.
+    - *Keeping the target.* `AcquireTarget`, for a unit down by the rhythm whose pause has not
+      ended, keeps its player while that player is alive, on the other team and within the unit's
+      acquisition range, without a ray; when it does look, it measures from the standing eye
+      (`StandingEye`). The plan therefore sees its target through the pause and stays in its task.
+    - *Cover first.* `UnitContext.TakesCoverFirst`: under the switch, micro-autonomy on, a
+      rifleman under an attack, a defend or no order, with rounds, whose target is beyond
+      `CoverFirstMeters` (20 m, `UnitPlanTraits`). The scan sets `CoverFirst`; `HoldCover`'s
+      operator then holds where it stands until the unit has fired a burst since the task began
+      (`Bursts`, the discipline's `BurstIndex`, against its count at `Begin`), then walks to its
+      spot. No new condition: the unit domain is still 217 of 255.
+    - *Hit tokens.* A unit crouched by the rhythm is a candidate (`TokenCandidateOf`); one
+      crouched for anything else is not, as at E2.
+    - *Counting.* `UnitFireTally` counts the ticks a unit kept the rhythm, those crouched, and
+      each tick its plan's goal changed while it was down by the rhythm with the player it last
+      fired at alive (`LeftWhileDown`). `cover_rhythm` (41) on the stream, sent with `unit_fire`
+      once a unit has kept the rhythm: unit, tier, `left_down`, `rhythm_seconds`,
+      `crouched_seconds`. The harness's `pacing.rhythm_seconds`, `pacing.rhythm_share` and
+      `pacing.left_down` read each unit's last record; `baseline.py` reads them too.
+    - `pacing_cover_rhythm` (new): six riflemen ordered to defend a line, each 3 m behind a 4 m
+      sandbag wall of its own, 30–32 m from a player in heavy armour standing still in the open.
+  - **The tests test something.** Forty-two rules were removed one at a time: the rise (never,
+    out of the rhythm too, firing while rising, as long as a tick, not clamped); `Down` (any
+    phase, through the pause's last tick); keeping the target (without being down, whenever it
+    was down); a reaction during the rise (not kept, not waited out); the rhythm (never, with
+    micro-autonomy off, on the way to cover, behind a tall box, not on a point, not returning
+    fire, returning fire behind a tall box, not in a drill, a drill spot in the open, an escort
+    too, not kept by the plan); the drill's low spot; cover first (never, no burst counted, the
+    burst count not taken at `Begin`, not sensed, not paced, micro-autonomy off, any doctrine,
+    any order, dry, at 20 m exactly, 25 m); the tally (the rhythm, any crouch in it, `left_down`
+    counted and sent, a record kept by ticks only); and the summary (its crouched seconds, a share
+    of nothing, every record summed rather than the last). Each failed at least one of the 564
+    tests of `FireDisciplineTests`, `UnitHtnTests`, `ReactToFireTests`, `SquadDrillTests`,
+    `EscortTests`, `PacingCountersTests`, `ScenarioTests` and `AgentEventTests`
+    (`docs/engagement/e6-mutations.txt`). *The domain test the issue asks for*:
+    `ThroughItsPauses_ThePlanStaysInEngageFromCover_OnlyWhileItKeepsItsTarget` runs a unit in
+    `HoldCover` behind a low wall for 10 s through its discipline, a scan every
+    `UnitTargetRefreshTicks`. With the rule (the target kept while down, the scan from the
+    standing eye) the plan is in `HoldCover` on every tick it is down, and it is down for 50–70 %
+    of the ticks; without it (the scan from the crouched eye, which loses the player behind the
+    wall) the plan leaves `HoldCover` while down. `KeepsTarget` itself has a test of its own
+    (`TheTarget_IsKeptWithoutLooking_OnlyWhileDownByTheRhythm_AndThePauseLasts`).
+  - **Decisions settled.**
+    - *`RiseSeconds`*: 0.3 s, as recommended. The discipline alone, twenty riflemen for 60 s at a
+      player in sight: 2.330 rounds/s each, the model's 2.33 (§4.3; the issue's 2.11 is not the
+      model's), and down 0.572 of the time.
+    - *`CoverFirstMeters`*: 20 m, as recommended. A target at 20 m exactly is not beyond it.
+    - *`UnitCoverSearchMeters`*: unchanged, 10 m. In `pacing_squad_vs_stationary` no rifleman
+      reaches a spot, at any radius: the one box is the player's own wall, 23.6 m off, on the player's side.
+      In `pacing_cover_rhythm` all six do. In the bot-only rounds riflemen were in a cover spot
+      for 2.7 % of their engaged time, against 1.9 % at E5 and at E0 (p 0.342 and 0.519, below);
+      the criterion is the scenario's, which a larger radius does not change, so the radius stays.
+    - *Which tasks*: the five, as recommended; `GuardBuilder` does not (`EscortTests`).
+    - *Tall cover*: out of scope, as recommended. A spot behind a tall box sets no `…Low` fact,
+      so the unit stands through its pauses as before (`ReactToFireTests`).
+    - *Hit tokens while crouched*: a unit crouched by the rhythm stays a candidate and keeps its
+      token for E2's 3 s hold. In `pacing_cover_rhythm` the player's two tokens were given 180
+      ticks apart in every seed (ticks 74, 254 and 434 in seed 1), not at each pause, which comes
+      about every 96 ticks.
+  - **The scenarios.**
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_cover_rhythm` | **pass**: each rifleman fought 6.17, 6.48 and 5.80 s before the player died; in the rhythm 28.4–31.5 of the six riflemen's 34.8–38.9 s a seed (0.788–0.817), crouched for 0.623–0.646 of it and 0.509–0.516 of all; `left_down` 0; 87–96 rounds at the player | **fail**, as it should: each fought 0.50, 0.40 and 0.60 s; no rhythm; 24–36 rounds at the player |
+    | `tactics_react_to_fire` | pass | pass |
+    | `sandbag_cover` | fail: `exposed` alive at tick 783 in seed 12 | pass |
+
+    The riflemen out of the rhythm, a fifth of their time, are firing their first burst and
+    walking the 3 m to their walls (cover first). The fight is short because the player dies:
+    six riflemen in the rhythm kill the player in about 6 s at 30 m, six on full auto in about 0.5 s.
+
+    *`pacing_cover_rhythm` without the rule that keeps the target* (the build above with that rule
+    removed, the scan from the crouched eye): `left_down` 28, 35 and 33 by seed; in the rhythm
+    8.7, 6.4 and 5.8 s; crouched 0.755, 0.644 and 0.805 of it. That is T4's loop in the engine:
+    each pause, the scan loses the player behind the wall, Contact leaves own, the plan leaves
+    `HoldCover`, and the unit stands up out of the rhythm. With the rule: 0 in each seed.
+
+    *The eight `pacing_*` scenarios under on at E6*: seven pass. `pacing_squad_vs_stationary`
+    fails `pacing.rounds_at` and `pacing.fire_rate` as at E1 (above): the squad's one grenade
+    (E3) kills the seat peeking over its wall 0.7 s into the fight, before a burst; 0, 1 and 1
+    rounds by seed. It is E0's scenario, run off. None of its riflemen has a wall of its own, so
+    none keeps the rhythm.
+
+    *`sandbag_cover` under on* fails in seed 12 at every phase from E1: at E1 (`dc9a217`), E2
+    (`2add057`), E4 (`64ee58f`), E5 (`1f7738b`) and E6 alike; at E0 (`df5a6a6`) it passes. It gives
+    one rifleman 12 s to kill a player crouched in the open 30 m off. In seed 12 at E0 it fires 42
+    rounds at that player and hits 5 times, which kills; at E6 it fires 30 and hits 3 times, the
+    first 5.0 s after it saw the player, who lives. The scenario was written for full-auto fire, and passes
+    under off at every phase. It is E1's bursts and reaction time, not the rhythm; E8 decides on
+    it with the rest of the suite under on.
+  - **Off is unchanged.** `unit.Rhythm` reads the switch, so under off no unit is down by the
+    rhythm, `Step` never rises, `AcquireTarget` keeps nothing, and the posture is the plan's.
+    `TakesCoverFirst` reads the switch, so `HoldCover` walks to its spot at once, as before.
+  - **The suite** at `4fe9091`, `--unit-pacing off`, one scenario at a time, compared with E5's
+    by assertion: of 85, 71 pass, 13 fail and 1 is refused. The baseline's eight do as at the
+    baseline, on the same assertions with the same values: `htn_commander_trains` is refused and
+    the other seven fail, `htn_squad_retreats` among them, which retreats in 1 of 4 seeds (2 at
+    E5, where it passed; it moves with the start tick, above). The other six are the pacing
+    scenarios that need on: E5's five, on the same assertions, and `pacing_cover_rhythm`, which
+    fails off on the rhythm, as above.
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9, under on at E6, beside
+    E5's under on and E0's under off (above), `compare.py`; the cover measures are `baseline.py`'s,
+    tested the same way.
+
+    | Per round, mean (range) | E0, off | E5, on | E6, on | p: E6 against E0 · E5 |
+    |---|---|---|---|---|
+    | Nodes captured | 3 (3–3) | 3 (1–4) | 3.67 (2–6) | 0.206 · 0.320 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.505 (0.034–0.762) | 0.526 (0.081–0.748) | 0.259 · 0.857 |
+    | Ground players killed per unit lost, a round's | 2.99 (1.43–6.25) | 1.18 (0.857–1.72) | 1.10 (0.80–1.55) | < 0.001 · 0.578 |
+    | Ground players killed | 50 (50–50) | 35.4 (13–50) | 32.2 (17–49) | < 0.001 · 0.598 |
+    | Strategist units lost | 19.8 (8–35) | 29.7 (15–38) | 29.2 (19–41) | 0.030 · 0.927 |
+    | Strategist wins inside 6 min | 9 of 9 | 1 of 9 | 0 of 9 | |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.108 (0.093–0.128) | 0.103 (0.083–0.135) | < 0.001 · 0.480 |
+    | Riflemen crouched, share of engaged s | 0.013 (0.001–0.043) | 0.047 (0.014–0.106) | 0.064 (0.025–0.086) | < 0.001 · 0.150 |
+    | Riflemen in a cover spot, share of engaged s | 0.019 (0–0.093) | 0.019 (0.001–0.054) | 0.027 (0–0.053) | 0.519 · 0.342 |
+    | Riflemen in the rhythm, share of engaged s | 0 | 0 | 0.030 (0–0.070) | |
+
+    *The rhythm in the rounds*: riflemen kept it for 3.0 % of their engaged time, about the time
+    they spent in a spot behind cover (2.7 %): it needs a low wall, and few of these fights are
+    behind one. Units in it were crouched for 0.60 of it (0.34–0.68 by round), as in the
+    scenario. Against E5 no measure moves (p 0.150 or more); against E0 off, ground players killed
+    per unit lost and hits per round are lower, as at E5.
+
+    *Plans that left their task while down*: 10 in the nine rounds (0–3 a round), against 0 in
+    the scenario. Nine are a fire team's drill (§5.5) moving a unit on from a step that keeps the
+    rhythm: to bound (six), to hold, to a fire position and to ground (one each), on the drill's
+    turn. The tenth followed fire felt 0.4 s before, with no tactic on the stream. None is the
+    scan losing its target, which without the rule left a task 28–35 times a seed in
+    `pacing_cover_rhythm`. The counter counts every change of goal while down; a drill's turn
+    is the drill working.
+  - **Differences from the plan above.**
+    - *A scenario of its own*, not `pacing_squad_vs_stationary`, whose riflemen have no wall
+      (E0, above). In a first version, with walls and the defend's point 33 m from a player
+      peeking over a wall, the leash (20 m round the anchor, for the unit and for its target)
+      kept every rifleman in `HoldPost`, a task that keeps no rhythm, and the peeking player drew
+      a grenade. `pacing_cover_rhythm` puts the defend's point between the lines and the player in
+      the open, standing still, in heavy armour: without armour the player died in 3.5 s.
+    - *`left_down`* counts a plan leaving its task while down only while the player it last fired
+      at is alive: at that player's death every unit leaves its task, which is the fight ending,
+      not the loop (the first count read 3 in a seed, all on the kill).
+    - *Only a kind with a rise keeps the rhythm*: the rifleman and the heavy gunner. A kind with
+      `RiseSeconds` 0 would stand and fire on one tick, which §4.3 does not want.
+    - *Cover first needs rounds left*: a dry rifleman has no burst to fire first.
+    - *New on the stream*: `cover_rhythm` and its three summaries, to read the done-when from the
+      event stream.
+    - *Files*: `Scripts/Sim/Cover.cs` and `CoverTests` are unchanged; the low facts come from the
+      `CoverSpot.Low` the engine already had.
+
 ### E7 — Ammunition and the dry unit (1 day)
 
 §4.4, with `MaxRounds` set from E0–E6's rounds fired per life. Done when no unit walks for
 resupply on rounds alone, a dry unit is never a drill's base, and a squad that has fired its load is
 pulled back by the commander in the bot-only rounds.
+
+- **Result — built, behind `--unit-pacing on`.**
+  - `dotnet test`: 4724 passed, 0 failed (4680 at E6; 44 new: 13 in `UnitHtnTests`, 8 in
+    `SquadDrillTests`, 8 in `TrainedUnitResourceTests`, 7 in `AmmunitionTests`, 4 in
+    `CommanderHtnTests`, and 1 each in `GunnerTests`, `ReactToFireTests`, `AgentEventTests` and
+    `PacingCountersTests`). `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - *The paced load.* `UnitDefinition.PacedMaxRounds`, carried under the switch in place of
+      `MaxRounds` (`Ammunition.FullFor`; zero carries `MaxRounds`): 90 on the rifleman, three of its
+      rifle's magazines, and 300 on the heavy gunner, two of its belts; zero on every other kind
+      (`TrainedUnitResourceTests`). `Unit.PacedLoad` is set when the unit is made, from the switch
+      on the authority; units made before the first server tick resolve it there. The strategist's
+      client learns it from the top bit of `ServerAmmoState`'s count (`AmmoStateCodec.PacedBit`;
+      `SimConfig.MaxUnits` is 64, so the bit was free), and its card reads the paced load as full. A
+      payload from before reads as unpaced; no payload grows.
+    - *No trips on rounds alone.* `UnitSense.Paced`: under the switch `AmmoLow` no longer sets
+      `Wounded`; health still does. Rearming inside a source's reach (`ServerResupply`) is
+      unchanged.
+    - *`UnitFact.Dry`*, after `Guard`: no rounds and not reloading (`Unit.IsDry`), sensed under the
+      switch for a unit that plans (`DryPaced`). `HtnSchema` names it.
+    - *No target.* `UnitContext.PicksNoTarget(dry, autonomy)`: under micro-autonomy a dry unit's
+      `AcquireTarget` and its suppression fallback pick nothing, so its plan sees no target of its
+      own; a dry heavy gunner senses no places to suppress (`SenseWeapon`), from the tick it runs
+      dry until its first scan with rounds; and a dry unit fired upon answers nothing (`FireBack`):
+      it runs for cover without firing and stays crouched in it, where `ReturnFire` stood it up for
+      the two seconds after each round.
+    - *The "dry" method*, below resupply and above build: [MicroAutonomy=on ∧ Doctrine≠none ∧ Dry ∧
+      Cover≠none] `TakeCover` {Dry, Cover≠none}. `TakeCover`'s operator, for a dry unit in its spot,
+      crouches and holds. The engine finds the spot for a dry unit with no target from where it was
+      fired from, or from its nearest contact (`SenseCover`), within `UnitCoverSearchMeters`, under
+      an attack, a defend or no order, and inside the order's leash. Under a move the engine gives
+      no cover, so a dry unit goes with its squad.
+    - *The drill.* `DrillMember.TakesPart` takes `dry`: the engine hands `DrillRoles.Assign` a dry
+      member as taking no part, so it is never the base and the riflemen bound without it.
+    - *The squad.* `ForceRatio.Strength(cost, health, dry)` counts a dry unit at `DryStrengthShare`
+      (0.25) of itself, in `CommandUnit.Strength` and on the zone board. A squad at full health then
+      reads below `ResupplyShare` (0.6) once more than 53 % of its strength is dry, and the
+      commander's Refill (goal 7) sends it to a truck, or home.
+    - *Counting.* `unit_dry` (42): unit, tier, its full load, the rounds it had fired that life,
+      where it was; once a run, again after a fill (`UnitFireTally.WentDry`). `squad_refill` (43):
+      the commander sent a squad to fill up, with its members on the field, how many are dry and its
+      strength share. `baseline.py` reads both, and the rounds per life of riflemen and heavy
+      gunners.
+    - The unit domain is 102 tasks and 223 conditions of 255 (99 and 217 before; `AI_DEBUG.md`
+      §3.1).
+  - **The tests test something.** Thirty-four rules were removed one at a time: the paced load
+    (ignored, carried off too, a paced zero carried); the header's bit (never written, a lower bit,
+    not masked, never read); a dry unit's strength (whole, half, nothing); the drill (a dry unit
+    takes part); the fact (never sensed); resupply (rounds alone send under the pacing, rounds alone
+    never send); the target (none with micro-autonomy off too, always picked); a dry gunner's
+    suppression; a dry unit's fire back; cover (a dry unit in it not held, held standing); the
+    method (none, above resupply, micro-autonomy off too, any doctrine, with no cover in reach, not
+    ended by rounds, not ended when cover goes); the tally (dry every tick, never filled); and the
+    events (each schema's fields swapped, each default, the harness's fields). Each failed at least
+    one of the 781 tests of `UnitHtnTests`, `GunnerTests`, `ReactToFireTests`, `SquadDrillTests`,
+    `CommanderHtnTests`, `AmmunitionTests`, `AgentEventTests`, `PacingCountersTests`, `EscortTests`,
+    `ScenarioTests` and `HtnDebugTests` (`docs/engagement/e7-mutations.txt`). The issue's domain
+    tests: `UnderThePacing_RoundsAlone_NeverMakeAUnitWounded` fails without the resupply rule,
+    `ADryUnit_WithCoverInReach_TakesIt_StaysDownInIt_AndLeavesItWithRoundsAgain` without the method
+    or the fact, and `ADryGunner_IsNeverTheBase_TheRiflemenGoInHalves` without the drill's;
+    `UnderThePacing_ASquadMoreThan53PercentDry_AtFullHealth_IsSentToATruck` without the quarter. In
+    the first run one survived, the method's executing condition on cover: without it a dry unit
+    whose cover was lost walked to a friend rather than back to its order.
+    `ADryUnit_WhoseCoverIsLost_GoesBackToItsOrder_RatherThanToAFriend` was added for it.
+  - **Decisions settled.**
+    - *E-D5, the rifleman's load*: 90, three magazines. Rounds fired in a rifleman's life in the
+      bot-only rounds, every life (one still alive at the round's end counts what it had fired):
+
+      | | lives | mean | median | 95th percentile | most | 90 or more | 120 or more | 150 or more |
+      |---|---|---|---|---|---|---|---|---|
+      | E0, off, full auto | 242 | 42.7 | 30.5 | 122 | 185 | 34 | 13 | 2 |
+      | E5, on | 311 | 24.9 | 20 | 68 | 114 | 3 | 0 | 0 |
+      | E6, on | 317 | 25.1 | 19 | 73 | 147 | 6 | 5 | 0 |
+
+      With bursts a life fires about half what it did, and few fire many: of the 628 lives of E5 and
+      E6, none would have run dry at 150, five at 120 and nine at 90. The load paces only through
+      the lives that run it dry (§4.4: a squad that has fired it withdraws), so the range's floor,
+      which binds most, is taken. 90 rounds is 39 s of fire at the rhythm's 2.33 rounds a second.
+    - *E-D4, dry units*: as recommended. No trip on rounds alone; a dry unit counts a quarter.
+    - *`DryStrengthShare`*: 0.25. In `CommanderHtnTests` a squad of four riflemen at full health
+      with two dry reads 125 of its 200 (0.625, not depleted) and with three 87.5 (0.44, depleted,
+      sent to the truck): half its strength dry is under 53 %, three quarters over it.
+    - *E-D7, a person's riflemen*: yes. The load is the kind's, whoever orders the unit: under the
+      switch every strategist unit carries it, and a person playing the strategist brings them back
+      to a truck for rounds. A balance change for that seat, recorded here.
+    - *The heavy gunner's load*: 300, two belts. Recommended was unchanged unless its rounds per
+      life showed it outlasting fights, and they do: of 93 gunner lives in E0, E5 and E6 none ran
+      its 600 dry (the most 444), and the median fired 88–121 rounds, a fifth of it. At 300, four of
+      the 65 lives under on would have run dry (315, 360, 365 and 444).
+    - *A dry unit and its squad's assembly*: unchanged. It moves with its squad under a move and
+      counts towards `Assembled`; `SquadCensus` is not touched.
+    - *The condition budget*: six conditions, 223 of 255.
+  - **`pacing_dry_squad`** (new), seeds 1–3, at `df40e89`: an HTN commander's four riflemen, 35 m
+    from a driver in a 4x4 whose hull stops the rounds (3 of its 600 a hit), and a supply truck 30 m
+    behind them.
+
+    | | on | off |
+    |---|---|---|
+    | `pacing_dry_squad` | **pass**: each rifleman ran dry at 90 rounds (`unit_dry`, `full` 90), 32.0–34.8 s in, and its engaged time grew no more after its first tally record after that (5–58 ticks after; the records are a second apart); 0.22–0.42 s after the last ran dry the commander sent the squad home (`squad_task` goal 1, to (100, −86)) in each seed; the 4x4 stood | **fail**, as it should: no unit ran dry, a rifleman had fired 97–99 rounds when the 4x4 burned 17.15–17.35 s in, and no squad was sent back |
+
+    The squad goes back by its commander's FallBack, not Refill: a squad of four dry riflemen is at
+    a quarter of its formation strength, under `RetreatShare` (0.4), with the driver inside
+    `EnemyNearMeters` (40 m), and the retreat method is above resupply in the commander's domain.
+    Its fallback point is home, whose barracks is a supply source (NETCODE.md §10.7), so it is
+    filled there. A squad with some members still firing, above 0.4, or with no enemy near, is sent
+    to a truck by Refill instead (`CommanderHtnTests`).
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9, under on at `df40e89`, beside
+    E6's under on and E0's under off (above), `compare.py`; the ammunition and squad measures are
+    `baseline.py`'s and the `squad_task` stream's, tested the same way.
+
+    | Per round, mean (range) | E0, off | E6, on | E7, on | p: E7 against E0 · E6 |
+    |---|---|---|---|---|
+    | Nodes captured | 3 (3–3) | 3.67 (2–6) | 3.33 (3–4) | 0.206 · 0.652 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.526 (0.081–0.748) | 0.696 (0.619–0.751) | 0.008 · 0.038 |
+    | Ground players killed per unit lost, a round's | 2.99 (1.43–6.25) | 1.10 (0.80–1.55) | 1.31 (0.70–1.79) | < 0.001 · 0.175 |
+    | Ground players killed | 50 (50–50) | 32.2 (17–49) | 46.3 (38–50) | 0.009 · 0.006 |
+    | Strategist units lost | 19.8 (8–35) | 29.2 (19–41) | 37.7 (28–54) | < 0.001 · 0.076 |
+    | Strategist wins inside 6 min | 9 of 9 | 0 of 9 | 3 of 9 | |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.103 (0.083–0.135) | 0.114 (0.099–0.133) | < 0.001 · 0.128 |
+    | Rounds per life, riflemen who died | 45.1 (23.2–68.9) | 24.2 (17.4–32.6) | 29.7 (22.4–55.1) | 0.040 · 0.132 |
+    | Riflemen's lives at 90 rounds or more | 3.78 (0–8) | 0.67 (0–3) | 1.11 (0–6) | 0.039 · 0.723 |
+    | Squads sent to fill up (`squad_task` goal 7) | 5.89 (2–10) | 5.11 (1–10) | 6.44 (2–13) | 0.741 · 0.400 |
+    | Squads sent back (`squad_task` goal 1) | 0.67 (0–2) | 3 (0–5) | 2.33 (1–4) | 0.003 · 0.451 |
+    | Units run dry | 0 | 0 | 0.22 (0–1) | |
+    | Ammunition-only trips | 0 | 0 | 0 | |
+
+    *The done-when in the rounds.* No unit walked for resupply on rounds alone (`ammo_trip`), as at
+    E0 and E6, where a rifleman was low only below 52 of its 210 rounds and none fired 150 in a
+    life. Two riflemen ran dry at 90 rounds, one each in rounds 2 and 7, of 339 units lost; they
+    died 0.1 s and 2.1 s after. The second was engaged for at most 9 ticks after it ran dry; neither
+    started a tactic or a drill step after (`unit_task`). Eight other lives fired 92–151 rounds,
+    filled at a source before they ran dry. No heavy gunner ran dry (the most in a life, 289). No
+    squad fired its load, so none was pulled back for it: the commander sent squads to fill up 58
+    times (2–13 a round), none with a member dry (`squad_refill`), about as often as at E0 and E6,
+    for their losses. The done-when's last clause, a squad that has fired its load pulled back by
+    the commander in the bot-only rounds, is therefore not shown there: in these rounds a squad is
+    refilled or lost before it fires its load. `pacing_dry_squad` shows it in each seed.
+
+    *Two faults found in the rounds, fixed here.* At `1ddae81` two dry heavy gunners kept
+    suppressing places (`unit_task` 26, repeated): one until it died 27.9 s later (round 5), its
+    engaged time growing 12.4 s, the other's growing 16.5 s (round 9). The scan found places for it
+    before its weapon was sensed; from `45e6929` a dry gunner senses none. At `45e6929` a dry heavy
+    gunner returned fire twice from its spot (round 6, `unit_task` 19) and a dry rifleman ran for
+    cover firing back (round 2, 18), engaged 0.65 s and 0.7 s more with nothing to fire; from
+    `df40e89` a dry unit fires back at nothing. Over the three sets, 27 rounds, eight units ran dry:
+    four heavy gunners at 300 (three at `1ddae81`, one at `45e6929`) and four riflemen at 90.
+
+    *Against E6.* Ground players killed is higher (46.3 against 32.2, p 0.006), and so is the share
+    of node-time (p 0.038). The same rounds at `1ddae81` and `45e6929`, whose rules differ from
+    `df40e89`'s only for the two or three units a set that ran dry, killed 38.6 and 41.2;
+    `1ddae81`'s set differs from `df40e89`'s in units lost (p 0.004) and node-time share (p 0.024).
+    Sets of nine rounds of one build vary that much, so one p under 0.05 among these measures says
+    little. The 27 rounds of the three sets pooled, against E6: ground players killed 42.0 (p
+    0.014), per unit lost 1.43 (p 0.065), units lost 31.6 (p 0.511), node-time share 0.607 (p
+    0.251); the strategist won 8 of 27. Neither the trips removed (none at E6) nor the dry units
+    (two or three a set) accounts for more kills, and resupply costs the strategist nothing, so a
+    smaller load frees no resources. Whether the difference holds is for E8's rounds and playtests.
+  - **Off is unchanged.** `PacesFire` is false, so `PacedLoad` is false and every unit carries
+    `MaxRounds`; the header's bit is clear; `Paced` is false, so `AmmoLow` sets `Wounded` as before;
+    `DryPaced` is false, so `Dry` is never set, every unit picks targets and takes part in its
+    drill; and `Strength` is passed `dry` false. `FireBack` and `SenseWeapon` read `Dry`, never set.
+    `CreateUnit` resolves the switch and the planning on the authority when a strategist unit is
+    made, which the server tick has already done before any scenario spawns.
+  - **The suite** at `1ddae81`, `--unit-pacing off`, one scenario at a time, compared with E6's by
+    assertion: of 85, 71 pass, 13 fail and 1 is refused, the same scenarios on the same assertions.
+    Values differ in three. `htn_squad_retreats` retreats in 0 of 4 seeds (1 at E6);
+    `htn_locker_runner_kit` takes the launcher kit in seed 1 (primary 25) and none in seed 2, as at
+    E2 (above); and `pacing_hit_tokens` hits 0.119 of its rounds in seed 1 (0.112 at E6). Every
+    other difference is the tick a failed check is reported on, with the same value. The suite's
+    `htn_squad_retreats` started on tick 9, E6's on 18. Six more runs of it, by start tick:
+
+    | Start tick | Commit | Seeds that retreat, of 4 |
+    |---|---|---|
+    | 18 | E6, `4fe9091` | 1 (the suite), 3 |
+    | 18 | E7, `45e6929` | 2, 2 |
+    | 9–10 | E7, `1ddae81` | 0 (the suite), 0, 0 |
+    | 4 | E6, `4fe9091` | 0 |
+
+    Runs on one start tick differ here, unlike `pacing_fire_discipline` (E3, above); the early
+    starts retreat in none at either commit, the late ones in 1–3 at either. `45e6929` and `df40e89`
+    change only what a dry unit does. `pacing_dry_squad`, added after `1ddae81`, fails off, as
+    above.
+  - **Differences from the plan above.**
+    - *`PacedMaxRounds`*, not a new `MaxRounds`: the switch decides which load a unit carries, so
+      off is today's game.
+    - *The paced load on the wire*: the top bit of `ServerAmmoState`'s count, so a person's card
+      shows the load the server counts.
+    - *The dry method is below resupply*, as well as below Retreat: a dry unit that is also hurt and
+      has a source in reach goes to it, which fills its rounds too.
+    - *Cover for a unit with no target*: `SenseCover` gave cover only from a target or from fire; a
+      dry unit has no target, so it also finds cover from its nearest contact.
+    - *New on the stream*: `unit_dry` and `squad_refill`, to read the done-when off the event
+      stream.
+    - *The done-when's last clause is shown in a scenario*, not in the bot-only rounds, where no
+      squad fired its load (above).
 
 ### E8 — Measure, switch on, document (1–2 days, then ongoing)
 
@@ -1072,6 +1443,187 @@ ground force's deaths per round fall and the strategist's captures and node-time
 spread of `off`; the suite passes under both. A round with people on the ground side — the only test
 of "feels dangerous" — with the questions in §6. Update HTN_BOTS.md §5.2–§5.3, TACTICS.md §5,
 COVER.md §6, README.
+
+- **Result — built; the default stays off.**
+  - `dotnet test`: 4726 passed, 0 failed (4724 at E7; 2 new: 1 in `PacingCountersTests`, 1 in
+    `AgentEventTests`). `dotnet build Gdpyr.csproj`: 0 warnings, 0 errors.
+  - **What is built.**
+    - *Ground bots' time suppressed* (§8's risk: bots duck more under the ring). Each server tick
+      `BotDirector` counts every HTN ground bot whose plan holds `GroundFact.Suppressed`
+      (`BotPilot.Suppressed`), and of those the ones ducking (`Intent.Duck`), on that bot's life
+      under unit fire (`UnitManager.CountSuppressed`, `FireTakenBook.NoteSuppressed`); a life is
+      opened by unit fire, so a bot suppressed before any reaches it is not counted.
+      `ground_suppressed` (44) on the stream with that life's `fire_taken`: peer,
+      `suppressed_seconds`, `ducking_seconds`, life. Under either setting, as the other counters.
+    - *Hits by source.* `baseline.py` classes the strategist's hits on players by the attacker: a
+      technical (tier 1), a tank (tier 2), a barracks defence (owner −65536 to −65551), else a unit
+      on foot. A unit's bullet carries weapon 0 on `damage`, so the attacker, not the weapon,
+      names the gun.
+    - *The default*: unchanged, off (the gate, below). `UnitPacingNames.Default`'s summary and
+      `GameModeDefinition.UnitPacing`'s say E8 kept it.
+    - `AGENT_API.md` lists `ground_suppressed`; `HTN_BOTS.md` §5.2 and §5.3, `TACTICS.md` §5.11,
+      `COVER.md` §6 and the README describe the pacing as built.
+  - **The tests test something.** Ten rules were removed one at a time: the count on a life not
+    opened by unit fire, ducking always and never, the record not made due, ticks for seconds
+    twice, the schema's fields swapped and renamed, the harness's default field and its fields.
+    Each failed at least one of the 65 tests of `PacingCountersTests` and `AgentEventTests`
+    (`docs/engagement/e8-mutations.txt`).
+  - **Bot-only rounds**, `docs/engagement/bot_rounds.json`, seeds 1–9, under on and under off at
+    `576fd57`, the two servers side by side, beside E0's under off at `df5a6a6` (above);
+    `baseline.py` and `compare.py`, p on against off. E0's traces have no `ground_suppressed` (–).
+
+    | Per round, mean (range) | E0, off | off | on | p |
+    |---|---|---|---|---|
+    | Ground players killed | 50 (50–50) | 49.8 (48–50) | 37.7 (12–50) | < 0.001 |
+    | Strategist units lost | 19.8 (8–35) | 20.2 (12–30) | 29.4 (16–40) | 0.013 |
+    | Ground players killed per unit lost | 2.99 (1.43–6.25) | 2.78 (1.60–4.17) | 1.27 (0.75–1.68) | < 0.001 |
+    | Nodes captured | 3 (3–3) | 3 (3–3) | 3.22 (3–5) | 1.000 |
+    | Share of node-time held | 0.622 (0.558–0.711) | 0.651 (0.549–0.713) | 0.565 (0.069–0.738) | 0.342 |
+    | Strategist wins inside 6 min | 9 of 9 | 8 of 9 | 1 of 9 | |
+    | Round length, s | 301 (253–351) | 304 (268–361) | 358 (339–361) | < 0.001 |
+    | Infantry trained | 44.4 (32–58) | 48.4 (39–58) | 49 (18–63) | 0.939 |
+    | Lives under unit fire | 51.4 (50–54) | 51.2 (49–54) | 40 (14–53) | 0.003 |
+    | Hits per round at a ground player | 0.208 (0.185–0.223) | 0.218 (0.199–0.233) | 0.111 (0.096–0.167) | < 0.001 |
+    | Near misses per hit | 4.75 (4.29–5.35) | 4.79 (4.28–5.10) | 6.20 (4.43–7.35) | 0.002 |
+    | Most units with a line to one player | 9.56 (8–13) | 9.11 (7–11) | 14 (4–19) | 0.017 |
+    | Seen to first round, median s | 1.82 (1.30–2.58) | 1.86 (1.00–2.90) | 2.75 (1.83–4.51) | 0.034 |
+    | Seen to first hit, median s | 1.07 (0.35–1.42) | 0.49 (0.15–0.88) | 3.65 (1.76–8.76) | < 0.001 |
+    | Riflemen's rounds a trigger second | 7.99 (7.59–8.82) | 8.01 (7.28–8.48) | 2.75 (2.57–2.93) | < 0.001 |
+    | Unit grenades thrown | 3.78 (1–8) | 2.56 (0–5) | 11.7 (6–18) | < 0.001 |
+    | Largest group within 5 m at first contact, mean | 2.65 (1.96–3.33) | 2.76 (2.21–3.38) | 1.87 (1.12–2.34) | < 0.001 |
+    | First contacts with a group over 3 | 10.4 (1–20) | 14.3 (6–26) | 5.44 (0–15) | 0.007 |
+    | Assaults from two axes or more | 0 | 0 | 2 (0–4) | < 0.001 |
+    | Riflemen crouched, share of engaged s | 0.013 (0.001–0.043) | 0.012 (0.000–0.050) | 0.050 (0.028–0.087) | < 0.001 |
+    | Riflemen in the cover rhythm, share of engaged s | 0 | 0 | 0.030 (0.014–0.051) | < 0.001 |
+    | Rounds per life, riflemen who died | 45.1 (23.2–68.9) | 40.2 (18.9–66.5) | 23.8 (17.9–31.3) | 0.020 |
+    | Units run dry | 0 | 0 | 0.44 (0–2) | 0.206 |
+    | Ammunition-only trips | 0 | 0 | 0 | |
+    | Ground bots' seconds suppressed | – | 196 (161–224) | 225 (76–286) | 0.278 |
+    | Ground bots' seconds ducking | – | 11.9 (2.3–22.1) | 38.3 (11.7–87.1) | 0.002 |
+    | Seconds suppressed per life under unit fire | – | 3.83 (3.16–4.31) | 5.62 (4.52–6.96) | < 0.001 |
+    | Strategist hits on players | 221 (198–235) | 226 (200–246) | 139 (39–182) | < 0.001 |
+    | ... from a technical | 14.7 (0–39) | 4.44 (0–27) | 12.3 (0–29) | 0.102 |
+    | ... from a tank | 6.89 (4–12) | 6.67 (3–10) | 12.2 (3–26) | 0.049 |
+    | ... from a barracks defence | 0 | 0 | 0 | |
+    | Units killed by ground players within 12 m | 0 | 0 | 0.22 (0–1) | 0.471 |
+
+    *Off is unchanged.* Off at `576fd57` and E0's off at `df5a6a6` killed 49.8 and 50 ground
+    players, lost 20.2 and 19.8 units, hit with 0.218 and 0.208 of their rounds at players, and won
+    8 and 9 rounds of 9.
+
+    *Every E0 measure.* `baseline.py` prints each for both sets; the rows above are the gate's
+    and those that moved. Under on a rifleman fires 2.75 rounds a trigger second, 34 % of off's;
+    half as many of a unit's rounds hit, and 6.2 near misses go past for each hit against 4.8; the
+    first hit on a player newly seen comes 3.65 s after, not 0.49; fewer of a squad's units stand
+    within 5 m of each other at first contact; units throw more grenades (11.7 against 2.6 a round,
+    6.1 of them at a player seen), with riflemen engaged 333 s a round against 131 s off; and two
+    of 4.1 assaults on a node a round come from two axes or more.
+
+    *Why the strategist won 1 round of 9.* The ground force has 50 lives a round (its tickets).
+    Off, the strategist's units spent them in 304 s on average; on, 37.7 of them in 358 s, so seven
+    rounds ran the six minutes out. In every round, under either setting, the ground bots took the
+    nodes in the first minute; off, the strategist had all three back by 93–169 s in each round,
+    and on by 105–278 s in seven. In round 5 the commander's first two structures were destroyed
+    3.5 s and 1.9 s after they were placed, its squads were pulled back three times by 106 s, and it
+    trained no unit between 114 s and 209 s; it took two nodes back at 307 s and 352 s, held 0.069
+    of the node-time and killed 12. In round 8 it trained four units between 109 s and 215 s and
+    took the nodes back at 169 s, 200 s and 354 s (0.332). The other seven held 0.543–0.738 of the
+    node-time, four of them above off's highest.
+  - **The gate.** Not met; the default stays off. Two of its three clauses hold: ground players
+    killed a round fell from 49.8 to 37.7 (p < 0.001), and nodes captured (p 1.000) and the share
+    of node-time (p 0.342) are within off's spread by the permutation test, though on's node-time
+    spread is the wider (0.069–0.738 against 0.549–0.713). The third does not: under on, three
+    scenarios fail claims they pass under off (the suite, below).
+    - `tactics_move_to_node`: the squad takes the node 1,219 ticks after the round starts, as off's
+      does at 1,207, then kills 3 ground bots in each seed and loses all seven units and the node;
+      at E7 under off it killed 8–9, lost 4–5 and held the node. Its claim of five kills in half the
+      seeds fails. This is the pacing's lower lethality (a unit's rounds hit half as often in the
+      bot-only rounds) on a squad holding a node it has taken, and §8's first risk — units that lose
+      fights lose nodes — in one scenario.
+    - `sandbag_cover`: the control, a rifleman killing a player crouched in the open within 12 s,
+      fails in seed 12, where the rifleman fired 29 rounds in 11 s of trigger time and hit three
+      times of the five that kill. Over seeds 1–12 with the scenario's time doubled to 24 s, the
+      control's kill took 6.7–17.4 s under on (six of the twelve after 12 s) and 2.0–7.1 s under
+      off; every seed passed every claim at 24 s under both settings. The claim under test, that
+      the wall hides the other player, held in every run.
+    - `armour_vs_rifleman`: the player in heavy armour died to 7 hits in seed 7, three of them to
+      the head, against a band of 8–10. Over seeds 1–12 under each setting the heavy armour took
+      7–10 hits under on and 6–10 under off: the band holds for the file's two seeds under off and
+      for neither setting over more seeds, so this failure is the seeds', not the pacing's.
+
+    What would let the switch go on is a decision on `tactics_move_to_node`'s kills under the
+    pacing — a claim set against full-auto fire, which E2 and E6 meant to change, beside a squad
+    that now loses the node it took — together with the people playtest: in the bot-only rounds the
+    strategist won 1 round of 9 under on against 8 under off.
+
+    *Two of the three, fixed after the result.* `sandbag_cover` runs 1,440 ticks, not 720, so the
+    control has the 24 s that paced fire needs; `armour_vs_rifleman`'s heavy seat is claimed to take
+    6–10 hits, not 8–10, the range over the 24 runs above. Each file with its own seeds then passed
+    every claim under on and under off at `576fd57` (the heavy seat 7–10 hits under on, 8–10 under
+    off). `armour_vs_rifleman`'s absorbed points, claimed 90–120, spread as widely over those runs
+    (77–134 under on, 77–139 under off) and pass on the file's two seeds under both; that band is
+    unchanged. `tactics_move_to_node`'s kills are the one claim under on still failing.
+  - **The unit pass's cost.** As T8's (TACTICS.md §6, T8): a temporary print, not committed, of
+    `UnitMilliseconds` every second at `576fd57`; 56 units placed — 46 riflemen, 6 heavy gunners, 4
+    snipers — and the commander's own, against five HTN ground bots, 2 × 90 s each way, one run at a
+    time with nothing else running. At 50–57 live units it averaged 1.68 ms a tick on (1.24–3.12
+    over 102 one-second windows) and 1.51 ms off (1.05–2.56 over 59); at 50–61, 1.62 ms on and
+    1.55 ms off over 180 windows each. The rise is 0.07–0.17 ms, under the 0.5 ms that would block
+    the switch. T8 measured 2.09 ms on with two other servers running.
+  - **Decisions settled.**
+    - *The gate*: as recommended — deaths a round fall, captures and node-time within off's spread
+      by a permutation test, as T8's, and the suite under both settings. Not met on the
+      suite (above); the default stays off, and the switch stays a one-line change.
+    - *E-D2, K inside 12 m*: unchanged, 2 at every range (`HitTokensClose` 2). Of 265 units the
+      ground bots killed under on, 2 were within 12 m of them (0.8 %); the median was 37.6 m (49.9
+      m off). The rounds show no rushes; whether people rush is for the playtest.
+    - *E-D6, waves*: unchanged, `TeamStaggerTicks` 0. The bot-only rounds cannot say whether teams
+      arriving from separate axes read as one crowd; that is a question for people.
+    - *E-D8, mounted guns*: under on, 221 of 1,251 hits on players (17.7 %) came from a technical's
+      or a tank's gun, against 100 of 2,031 off (4.9 %), 194 of 1,987 in E0's rounds (9.8 %), and
+      LR0's 364 of 4,801 (7.6 %). The share rose because the other units' hits fell (114 a round
+      against 215); the mounted guns' hits per minute were 4.11 on and 2.20 off (p 0.091), and 4.29 in E0's.
+      The share is more than twice LR0's, which the issue's recommendation names as the case for a
+      follow-up issue on tokens for mounted guns: opened as
+      [#156](https://github.com/seankain/gdpyr/issues/156).
+    - *The unit pass's cost*: reported above; not blocking.
+    - *Traits*: every number stays a trait. E8 adds none; the default is the switch's.
+    - *The people playtest*: not done. It needs people on the ground side, which this phase's
+      sessions do not have. The questions stand as §6 lists them: does fire from a group feel
+      dangerous; can a player tell where it comes from; do they get windows to return fire; does
+      the strategist side still take ground; is "two of them aim" noticeable. The bot-only rounds
+      answer the fourth for bots only (3.22 captures a round under on, 3 off) and touch the third
+      (bots ducked 3.2 times as long under on, and the first hit on a player newly seen came 3.65 s
+      after against 0.49).
+  - **The suite.** At `576fd57`, one scenario at a time, each setting from its own copy of the
+    tree, the two runs side by side; the on run was stopped once for the unit pass's timing and
+    once by a restart of the machine, and resumed at the scenario it was in. By assertion:
+
+    | | pass | fail | refused |
+    |---|---|---|---|
+    | off | 71 | 14 | 1 |
+    | on | 77 | 8 | 1 |
+
+    *Off against E7's off suite at `1ddae81`*: the same scenarios fail on the same assertions, and
+    `pacing_dry_squad`, added after it, fails as it should. Values differ in two:
+    `htn_squad_retreats` retreats in 1 of 4 seeds (0 at E7), and `htn_locker_runner_kit` takes no
+    launcher kit in either seed (seed 1 took one at E7), as at E2.
+
+    *On against off*: on passes the seven `pacing_*` files that name it, which off fails, and
+    `htn_squad_retreats` (3 of 4 seeds retreat). It fails three claims that off passes:
+    `armour_vs_rifleman`, `sandbag_cover`, and `tactics_move_to_node`'s kills (the gate, above).
+    Both fail six others on the same assertions: `htn_commander_trains` (refused: the sniper
+    tower's ground is too steep), `htn_locker_runner_kit`, `htn_strategist_digs_in` (under on the
+    pillbox is placed in both seeds and not built in seed 2; off it is neither),
+    `locker_resupply_under_fire`, `operative_covering_fire`, and `vehicle_4x4_small_arms` (the 4x4
+    is hit 30 times in seed 1 under on and 58 under off, of 60 claimed); and both fail
+    `tactics_move_to_node`'s assault phase.
+  - **Differences from the plan above.**
+    - *Ground bots' ducking* is counted with their time suppressed: `GroundFact.Suppressed` is
+      what a bot perceives, the duck what it does about it, and the ring raised the second more
+      than the first (3.2 times against 1.15 times off's a round).
+    - *Hits by the attacker*, not by the weapon, for the mounted guns' share (above).
+    - *The people playtest* is recorded as open, not as done (above).
 
 ---
 

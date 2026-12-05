@@ -38,6 +38,31 @@ public class PacingCountersTests
 	}
 
 	[Fact]
+	public void ABotsTimeSuppressed_AndDucking_IsCountedOnItsOpenLife_AndMakesTheRecordDue()
+	{
+		// docs/ENGAGEMENT.md §5 E8: ground_suppressed. Before any unit fire, nothing is opened.
+		var book = new FireTakenBook();
+		book.NoteSuppressed(Peer, ducking: true);
+		Assert.Equal(-1, FindSlot(book, Peer));
+
+		book.NoteNearMiss(Peer, 10);
+		int slot = SlotOf(book, Peer);
+		Assert.True(book.TakeDue(slot, 10, alive: true, out _));
+
+		book.NoteSuppressed(Peer, ducking: false);
+		book.NoteSuppressed(Peer, ducking: true);
+		book.NoteSuppressed(Peer + 1, ducking: true);
+		Assert.Equal(-1, FindSlot(book, Peer + 1));
+
+		Assert.True(book.TakeDue(slot, 10 + FireTakenBook.SendIntervalTicks, alive: true, out FireTakenLife record));
+		Assert.Equal(2, record.SuppressedTicks);
+		Assert.Equal(1, record.DuckingTicks);
+		Assert.Equal(2f / SimConfig.TickRate, record.SuppressedSeconds, 5);
+		Assert.Equal(1f / SimConfig.TickRate, record.DuckingSeconds, 5);
+		Assert.Equal(1, record.NearMisses);
+	}
+
+	[Fact]
 	public void ARecord_IsSentOnlyWhenSomethingChanged_AtMostEveryInterval()
 	{
 		var book = new FireTakenBook();
@@ -160,6 +185,12 @@ public class PacingCountersTests
 
 	private static int SlotOf(FireTakenBook book, int peer)
 	{
+		int slot = FindSlot(book, peer);
+		return slot >= 0 ? slot : throw new InvalidOperationException($"no open life for {peer}");
+	}
+
+	private static int FindSlot(FireTakenBook book, int peer)
+	{
 		for (int slot = 0; slot < book.Slots; slot++)
 		{
 			if (book.At(slot).Open && book.At(slot).PeerId == peer)
@@ -168,7 +199,7 @@ public class PacingCountersTests
 			}
 		}
 
-		throw new InvalidOperationException($"no open life for {peer}");
+		return -1;
 	}
 
 	// ---- UnitFireTally ------------------------------------------------------
@@ -205,6 +236,38 @@ public class PacingCountersTests
 		Assert.Equal(2, tally.CrouchedTicks);
 		Assert.Equal(2, tally.CoverTicks);
 		Assert.Equal(4f / 60f, tally.EngagedSeconds, 5);
+		Assert.True(tally.TakeDue(0));
+		Assert.Equal(0, tally.RhythmTicks);
+		Assert.False(tally.KeptRhythm);
+	}
+
+	[Fact]
+	public void AUnitsTally_CountsTheTicksItKeptTheRhythm_AndOfThoseCrouched()
+	{
+		// docs/ENGAGEMENT.md §4.3: the share of the fight from a low wall spent down.
+		var tally = default(UnitFireTally);
+		tally.Engaged(crouched: true, inCover: true, rhythm: true);
+		tally.Engaged(crouched: false, inCover: true, rhythm: true);
+		tally.Engaged(crouched: true, inCover: true, rhythm: false);
+		tally.Engaged(crouched: true, inCover: true, rhythm: true);
+
+		Assert.Equal(4, tally.EngagedTicks);
+		Assert.Equal(3, tally.CrouchedTicks);
+		Assert.Equal(3, tally.RhythmTicks);
+		Assert.Equal(2, tally.RhythmCrouchedTicks);
+		Assert.Equal(3f / 60f, tally.RhythmSeconds, 5);
+		Assert.Equal(2f / 60f, tally.RhythmCrouchedSeconds, 5);
+		Assert.True(tally.KeptRhythm);
+	}
+
+	[Fact]
+	public void AUnitsTally_CountsEachTimeItsPlanLeftItsTaskDown_AndSendsIt()
+	{
+		var tally = default(UnitFireTally);
+		Assert.True(tally.TakeDue(0) is false);
+		tally.LeftWhileDown();
+		Assert.Equal(1, tally.LeftDown);
+		Assert.True(tally.KeptRhythm);
 		Assert.True(tally.TakeDue(0));
 	}
 
@@ -302,5 +365,17 @@ public class PacingCountersTests
 		Assert.True(first);
 		Assert.True(book.Due(2, 900, engaging: true, 1000, out first));
 		Assert.True(first);
+	}
+
+	[Fact]
+	public void AUnitsTally_SaysItWentDry_OnceARun_AndAgainAfterAFill()
+	{
+		// docs/ENGAGEMENT.md §4.4: unit_dry, once each time a unit runs dry.
+		var tally = new UnitFireTally();
+		Assert.False(tally.WentDry(false));
+		Assert.True(tally.WentDry(true));
+		Assert.False(tally.WentDry(true));
+		Assert.False(tally.WentDry(false));
+		Assert.True(tally.WentDry(true));
 	}
 }

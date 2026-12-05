@@ -1,0 +1,33 @@
+{
+  "name": "four riflemen of an HTN commander fire their paced loads at a driver in a 4x4 35 m off, run dry at 90 rounds, fire no more, and are pulled back as a squad",
+  "bot_ai": "htn",
+  "unit_pacing": "on",
+  "seeds": [1, 2, 3],
+  "duration_ticks": 3600,
+  "warmup_ticks": 60,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "driver", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" }
+  ],
+
+  "spawns": [
+    { "vehicle": "4x4", "id": "car", "at": [-60, 0.5, 50], "yaw": -1.5708 },
+    { "peer": "driver", "seat": { "vehicle": "car", "role": "driver" } },
+    { "unit": "infantry", "team": "strategist", "at": [-63, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "team": "strategist", "at": [-61, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "team": "strategist", "at": [-59, 0.5, 15], "order": "none" },
+    { "unit": "infantry", "team": "strategist", "at": [-57, 0.5, 15], "order": "none" },
+    { "unit": "supply_truck", "team": "strategist", "at": [-60, 0.5, -15], "order": "none" }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.unit_dry.count", "op": "==", "value": 4 },
+    { "metric": "events.unit_dry.full.min", "op": "==", "value": 90 },
+    { "metric": "events.unit_dry.full.max", "op": "==", "value": 90 },
+    { "metric": "events.unit_fire.rounds_fired.max", "op": "==", "value": 90 },
+    { "metric": "events.squad_task[goal=1].count", "op": ">=", "value": 1 },
+    { "metric": "events.vehicle_destroyed.count", "op": "==", "value": 0 }
+  ]
+}

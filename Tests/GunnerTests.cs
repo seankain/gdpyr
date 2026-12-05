@@ -50,6 +50,7 @@ public class GunnerTests
 		public bool HasTarget;
 		public int Rounds = 150;
 		public bool Reloading;
+		public bool Dry;
 
 		public Rig(UnitTraits? traits = null, bool executingConditions = true)
 		{
@@ -99,7 +100,7 @@ public class GunnerTests
 			{
 				C.Tick++;
 				C.SenseAutonomy(Autonomy);
-				C.SenseWeapon(Reloading, 0, Rounds);
+				C.SenseWeapon(Reloading, 0, Rounds, dry: Dry);
 				C.Track(C.Position, C.Order, HasTarget, Near);
 				Planner.Tick(Domain, C);
 			}
@@ -165,6 +166,33 @@ public class GunnerTests
 		// Three cycles, the first tick of which was the one above: half of each on.
 		Assert.Equal(Traits.SuppressBurstTicks * 3 - 1, firing);
 		Assert.Equal(new[] { Aim(Near), Aim(Near), Aim(Near) }, bursts);
+		Assert.Equal(UnitGoal.SuppressPoint, unit.Goal);
+	}
+
+	[Fact]
+	public void ADryGunner_SuppressesNothing_UntilItHasRoundsAgain()
+	{
+		// docs/ENGAGEMENT.md §4.4: under the pacing a dry unit does not stand to fire with
+		// nothing to fire; the engine senses Dry only then.
+		Rig unit = Holding();
+		unit.Scan(One);
+		unit.Tick();
+		Assert.Equal(UnitGoal.SuppressPoint, unit.Goal);
+
+		// Dry mid-burst: it stops on the tick, and a scan that finds places does not start it.
+		unit.Dry = true;
+		unit.Tick();
+		Assert.NotEqual(UnitGoal.SuppressPoint, unit.Goal);
+		Assert.False(unit.C.Intent.FireAt);
+		unit.Scan(One);
+		unit.Tick();
+		Assert.NotEqual(UnitGoal.SuppressPoint, unit.Goal);
+
+		// Filled: the next scan's places are suppressed again.
+		unit.Dry = false;
+		unit.Tick();
+		unit.Scan(One);
+		unit.Tick();
 		Assert.Equal(UnitGoal.SuppressPoint, unit.Goal);
 	}
 

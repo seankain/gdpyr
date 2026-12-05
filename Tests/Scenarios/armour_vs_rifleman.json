@@ -22,7 +22,7 @@
     { "metric": "events.kill[victim=@bare].count", "op": "==", "value": 1 },
     { "metric": "events.kill[victim=@heavy].count", "op": "==", "value": 1 },
     { "metric": "events.damage[victim=@bare].count", "op": "between", "value": [4, 5] },
-    { "metric": "events.damage[victim=@heavy].count", "op": "between", "value": [8, 10] },
+    { "metric": "events.damage[victim=@heavy].count", "op": "between", "value": [6, 10] },
     { "metric": "events.damage[victim=@bare].absorbed.max", "op": "==", "value": 0 },
     { "metric": "events.damage[victim=@heavy].absorbed.max", "op": ">", "value": 0 },
     { "metric": "events.damage[victim=@heavy].absorbed.sum", "op": "between", "value": [90, 120] },

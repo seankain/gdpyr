@@ -286,7 +286,8 @@ public sealed class BotStrategist
 			{
 				Id = unit.UnitId,
 				Position = unit.GlobalPosition,
-				Strength = ForceRatio.Strength(cost, unit.Health / (unit.Definition?.MaxHealth ?? 100f)),
+				Strength = ForceRatio.Strength(cost, unit.Health / (unit.Definition?.MaxHealth ?? 100f),
+					units.PacesFire && unit.IsDry),
 				FullStrength = cost,
 				Armour = unit.DefinitionId == UnitCatalog.Tank,
 				Scout = unit.DefinitionId == UnitCatalog.Technical,
@@ -475,7 +476,7 @@ public sealed class BotStrategist
 			if (unit != null && !IsOutOfCommand(unit) && unit.Team == Team.Strategist)
 			{
 				_zones.AddFriendly(unit.GlobalPosition, ForceRatio.Strength(UnitCatalog.CostOf(unit.DefinitionId),
-					unit.Health / (unit.Definition?.MaxHealth ?? 100f)));
+					unit.Health / (unit.Definition?.MaxHealth ?? 100f), units.PacesFire && unit.IsDry));
 			}
 		}
 
@@ -505,6 +506,29 @@ public sealed class BotStrategist
 	/// the agent event stream (docs/AGENT_API.md §8, <c>squad_task</c>), a disbanded
 	/// one as goal 0.
 	/// </summary>
+	/// <summary>
+	/// A squad sent back to fill up (docs/ENGAGEMENT.md §4.4, <c>squad_refill</c>): its members
+	/// on the field, how many are dry, and its strength over its strength at formation.
+	/// </summary>
+	private void EmitRefill(uint tick, UnitManager units, int s)
+	{
+		int members = _commander.MembersOf(s, _squadMembers);
+		int onField = 0;
+		int dry = 0;
+		for (int m = 0; m < members; m++)
+		{
+			if (units.Find(_squadMembers[m]) is { IsOnField: true } unit)
+			{
+				onField++;
+				dry += unit.IsDry ? 1 : 0;
+			}
+		}
+
+		CommandSquad squad = _commander.SquadAt(s);
+		float share = squad.StrengthAtFormation > 0f ? squad.Strength / squad.StrengthAtFormation : 0f;
+		AgentEventBus.Emit(AgentEventKind.SquadRefill, tick, _peerId, s, onField, dry, share);
+	}
+
 	private void ApplyIntents(uint tick, UnitManager units)
 	{
 		SquadBoard board = units.Squads;
@@ -516,6 +540,10 @@ public sealed class BotStrategist
 				_announced[s] = intent.Goal;
 				AgentEventBus.Emit(AgentEventKind.SquadTask, tick, _peerId, s, (int)intent.Goal, intent.Point.X,
 					intent.Point.Z);
+				if (intent.Goal == CommandGoal.Refill)
+				{
+					EmitRefill(tick, units, s);
+				}
 			}
 
 			if (intent.Goal == CommandGoal.None)

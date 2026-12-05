@@ -192,6 +192,13 @@ public enum UnitFact : byte
 	/// </summary>
 	Guard,
 
+	/// <summary>
+	/// It has no rounds left and none coming from a reload, under <c>--unit-pacing on</c>
+	/// (docs/ENGAGEMENT.md §4.4): nothing to fight with until a supply source fills it.
+	/// Every tick, from its weapon.
+	/// </summary>
+	Dry,
+
 	Count,
 }
 
@@ -405,6 +412,17 @@ public struct UnitIntent
 
 	/// <inheritdoc cref="Formation"/>
 	public Vector3 FormationPoint;
+
+	/// <summary>
+	/// In its spot behind a low wall under a task that fights from it (docs/ENGAGEMENT.md §4.3):
+	/// <see cref="UnitGoal.HoldCover"/>, <see cref="UnitGoal.HoldPointCover"/>,
+	/// <see cref="UnitGoal.ReturnFire"/>, <see cref="UnitGoal.DrillHold"/> or
+	/// <see cref="UnitGoal.DrillFirePosition"/>, under micro-autonomy. Under
+	/// <c>--unit-pacing on</c> the engine has it down through its discipline's pause and up a
+	/// moment before the next burst (<see cref="Gdpyr.Sim.FireDiscipline.Down"/>); not
+	/// <see cref="UnitGoal.GuardBuilder"/>, whose escort stands watch (docs/TACTICS.md §5.10).
+	/// </summary>
+	public bool Rhythm;
 }
 
 /// <summary>
@@ -614,6 +632,13 @@ public readonly struct UnitPlanTraits
 	/// <summary>The widest that ring is: inside the commander's <c>AssembleMeters</c> (12 m), with a unit's arrival to spare.</summary>
 	public readonly float StagingPostMaxMeters;
 
+	/// <summary>
+	/// Under <c>--unit-pacing on</c>, a rifleman fighting from cover whose target is further off
+	/// than this fires one burst before it walks to its spot (docs/ENGAGEMENT.md §4.3, E6,
+	/// <see cref="UnitContext.CoverFirst"/>); nearer, it walks there firing, as before.
+	/// </summary>
+	public readonly float CoverFirstMeters;
+
 	public UnitPlanTraits(float healthOkFraction, float healthCriticalFraction, float healthHysteresis,
 		float engagedFriendMeters, float paceAheadMeters, float paceResumeMeters, int paceMaxWaitTicks,
 		float postSpacingMeters, float postMinRadiusMeters, float postLeashShare, int underFireTicks,
@@ -631,7 +656,8 @@ public readonly struct UnitPlanTraits
 		float ammoLowFraction = 0.25f, int hitTokensPerTarget = 2, int hitTokensClose = 2, float tokenCloseMeters = 12f,
 		int tokenHoldTicks = SimConfig.TickRate * 3, int squadGrenadeTicks = SimConfig.TickRate * 8,
 		int grenadeIntervalTicks = SimConfig.TickRate * 6, int grenadeIntervalSpreadTicks = SimConfig.TickRate * 2,
-		float restFireMeters = 10f, float stagingPostMeters = 5f, float stagingPostMaxMeters = 10f)
+		float restFireMeters = 10f, float stagingPostMeters = 5f, float stagingPostMaxMeters = 10f,
+		float coverFirstMeters = 20f)
 	{
 		HealthOkFraction = healthOkFraction;
 		HealthCriticalFraction = healthCriticalFraction;
@@ -685,6 +711,7 @@ public readonly struct UnitPlanTraits
 		RestFireMeters = MathF.Max(restFireMeters, 0f);
 		StagingPostMeters = MathF.Max(stagingPostMeters, 0f);
 		StagingPostMaxMeters = MathF.Max(stagingPostMaxMeters, 0f);
+		CoverFirstMeters = MathF.Max(coverFirstMeters, 0f);
 	}
 
 	/// <summary>The token rules, for <see cref="HitTokens.Assign"/>.</summary>
@@ -782,6 +809,13 @@ public struct UnitSense
 
 	/// <summary>It has less than <see cref="UnitPlanTraits.AmmoLowFraction"/> of its rounds left.</summary>
 	public bool AmmoLow;
+
+	/// <summary>
+	/// The side paces its units (<c>--unit-pacing on</c>, docs/ENGAGEMENT.md §4.4): its rounds
+	/// alone never make it <see cref="UnitFact.Wounded"/>; its commander pulls a squad that has
+	/// fired its load back instead.
+	/// </summary>
+	public bool Paced;
 
 	/// <summary>A spot behind cover from the fight it is in, or from what is shooting at a builder (docs/COVER.md §6).</summary>
 	public bool HasCover;
@@ -924,6 +958,15 @@ public sealed class UnitContext : BaseContext
 	public bool HasCoverPoint;
 	public Vector3 CoverPoint;
 
+	/// <summary>The box at <see cref="CoverPoint"/> is low enough to fire over (docs/ENGAGEMENT.md §4.3): the cover rhythm's.</summary>
+	public bool CoverLow;
+
+	/// <summary>
+	/// It fires one burst where it stands before it walks to its spot behind cover, from its
+	/// scan (docs/ENGAGEMENT.md §4.3, <see cref="TakesCoverFirst"/>).
+	/// </summary>
+	public bool CoverFirst;
+
 	/// <summary>The control point its attack is on: the node's centre and capture radius. Only with <see cref="UnitFact.Objective"/>.</summary>
 	public Vector3 ObjectivePoint;
 	public float ObjectiveRadius;
@@ -941,6 +984,9 @@ public sealed class UnitContext : BaseContext
 	public bool HasFireCoverPoint;
 	public Vector3 FireCoverPoint;
 
+	/// <summary>The box at <see cref="FireCoverPoint"/> is low enough to fire over: the cover rhythm's (§4.3).</summary>
+	public bool FireCoverLow;
+
 	/// <summary>Where a hidden enemy's feet are reckoned to be, for a grenade. Only with <see cref="UnitFact.Grenade"/>.</summary>
 	public Vector3 ThrowPoint;
 
@@ -949,6 +995,15 @@ public sealed class UnitContext : BaseContext
 
 	/// <summary>How many rounds its weapon has fired in all, this tick: what a peek counts its shots by (docs/TACTICS.md §5.3).</summary>
 	public uint Shots;
+
+	/// <summary>
+	/// How many bursts its discipline has finished this life, this tick (docs/ENGAGEMENT.md
+	/// §4.1): what <see cref="CoverFirst"/> counts its one burst by.
+	/// </summary>
+	public uint Bursts;
+
+	/// <summary><see cref="Bursts"/> when the running operator began.</summary>
+	private uint _burstsAtBegin;
 
 	/// <summary>
 	/// A marksman's peek pair (docs/TACTICS.md §5.3), from its scan: the spot it hides in,
@@ -1005,6 +1060,9 @@ public sealed class UnitContext : BaseContext
 
 	/// <summary>A box beside <see cref="DrillPoint"/> hides it from the threat point: down behind it while it holds.</summary>
 	public bool DrillCovered;
+
+	/// <summary>That box is low enough to fire over: the cover rhythm's (docs/ENGAGEMENT.md §4.3).</summary>
+	public bool DrillLow;
 
 	/// <summary>
 	/// Where its drill's fire goes: its squad's threat point raised to
@@ -1162,6 +1220,25 @@ public sealed class UnitContext : BaseContext
 	/// </summary>
 	public static bool FightsOnTheWay(OrderKind order) => order is OrderKind.Move or OrderKind.Patrol;
 
+	/// <summary>
+	/// Whether a unit dry under the pacing (docs/ENGAGEMENT.md §4.4) looks for nothing to shoot:
+	/// with micro-autonomy on it has nothing to fire, so it never stands in the open to fight,
+	/// and keeps to its order's walk with its squad; with it off it does as before.
+	/// </summary>
+	public static bool PicksNoTarget(bool dry, MicroAutonomy autonomy) => dry && autonomy == MicroAutonomy.On;
+
+	/// <summary>
+	/// Whether a unit fighting from cover fires one burst where it stands before it walks to
+	/// its spot (docs/ENGAGEMENT.md §4.3), rather than walking there firing: under
+	/// <c>--unit-pacing on</c> (<paramref name="paced"/>), a rifleman with micro-autonomy on
+	/// under an attack, a defend or no order, with rounds left, whose target is further off than
+	/// <paramref name="coverFirstMeters"/>. Nearer, the walk is short and it goes at once.
+	/// </summary>
+	public static bool TakesCoverFirst(bool paced, MicroAutonomy autonomy, UnitDoctrine doctrine, OrderKind order,
+		bool rounds, float targetMeters, float coverFirstMeters) =>
+		paced && autonomy == MicroAutonomy.On && doctrine == UnitDoctrine.Rifleman
+		&& order is OrderKind.Attack or OrderKind.Defend or OrderKind.None && rounds && targetMeters > coverFirstMeters;
+
 	/// <summary>What its planner has done lately, for the spectator's debugger (docs/AI_DEBUG.md §3.3). Null for a context made outside <see cref="UnitPlanning"/>.</summary>
 	public HtnHistory History { get; internal set; }
 
@@ -1227,12 +1304,22 @@ public sealed class UnitContext : BaseContext
 	/// <summary>
 	/// What its weapon is doing, every tick: reloading or not, how many rounds it has fired,
 	/// and how many it has left — which, for a heavy gunner, is whether it is into the
-	/// rounds it keeps (docs/TACTICS.md §5.2).
+	/// rounds it keeps (docs/TACTICS.md §5.2); and whether it is dry under the pacing
+	/// (<see cref="UnitFact.Dry"/>, docs/ENGAGEMENT.md §4.4).
 	/// </summary>
-	public void SenseWeapon(bool reloading, uint shots = 0, int rounds = int.MaxValue)
+	public void SenseWeapon(bool reloading, uint shots = 0, int rounds = int.MaxValue, uint bursts = 0, bool dry = false)
 	{
 		Reloading = reloading;
 		Shots = shots;
+		Bursts = bursts;
+		Sense(UnitFact.Dry, dry);
+		if (dry)
+		{
+			// Nothing to suppress with (docs/ENGAGEMENT.md §4.4). The scan senses before this
+			// every tick, so the places it finds wait for its first scan with rounds again.
+			Sense(UnitFact.Suppress, false);
+		}
+
 		Sense(UnitFact.BeltLow, UnitTraits.Doctrine == UnitDoctrine.Gunner && rounds < Traits.BeltReserveRounds
 			&& !CoversTheMove);
 	}
@@ -1256,11 +1343,12 @@ public sealed class UnitContext : BaseContext
 	/// goes. None of it for a unit in no drill.
 	/// </summary>
 	public void SenseDrill(DrillPhase phase, DrillTask task, bool hasSpot, Vector3 spot, bool covered, bool fires,
-		Vector3 aim, Vector3 rush, bool covers = true)
+		Vector3 aim, Vector3 rush, bool covers = true, bool low = false)
 	{
 		HasDrillPoint = hasSpot;
 		DrillPoint = spot;
 		DrillCovered = hasSpot && covered;
+		DrillLow = DrillCovered && low;
 		DrillFires = fires;
 		DrillCovers = covers;
 		DrillAim = aim;
@@ -1492,14 +1580,16 @@ public sealed class UnitContext : BaseContext
 	/// Resupply's three facts (D2), each with its hysteresis: wounded from the moment
 	/// health leaves ok until it is back to <see cref="UnitPlanTraits.ResupplyDoneFraction"/>,
 	/// or from the moment its rounds fall below <see cref="UnitPlanTraits.AmmoLowFraction"/>
-	/// until it is full; a source in range, held a little further once it is; inside its
-	/// reach, entered a margin inside the edge and held to the edge.
+	/// until it is full — but not for its rounds alone when the side is paced
+	/// (docs/ENGAGEMENT.md §4.4): once wounded it still stays for them; a source in range,
+	/// held a little further once it is; inside its reach, entered a margin inside the edge
+	/// and held to the edge.
 	/// </summary>
 	private void SenseSupply(in UnitSense sense)
 	{
 		bool wounded = Is(UnitFact.Wounded)
 			? sense.HealthFraction < Traits.ResupplyDoneFraction || sense.AmmoShort
-			: Get(UnitFact.Health) != (byte)HealthBand.Ok || sense.AmmoLow;
+			: Get(UnitFact.Health) != (byte)HealthBand.Ok || (sense.AmmoLow && !sense.Paced);
 		Sense(UnitFact.Wounded, wounded);
 
 		float range = Traits.SupplyRangeMeters + (Is(UnitFact.Supply) ? Traits.SupplyRangeHysteresisMeters : 0f);
@@ -1561,6 +1651,26 @@ public sealed class UnitContext : BaseContext
 		}
 	}
 
+	/// <summary>
+	/// Under micro-autonomy, a unit in its spot behind a low wall under a task that fights from
+	/// it keeps the cover rhythm (docs/ENGAGEMENT.md §4.3, <see cref="UnitIntent.Rhythm"/>): the
+	/// spots <see cref="CrouchToReload"/> knows, but a box it can fire over, and not the
+	/// escort's. Applied after the operator has written its intent.
+	/// </summary>
+	private void KeepRhythm(UnitGoal goal)
+	{
+		bool lowSpot = goal switch
+		{
+			UnitGoal.HoldCover or UnitGoal.HoldPointCover => Get(UnitFact.Cover) == (byte)CoverState.In && CoverLow,
+			UnitGoal.ReturnFire => Get(UnitFact.FireCover) == (byte)CoverState.In && FireCoverLow,
+			UnitGoal.DrillFirePosition or UnitGoal.DrillHold =>
+				Get(UnitFact.DrillSpot) == (byte)CoverState.In && DrillCovered && DrillLow,
+			_ => false,
+		};
+
+		Intent.Rhythm = lowSpot && Get(UnitFact.MicroAutonomy) == (byte)MicroAutonomy.On;
+	}
+
 	/// <summary>Starts an operator: the intent is new, and so is its clock.</summary>
 	public TaskStatus Begin(UnitGoal goal)
 	{
@@ -1571,6 +1681,7 @@ public sealed class UnitContext : BaseContext
 		_paceTick = uint.MaxValue;
 		WalkedTicks = 0;
 		_walkTick = uint.MaxValue;
+		_burstsAtBegin = Bursts;
 
 		if (goal == UnitGoal.PopOut)
 		{
@@ -1645,6 +1756,7 @@ public sealed class UnitContext : BaseContext
 		Intent = new UnitIntent { Goal = goal, TargetOwnerId = FocusOwnerId };
 		TaskStatus status = Operate(goal);
 		CrouchToReload(goal);
+		KeepRhythm(goal);
 		return status;
 	}
 
@@ -1669,13 +1781,24 @@ public sealed class UnitContext : BaseContext
 				return Is(UnitFact.Supplied) ? Hold() : Go(SupplyPoint, stopToFight: true);
 
 			case UnitGoal.TakeCover:
+				// Dry (docs/ENGAGEMENT.md §4.4): once in its spot it stays down there, with
+				// nothing to fire.
+				if (Is(UnitFact.Dry) && Get(UnitFact.Cover) == (byte)CoverState.In)
+				{
+					Intent.Crouch = true;
+					return Hold();
+				}
+
 				// Behind a box from what is shooting at it when there is one in reach,
 				// else beside the nearest friend (docs/COVER.md §6).
 				return Go(Get(UnitFact.Cover) != (byte)CoverState.None ? CoverPoint : FriendPoint, stopToFight: false);
 
 			case UnitGoal.HoldCover:
-				// Walking to the spot it fires on the move; in it, it stands and fights.
-				return Get(UnitFact.Cover) == (byte)CoverState.In ? Hold() : Go(CoverPoint, stopToFight: false);
+				// Walking to the spot it fires on the move; in it, it stands and fights. A target
+				// far off has one burst first, where it stands (docs/ENGAGEMENT.md §4.3).
+				return Get(UnitFact.Cover) == (byte)CoverState.In || (CoverFirst && Bursts == _burstsAtBegin)
+					? Hold()
+					: Go(CoverPoint, stopToFight: false);
 
 			case UnitGoal.Work:
 			case UnitGoal.EngageInLeash:
@@ -2146,11 +2269,12 @@ public sealed class UnitContext : BaseContext
 	/// with no player named, so it is nobody's focus. A shooter further off is hidden
 	/// from, not answered — the engine would not fire at it (<c>FireAtPlace</c>), and a
 	/// unit standing up to fire at it would only be standing (docs/TACTICS.md §5.8). A
-	/// target of its own it fires at anyway.
+	/// target of its own it fires at anyway. A unit dry under the pacing answers nothing: it
+	/// has nothing to fire, so it stays down (docs/ENGAGEMENT.md §4.4).
 	/// </summary>
 	private void FireBack()
 	{
-		if (Tick >= LastFiredUponTick && Tick - LastFiredUponTick <= (uint)Traits.ReturnFireTicks
+		if (!Is(UnitFact.Dry) && Tick >= LastFiredUponTick && Tick - LastFiredUponTick <= (uint)Traits.ReturnFireTicks
 			&& Flat(Position, FiredFromPoint) <= UnitTraits.EngageRangeMeters)
 		{
 			Intent.FireAt = true;
@@ -2515,7 +2639,9 @@ public sealed class UnitDomainBuilder : BaseDomainBuilder<UnitDomainBuilder, Uni
 /// Resupply (H5) is second: a wounded unit, or one low on rounds, with nothing in sight
 /// goes to the nearest supply source in range — a barracks' ring or a supply truck
 /// (D2) — and stands in it until it is healed and full. Nothing below it replaces it, so it ends only on its
-/// executing conditions: healed, a target of its own, the source gone, a new order.
+/// executing conditions: healed, a target of its own, the source gone, a new order. Under
+/// <c>--unit-pacing on</c> rounds alone send it nowhere, and a dry unit takes cover in reach
+/// below resupply (docs/ENGAGEMENT.md §4.4).
 ///
 /// Neither retreating nor resupplying takes a unit off a move, a build, a walk to a
 /// vehicle or an unload (docs/VEHICLES.md §9.2). A unit riding in a vehicle is never
@@ -2597,6 +2723,19 @@ public static class UnitDomain
 						.WhileNot(UnitFact.Contact, UnitContact.Own).While(UnitFact.Stance, UnitStance.Autonomous)
 						.WhileNot(UnitFact.Order, OrderKind.Move).WhileNot(UnitFact.Order, OrderKind.Build)
 						.WhileNot(UnitFact.Order, OrderKind.Embark).WhileNot(UnitFact.Order, OrderKind.Unload).End()
+				.End()
+			.End()
+			// Dry under the pacing (docs/ENGAGEMENT.md §4.4): with the strategist's leave, behind
+			// cover in reach rather than standing in the open with nothing to fire; below
+			// resupply, which fills it. Its cover is the engine's only under a fighting order or
+			// on a point, so a move — its squad pulled back — takes it on with the squad.
+			.Select("dry")
+				.Sequence("take cover")
+					.If(UnitFact.MicroAutonomy, MicroAutonomy.On)
+					.IfHasDoctrine()
+					.If(UnitFact.Dry)
+					.IfNot(UnitFact.Cover, CoverState.None)
+					.Act(UnitGoal.TakeCover).While(UnitFact.Dry).WhileNot(UnitFact.Cover, CoverState.None).End()
 				.End()
 			.End()
 			.Select("build")

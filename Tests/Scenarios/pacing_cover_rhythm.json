@@ -1,0 +1,46 @@
+{
+  "name": "six riflemen holding a line, each behind a low wall of its own, 30-32 m from an armoured player in the open: down through each pause, up before each burst, no plan leaving its task while down",
+  "bot_ai": "htn",
+  "unit_pacing": "on",
+  "seeds": [1, 2, 3],
+  "duration_ticks": 1800,
+  "warmup_ticks": 60,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "target", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json",
+      "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "heavy", "vest": "heavy", "modules": ["neck", "arms", "groin", "legs"] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 1740, "commands": [
+          { "cmd": "order", "kind": "defend", "units": ["r1", "r2", "r3", "r4", "r5", "r6"], "target": [-60, 30] }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "peer": "target", "at": [-60, 1, 49], "look": [0, 0] },
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-71.25, 0.5, 20], "yaw": 0 },
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-66.75, 0.5, 20], "yaw": 0 },
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-62.25, 0.5, 20], "yaw": 0 },
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-57.75, 0.5, 20], "yaw": 0 },
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-53.25, 0.5, 20], "yaw": 0 },
+    { "structure": "sandbag_wall", "team": "strategist", "at": [-48.75, 0.5, 20], "yaw": 0 },
+    { "unit": "infantry", "id": "r1", "team": "strategist", "at": [-71.25, 0.5, 17], "order": "none" },
+    { "unit": "infantry", "id": "r2", "team": "strategist", "at": [-66.75, 0.5, 17], "order": "none" },
+    { "unit": "infantry", "id": "r3", "team": "strategist", "at": [-62.25, 0.5, 17], "order": "none" },
+    { "unit": "infantry", "id": "r4", "team": "strategist", "at": [-57.75, 0.5, 17], "order": "none" },
+    { "unit": "infantry", "id": "r5", "team": "strategist", "at": [-53.25, 0.5, 17], "order": "none" },
+    { "unit": "infantry", "id": "r6", "team": "strategist", "at": [-48.75, 0.5, 17], "order": "none" }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.grenade_thrown.count", "op": "==", "value": 0 },
+    { "metric": "pacing.rounds_at", "op": ">=", "value": 1 },
+    { "metric": "pacing.rhythm_seconds", "op": ">=", "value": 20 },
+    { "metric": "pacing.rhythm_share", "op": ">=", "value": 0.5 },
+    { "metric": "pacing.rhythm_share", "op": "<=", "value": 0.7 },
+    { "metric": "pacing.left_down", "op": "==", "value": 0 }
+  ]
+}

@@ -115,14 +115,15 @@ public partial class UnitManager
 	/// <summary>
 	/// Whether a unit may hold a token on its target this tick (§4.2): a planning unit of a kind
 	/// in the scheme, on the field, engaging a live player with rounds left, and standing. A unit
-	/// crouched between bursts by the cover rhythm will be one too (§4.3, E6); one crouched for
-	/// anything else is not.
+	/// crouched between bursts by the cover rhythm is one too (§4.3): it is still in the fight,
+	/// and keeps its target; one crouched for anything else is not.
 	/// </summary>
 	private static bool TokenCandidateOf(Unit unit, CombatManager combat, out float meters)
 	{
 		meters = 0f;
 		if (unit.Plan == null || !unit.IsOnField || !unit.AimTraits.InScheme || unit.State != UnitStateId.Engaging
-			|| !unit.HasRounds || unit.Posture != UnitPosture.Standing || !OwnerId.IsPeer(unit.TargetOwnerId))
+			|| !unit.HasRounds || (unit.Posture != UnitPosture.Standing && !unit.RhythmDown)
+			|| !OwnerId.IsPeer(unit.TargetOwnerId))
 		{
 			return false;
 		}

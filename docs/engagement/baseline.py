@@ -21,7 +21,8 @@ Definitions, where a count needs one:
   one is open; the strategist's next capture of it closes it. Open at the round's
   end is "never".
 - Per life and per unit: the last fire_taken record of each (peer, life) and the
-  last unit_fire record of each unit, as the harness's pacing.* summary.
+  last unit_fire and cover_rhythm records of each unit, as the harness's pacing.*
+  summary.
 - An assault (E5): the strikes (squad_task goal 4) within 12 m of one node on one
   tick, whoever holds it; fire teams strike on one decision, and no two assaults go
   at one node. A strike's axis is the bearing from the node's centre to its point,
@@ -50,6 +51,16 @@ AXIS_APART_DEGREES = 15.0
 TIER_NAMES = {0: "infantry", 1: "technical", 2: "tank", 3: "builder", 4: "truck", 5: "sniper",
               6: "gunner", 7: "dropship", 8: "drone", 9: "operative"}
 RIFLEMAN = 0
+GUNNER = 6
+
+TECHNICAL = 1
+TANK = 2
+
+# OwnerId (Scripts/Sim/OwnerId.cs): a barracks defence's id is -(65536 + its index), one of
+# SimConfig.MaxDefenses (16). A unit's damage names no weapon, so a hit's source is its
+# attacker: a technical's mounted gun or a barracks defence, the guns E-D8 asks about.
+DEFENSE_BASE = 65536
+MAX_DEFENSES = 16
 
 # NodeHolder: 0 neutral, 1 ground force, 2 strategist.
 STRATEGIST = 2
@@ -130,6 +141,22 @@ def last_units(events):
     return list(last.values())
 
 
+def last_suppressed(events):
+    last = {}
+    for e in events:
+        if e["event"] == "ground_suppressed":
+            last[(e["peer"], e["life"])] = e
+    return list(last.values())
+
+
+def last_rhythms(events):
+    last = {}
+    for e in events:
+        if e["event"] == "cover_rhythm":
+            last[e["unit"]] = e
+    return list(last.values())
+
+
 def ratio(top, bottom):
     return top / bottom if bottom else None
 
@@ -137,10 +164,15 @@ def ratio(top, bottom):
 def pacing_measures(events):
     """The E0 counters' measures over one round or one seed."""
     lives = last_lives(events)
+    suppressed = last_suppressed(events)
+    strategist_hits = [e for e in events if e["event"] == "damage" and e["victim"] > 0 and e["attacker"] < 0]
+    built = {e["unit"]: e["tier"] for e in events if e["event"] == "unit_built"}
+    defence_hits = sum(1 for e in strategist_hits if DEFENSE_BASE <= -e["attacker"] < DEFENSE_BASE + MAX_DEFENSES)
     units = last_units(events)
     riflemen = [u for u in units if u["tier"] == RIFLEMAN]
     dead = [u for u in units if u["end"] > 0]
     dead_riflemen = [u for u in dead if u["tier"] == RIFLEMAN]
+    dead_gunners = [u for u in dead if u["tier"] == GUNNER]
     hits = sum(l["hits"] for l in lives)
     near = sum(l["near_misses"] for l in lives)
     rounds_at = sum(l["rounds_at"] for l in lives)
@@ -162,6 +194,10 @@ def pacing_measures(events):
     tokens = [e for e in events if e["event"] == "hit_token"]
     covers = [e for e in events if e["event"] == "drill_cover"]
     given = [e for e in tokens if e["act"] == 1]
+    rhythms = last_rhythms(events)
+    rhythm = sum(r["rhythm_seconds"] for r in rhythms)
+    dries = [e for e in events if e["event"] == "unit_dry"]
+    refills = [e for e in events if e["event"] == "squad_refill"]
     return {
         "lives under unit fire": len(lives),
         "unit hits": hits,
@@ -185,12 +221,41 @@ def pacing_measures(events):
         "riflemen crouched, share of engaged s": ratio(sum(u["crouched_seconds"] for u in riflemen), engaged),
         "riflemen in cover, share of engaged s": ratio(sum(u["cover_seconds"] for u in riflemen), engaged),
         "riflemen engaged, s": engaged,
+        "riflemen in the cover rhythm, share of engaged s (E6)": ratio(
+            sum(r["rhythm_seconds"] for r in rhythms if r["tier"] == RIFLEMAN), engaged),
+        "units in the cover rhythm, s (E6)": rhythm,
+        "units in the cover rhythm, crouched share (E6)": ratio(sum(r["crouched_seconds"] for r in rhythms), rhythm),
+        "plans that left their task while down (E6)": sum(r["left_down"] for r in rhythms),
         "units died": len(dead),
         "rounds per life, riflemen who died, mean": (statistics.mean(u["rounds_fired"] for u in dead_riflemen)
                                                      if dead_riflemen else None),
         "rounds per life, riflemen who died, max": max((u["rounds_fired"] for u in dead_riflemen), default=None),
+        "riflemen's lives at 90 rounds or more (E7)": sum(1 for u in riflemen if u["rounds_fired"] >= 90),
+        "riflemen's lives at 120 rounds or more (E7)": sum(1 for u in riflemen if u["rounds_fired"] >= 120),
+        "riflemen's lives at 150 rounds or more (E7)": sum(1 for u in riflemen if u["rounds_fired"] >= 150),
+        "rounds per life, heavy gunners who died, mean (E7)": (statistics.mean(u["rounds_fired"] for u in dead_gunners)
+                                                               if dead_gunners else None),
+        "rounds per life, heavy gunners who died, max (E7)": max((u["rounds_fired"] for u in dead_gunners),
+                                                                 default=None),
         "dry at death": sum(1 for u in dead if u["end"] == 2),
+        "units run dry (E7)": len(dries),
+        "units run dry, their full load, most (E7)": max((e["full"] for e in dries), default=None),
+        "squads sent back to fill up (E7)": len(refills),
+        "squads sent back to fill up, a member dry (E7)": sum(1 for e in refills if e["dry"] > 0),
+        "squads sent back to fill up, half or more dry (E7)": sum(1 for e in refills
+                                                                  if e["members"] > 0 and 2 * e["dry"] >= e["members"]),
+        "squads sent back to fill up, dry share of members, mean (E7)": (
+            statistics.mean(e["dry"] / e["members"] for e in refills if e["members"] > 0)
+            if any(e["members"] > 0 for e in refills) else None),
         "ammunition-only trips": sum(1 for e in events if e["event"] == "ammo_trip"),
+        "ground bots' seconds suppressed (E8)": sum(e["suppressed_seconds"] for e in suppressed),
+        "ground bots' seconds ducking (E8)": sum(e["ducking_seconds"] for e in suppressed),
+        "seconds suppressed per life under unit fire (E8)": ratio(sum(e["suppressed_seconds"] for e in suppressed),
+                                                                  len(lives)),
+        "strategist hits on players (E8)": len(strategist_hits),
+        "... from a technical (E8)": sum(1 for e in strategist_hits if built.get(-e["attacker"]) == TECHNICAL),
+        "... from a barracks defence (E8)": defence_hits,
+        "... from a tank (E8)": sum(1 for e in strategist_hits if built.get(-e["attacker"]) == TANK),
         "grenade volleys (a record per grenade from the 2nd)": len(volleys),
         "grenade volleys, most grenades in one": max((v["grenades"] for v in volleys), default=0),
         "unit grenades thrown": len(unit_throws),

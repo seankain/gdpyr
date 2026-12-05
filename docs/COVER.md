@@ -239,6 +239,22 @@ doctrine uses cover for more than its order's own fight, each by the same board,
   an exposed builder inside its leash, takes a low wall within 8 m of the builder that it can fire
   over at the threat, else stands between the two.
 
+**Under the engagement pacing** ([`ENGAGEMENT.md`](ENGAGEMENT.md) §4.3–§4.5; `--unit-pacing on`,
+off by default (E8)) a board squad's members with micro-autonomy on spread out among cover and stay down in it
+between bursts:
+
+- **Spacing** (E4): another member of the same board squad's claimed spot excludes 4 m round it
+  (`CoverQuery.SquadSeparationMeters`), anyone else's still 1.1 m, and at most two members of one
+  squad take spots on one box (`SquadPerBox`); the drill's ground and bound spots take the same
+  separation. Ground bots' queries are unchanged.
+- **The cover rhythm** (E6): a unit in a spot behind a low wall (`CoverSpot.Low`) for its task —
+  `HoldCover`, `HoldPointCover`, `ReturnFire`, `DrillFirePosition`, `DrillHold` — crouches through
+  each pause between its bursts and stands 0.3 s before the next; a rifleman whose target is beyond
+  20 m fires one burst where it stands before walking to its spot. A spot behind tall cover keeps
+  no rhythm.
+- **A dry unit** (E7): with no rounds, it takes cover from where it was fired from, else from its
+  nearest contact, within 10 m and its leash, and stays crouched there until it has rounds again.
+
 With it off, a unit uses cover as this section's table says, and no more.
 
 ---

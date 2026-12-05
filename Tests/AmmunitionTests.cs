@@ -202,6 +202,52 @@ public class AmmunitionTests
 		Assert.False(AmmoStateCodec.TryDecode(tooMany, new UnitAmmoRecord[AmmoStateCodec.MaxRecords + 1], out _));
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void ThePacedLoad_RidesTheHeadersTopBit_AndTheRecordsAreUnchanged(bool paced)
+	{
+		// docs/ENGAGEMENT.md §4.4: the client knows what full is under --unit-pacing on.
+		var records = new[] { new UnitAmmoRecord { UnitId = 3, Rounds = 40 }, new UnitAmmoRecord { UnitId = 9, Rounds = 0 } };
+		byte[] payload = AmmoStateCodec.Encode(records, paced);
+		Assert.Equal(AmmoStateCodec.PayloadBytes(2), payload.Length);
+		Assert.Equal(paced ? 0x80 : 0, payload[1] & 0x80);
+
+		var into = new UnitAmmoRecord[AmmoStateCodec.MaxRecords];
+		Assert.True(AmmoStateCodec.TryDecode(payload, into, out int count, out bool heard));
+		Assert.Equal(2, count);
+		Assert.Equal(paced, heard);
+		Assert.Equal((ushort)40, into[0].Rounds);
+		Assert.Equal((ushort)9, into[1].UnitId);
+
+		// The reader without the flag reads the same records.
+		Assert.True(AmmoStateCodec.TryDecode(payload, into, out count));
+		Assert.Equal(2, count);
+	}
+
+	[Fact]
+	public void APayloadFromBefore_ReadsAsUnpaced_AndTooManyRecordsAreStillRefused()
+	{
+		byte[] before = new byte[AmmoStateCodec.PayloadBytes(1)];
+		System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(before, 1);
+		Assert.True(AmmoStateCodec.TryDecode(before, new UnitAmmoRecord[1], out int count, out bool paced));
+		Assert.Equal(1, count);
+		Assert.False(paced);
+
+		byte[] tooMany = new byte[AmmoStateCodec.PayloadBytes(AmmoStateCodec.MaxRecords + 1)];
+		System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(tooMany,
+			(ushort)(AmmoStateCodec.PacedBit | (AmmoStateCodec.MaxRecords + 1)));
+		Assert.False(AmmoStateCodec.TryDecode(tooMany, new UnitAmmoRecord[AmmoStateCodec.MaxRecords + 1], out _, out _));
+	}
+
+	[Theory]
+	[InlineData(210, 120, false, 210)]
+	[InlineData(210, 120, true, 120)]
+	[InlineData(600, 0, true, 600)]
+	[InlineData(0, 0, true, Ammunition.Unlimited)]
+	public void AKind_CarriesItsPacedLoad_UnderThePacing_WhenItHasOne(int max, int paced, bool on, int full) =>
+		Assert.Equal(full, Ammunition.FullFor(max, paced, on));
+
 	[Fact]
 	public void EncodingIntoTooSmallABuffer_WritesNothing()
 	{
