@@ -1409,13 +1409,15 @@ public class SquadDrillTests
 	}
 
 	[Fact]
-	public void SquadsDecideOnTheirOwnTicks_AtMostOneATick()
+	public void SquadsDecideOnTheirOwnTicks_AtMostTwoATick()
 	{
+		// Sixteen board slots on a ten-tick stagger: two share a tick at most
+		// (docs/SQUADS.md §10).
 		var drill = new SquadDrill(new DrillPlanning(Traits));
 		for (uint t = 0; t < 100; t++)
 		{
 			int due = Enumerable.Range(0, SquadBoard.DefaultSquads).Count(s => drill.IsDue(s, t));
-			Assert.InRange(due, 0, 1);
+			Assert.InRange(due, 0, 2);
 		}
 
 		Assert.Equal(10, Enumerable.Range(0, 100).Count(t => drill.IsDue(3, (uint)t)));
@@ -1423,7 +1425,7 @@ public class SquadDrillTests
 
 	// ---- determinism and allocation ----------------------------------------
 
-	/// <summary>Eight squads at once, each a gunner and five riflemen walking at its own enemy, fired upon now and then.</summary>
+	/// <summary>A full board of squads at once, each a gunner and five riflemen walking at its own enemy, fired upon now and then.</summary>
 	private static (Field[] fields, SquadDrill drill) Population(IFactory factory = null)
 	{
 		var shared = new SquadDrill(new DrillPlanning(Traits, factory));

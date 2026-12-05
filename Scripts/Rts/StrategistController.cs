@@ -256,11 +256,14 @@ public partial class StrategistController : Node3D
 		else if (@event.IsActionPressed("rts_order_defend")) { Arm(OrderKind.Defend); }
 		else if (@event.IsActionPressed("rts_order_stop")) { Stop(); }
 		else if (@event.IsActionPressed("rts_select_all")) { SelectAll(); }
-		else if (@event.IsActionPressed("rts_build_infantry")) { QueueUnit(UnitCatalog.Infantry); }
-		else if (@event.IsActionPressed("rts_build_technical")) { QueueUnit(UnitCatalog.Technical); }
-		else if (@event.IsActionPressed("rts_build_tank")) { QueueUnit(UnitCatalog.Tank); }
-		else if (@event.IsActionPressed("rts_build_builder")) { QueueUnit(UnitCatalog.Builder); }
-		else if (@event.IsActionPressed("rts_build_supply")) { QueueUnit(UnitCatalog.SupplyTruck); }
+		// The digits 1–8 match exactly, as the debug HUD's and the console's keys do: a
+		// chord on them is a squad key (docs/SQUADS.md §7), and an inexact match would
+		// queue a unit or arm a placement under Ctrl or Shift as well.
+		else if (@event.IsActionPressed("rts_build_infantry", exactMatch: true)) { QueueUnit(UnitCatalog.Infantry); }
+		else if (@event.IsActionPressed("rts_build_technical", exactMatch: true)) { QueueUnit(UnitCatalog.Technical); }
+		else if (@event.IsActionPressed("rts_build_tank", exactMatch: true)) { QueueUnit(UnitCatalog.Tank); }
+		else if (@event.IsActionPressed("rts_build_builder", exactMatch: true)) { QueueUnit(UnitCatalog.Builder); }
+		else if (@event.IsActionPressed("rts_build_supply", exactMatch: true)) { QueueUnit(UnitCatalog.SupplyTruck); }
 		else if (@event.IsActionPressed("rts_build_dropship")) { QueueUnit(UnitCatalog.Dropship); }
 		else if (@event.IsActionPressed("rts_build_sniper")) { Train(UnitCatalog.Sniper); }
 		else if (@event.IsActionPressed("rts_build_gunner")) { Train(UnitCatalog.HeavyGunner); }
@@ -268,9 +271,9 @@ public partial class StrategistController : Node3D
 		else if (@event.IsActionPressed("rts_build_operative")) { Train(UnitCatalog.Operative); }
 		else if (@event.IsActionPressed("rts_place_outpost")) { ArmPlacement(StructureKinds.Outpost); }
 		else if (@event.IsActionPressed("rts_order_strike")) { ArmStrike(); }
-		else if (@event.IsActionPressed("rts_place_pillbox")) { ArmPlacement(StructureKinds.Pillbox); }
-		else if (@event.IsActionPressed("rts_place_sandbags")) { ArmPlacement(StructureKinds.SandbagWall); }
-		else if (@event.IsActionPressed("rts_place_tower")) { ArmPlacement(StructureKinds.SniperTower); }
+		else if (@event.IsActionPressed("rts_place_pillbox", exactMatch: true)) { ArmPlacement(StructureKinds.Pillbox); }
+		else if (@event.IsActionPressed("rts_place_sandbags", exactMatch: true)) { ArmPlacement(StructureKinds.SandbagWall); }
+		else if (@event.IsActionPressed("rts_place_tower", exactMatch: true)) { ArmPlacement(StructureKinds.SniperTower); }
 		else if (@event.IsActionPressed("rts_cancel_build")) { CancelUnit(); }
 		else if (@event.IsActionPressed("rts_unload")) { UnloadSelected(); }
 		else if (@event.IsActionPressed("rts_toggle_tactics")) { ToggleTactics(); }

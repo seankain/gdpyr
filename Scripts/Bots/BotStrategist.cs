@@ -93,7 +93,8 @@ public sealed class BotStrategist
 	private readonly CommandUnit[] _commandUnits = new CommandUnit[SimConfig.MaxUnits];
 	private readonly ushort[] _squadMembers = new ushort[SimConfig.MaxUnits];
 	private readonly int[] _batch = new int[SimConfig.MaxUnits];
-	private readonly bool[] _boardSquads = new bool[SquadBoard.DefaultSquads];
+	private readonly IntentUnit[] _intentUnits = new IntentUnit[SimConfig.MaxUnits];
+	private readonly SquadIntents _intents = new();
 
 	/// <summary>The goal each squad slot was last announced on the agent event stream with (<c>squad_task</c>).</summary>
 	private readonly CommandGoal[] _announced;
@@ -498,15 +499,6 @@ public sealed class BotStrategist
 	};
 
 	/// <summary>
-	/// Puts each squad's members under the order its running task asked for — only
-	/// the ones not already under it, as legacy's <see cref="StrategistBrain.NeedsOrder"/>
-	/// decides, one batch a squad — and writes what the order alone does not say onto
-	/// the <see cref="SquadBoard"/> their units read: the mission, and the phase with
-	/// its staging point (§4.3, §5.2). A squad whose goal changed is announced on
-	/// the agent event stream (docs/AGENT_API.md §8, <c>squad_task</c>), a disbanded
-	/// one as goal 0.
-	/// </summary>
-	/// <summary>
 	/// A squad sent back to fill up (docs/ENGAGEMENT.md §4.4, <c>squad_refill</c>): its members
 	/// on the field, how many are dry, and its strength over its strength at formation.
 	/// </summary>
@@ -529,6 +521,14 @@ public sealed class BotStrategist
 		AgentEventBus.Emit(AgentEventKind.SquadRefill, tick, _peerId, s, onField, dry, share);
 	}
 
+	/// <summary>
+	/// Puts each squad's members under the order its running task asked for — only
+	/// the ones not already under it, one batch a squad — and writes what the order alone
+	/// does not say onto the <see cref="SquadBoard"/> their units read: the mission, and the
+	/// phase with its staging point (§4.3, §5.2). Both through <see cref="SquadIntents"/>, as
+	/// this strategist. A squad whose goal changed is announced on the agent event stream
+	/// (docs/AGENT_API.md §8, <c>squad_task</c>), a disbanded one as goal 0.
+	/// </summary>
 	private void ApplyIntents(uint tick, UnitManager units)
 	{
 		SquadBoard board = units.Squads;
@@ -552,7 +552,7 @@ public sealed class BotStrategist
 			}
 
 			int members = _commander.MembersOf(s, _squadMembers);
-			int batch = 0;
+			int commandable = 0;
 			for (int m = 0; m < members; m++)
 			{
 				Unit unit = units.Find(_squadMembers[m]);
@@ -561,63 +561,23 @@ public sealed class BotStrategist
 					continue;
 				}
 
-				float drift = unit.Order.Target.DistanceTo(intent.Point);
-				bool named = intent.Order == OrderKind.Attack && unit.Order.TargetOwnerId != intent.TargetOwnerId;
-				if (named || StrategistBrain.NeedsOrder(unit.State, unit.Order.Kind, intent.Order, drift, _traits))
+				_intentUnits[commandable++] = new IntentUnit
 				{
-					_batch[batch++] = unit.UnitId;
-				}
+					Id = unit.UnitId,
+					State = unit.State,
+					Order = unit.Order.Kind,
+					OrderTarget = unit.Order.Target,
+					OrderTargetOwnerId = unit.Order.TargetOwnerId,
+				};
 			}
 
+			int batch = SquadIntents.Select(intent, _intentUnits.AsSpan(0, commandable), _traits, _batch);
 			if (batch > 0)
 			{
 				units.ServerIssueOrder(_peerId, _batch.AsSpan(0, batch), intent.Order, intent.Point, intent.TargetOwnerId);
 			}
 
-			WriteBoard(board, units, members, intent);
-		}
-	}
-
-	/// <summary>The mission and phase onto every board squad the commander squad's units are in that this bot formed.</summary>
-	private void WriteBoard(SquadBoard board, UnitManager units, int members, in CommandIntent intent)
-	{
-		Array.Clear(_boardSquads);
-		for (int m = 0; m < members; m++)
-		{
-			int b = board.SquadOf(_squadMembers[m]);
-			if (b < 0 || b >= _boardSquads.Length || _boardSquads[b] || board.At(b).Issuer != _peerId)
-			{
-				continue;
-			}
-
-			_boardSquads[b] = true;
-			Squad squad = board.At(b);
-			board.SetMission(b, intent.Mission);
-
-			switch (intent.Phase)
-			{
-				case SquadPhase.Gathering:
-					if (squad.Phase != SquadPhase.Gathering || !squad.HasStaging
-						|| squad.StagingPoint.DistanceTo(intent.StagingPoint) > SquadBoard.MergeRadiusMeters)
-					{
-						board.Stage(b, intent.StagingPoint);
-					}
-
-					break;
-
-				case SquadPhase.FallingBack:
-					board.SetPhase(b, SquadPhase.FallingBack);
-					break;
-
-				default:
-					// Moving and engaged are the census's to move between (§5.2).
-					if (squad.Phase is SquadPhase.Gathering or SquadPhase.FallingBack)
-					{
-						board.SetPhase(b, SquadPhase.Moving);
-					}
-
-					break;
-			}
+			_intents.WriteBoard(board, _peerId, _squadMembers.AsSpan(0, members), intent);
 		}
 	}
 

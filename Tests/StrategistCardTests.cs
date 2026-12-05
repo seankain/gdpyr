@@ -184,6 +184,38 @@ public class StrategistCardTests
 	}
 
 	[Fact]
+	public void TheEightDigitKeys_MatchExactly()
+	{
+		// Ctrl, Ctrl+Shift and Shift with 1–8 are the squad keys (docs/SQUADS.md §7, SQ-D8): an
+		// inexact match would also queue a unit or arm a placement. The digit row's 9 and 0, and
+		// every other key, stay inexact: no chord is on them.
+		var digits = new SortedSet<string>();
+		foreach ((string action, int key) in Keys())
+		{
+			if (key >= '1' && key <= '8')
+			{
+				digits.Add(action);
+			}
+		}
+
+		Assert.Equal(
+			new SortedSet<string>
+			{
+				"rts_build_infantry", "rts_build_technical", "rts_build_tank", "rts_build_builder", "rts_build_supply",
+				"rts_place_pillbox", "rts_place_sandbags", "rts_place_tower",
+			},
+			digits);
+
+		string controller = File.ReadAllText(Repo("Scripts/Rts/StrategistController.cs"));
+		foreach (string action in digits)
+		{
+			Assert.Contains($"IsActionPressed(\"{action}\", exactMatch: true)", controller);
+			Assert.DoesNotContain($"IsActionPressed(\"{action}\")", controller);
+			Assert.DoesNotContain($"IsActionJustPressed(\"{action}\")", controller);
+		}
+	}
+
+	[Fact]
 	public void TheKeyListKeyIsK_AndNothingElseIsOnIt()
 	{
 		Dictionary<string, int> keys = Keys();

@@ -57,7 +57,7 @@ public class CommanderHtnTests
 		private ushort _nextId = 1;
 
 		public Rig(IFactory factory = null, CommanderTraits? traits = null, bool teams = false,
-			int squads = SquadBoard.DefaultSquads)
+			int squads = Commander.DefaultSquads)
 		{
 			Planning = new CommanderPlanning(traits ?? CommanderTraits.Default, factory ?? new PooledHtnFactory());
 			Commander = new Commander(Planning, Weights, squads) { Teams = teams };

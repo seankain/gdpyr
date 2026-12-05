@@ -229,7 +229,7 @@ public class AiDebugCodecTests
 		for (int c = 0; c < 2; c++)
 		{
 			var commander = new AiCommander { PeerId = c };
-			for (int s = 0; s < SquadBoard.DefaultSquads; s++)
+			for (int s = 0; s < Commander.DefaultSquads; s++)
 			{
 				var squad = new AiSquad { Slot = (byte)s };
 				for (ushort m = 0; m < 8; m++)
