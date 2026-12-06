@@ -696,19 +696,22 @@ public class OutpostTests
 			["rts_order_strike"] = 'J',
 		};
 
-		var strategist = new Dictionary<int, string>();
+		// By key and modifiers: the squad keys are Ctrl, Ctrl+Shift and Shift on the digits that
+		// build and place (docs/SQUADS.md §7), and read exactly.
+		var strategist = new Dictionary<(int, bool, bool), string>();
 		foreach (System.Text.RegularExpressions.Match action in Regex.Matches(project,
-			@"^(rts_\w+)=\{[^}]*?""physical_keycode"":(\d+)", RegexOptions.Multiline))
+			@"^(rts_\w+)=\{[^}]*?""shift_pressed"":(true|false),""ctrl_pressed"":(true|false)[^}]*?""physical_keycode"":(\d+)",
+			RegexOptions.Multiline))
 		{
-			int key = int.Parse(action.Groups[2].Value);
-			Assert.False(strategist.ContainsKey(key), $"{action.Groups[1].Value} shares a key with {strategist.GetValueOrDefault(key)}");
-			strategist[key] = action.Groups[1].Value;
+			var chord = (int.Parse(action.Groups[4].Value), action.Groups[2].Value == "true", action.Groups[3].Value == "true");
+			Assert.False(strategist.ContainsKey(chord), $"{action.Groups[1].Value} shares a key with {strategist.GetValueOrDefault(chord)}");
+			strategist[chord] = action.Groups[1].Value;
 		}
 
 		string controller = File.ReadAllText(TrainedUnitResourceTests.Repo("Scripts/Rts/StrategistController.cs"));
 		foreach ((string action, int key) in expected)
 		{
-			Assert.Equal(action, strategist[key]);
+			Assert.Equal(action, strategist[(key, false, false)]);
 			Assert.Contains($"\"{action}\"", controller);
 		}
 

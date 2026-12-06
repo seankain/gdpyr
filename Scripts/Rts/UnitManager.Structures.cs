@@ -577,6 +577,7 @@ public partial class UnitManager
 			builder.NextScanTick = 0;
 			ResetPlan(builder);
 			Squads.Leave(builder.UnitId);
+			CountSquadOrder(builder.UnitId, issuer);
 			_builders[i] = null;
 		}
 	}
@@ -799,6 +800,7 @@ public partial class UnitManager
 		structure.DespawnTick = tick + RubbleTicks;
 		structure.TargetPeerId = 0;
 		RefundTraining(structure);
+		OnProductionSiteLost(structure.Slot);
 		if (wasBuilt)
 		{
 			RequestNavigationRebake();
@@ -903,6 +905,7 @@ public partial class UnitManager
 		structure.Retire();
 		structure.QueueFree();
 		_structures[slot] = null;
+		OnProductionSiteLost(slot);
 
 		if (broadcast && Multiplayer.HasMultiplayerPeer() && Multiplayer.GetPeers().Length > 0)
 		{

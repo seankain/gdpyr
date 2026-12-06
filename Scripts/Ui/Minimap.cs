@@ -51,6 +51,9 @@ public partial class Minimap : Control
 	private static readonly Color OutlineColor = new(0f, 0f, 0f, 0.85f);
 	private static readonly Color ViewColor = new(1f, 1f, 1f, 0.85f);
 	private static readonly Color ZoomTextColor = new(0.85f, 0.88f, 0.9f);
+	private static readonly Color SquadColor = new(1f, 0.92f, 0.55f);
+	private const int SquadFontSize = 13;
+	private const int SquadOutlineSize = 4;
 
 	/// <summary>A mouse event on the map, in map pixels from its top-left corner (<see cref="InputEventMouse.Position"/>).</summary>
 	public event Action<InputEvent> MapEvent;
@@ -65,6 +68,9 @@ public partial class Minimap : Control
 
 	/// <summary>Whether the picture of the ground has been taken.</summary>
 	public bool HasTerrain => _terrain != null;
+
+	/// <summary>How many squad numbers the last frame drew (docs/SQUADS.md §7).</summary>
+	public int SquadsDrawn { get; private set; }
 
 	private IReadOnlyList<Unit> _selected = Array.Empty<Unit>();
 
@@ -163,6 +169,7 @@ public partial class Minimap : Control
 		DrawBarracks(units, side, ref drawn);
 		DrawUnits(units, side, ref drawn);
 		DrawSelection(side);
+		DrawSquads(units, side);
 		DrawView();
 
 		if (View.ZoomIndex > 0)
@@ -361,6 +368,40 @@ public partial class Minimap : Control
 				DrawUnit(unit, at, SelectedColor);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Each squad's number (1–8) at the middle of its members on the field (docs/SQUADS.md §7).
+	/// The strategist's own: the squads go to strategist peers only.
+	/// </summary>
+	private void DrawSquads(UnitManager units, Team side)
+	{
+		int drawn = 0;
+		if (units != null && side == Team.Strategist)
+		{
+			for (int squad = 0; squad < SquadRoster.SquadCount; squad++)
+			{
+				if (!units.TrySquadCentroid(squad, out Vector3 centroid, out _))
+				{
+					continue;
+				}
+
+				Vector2 at = Map(centroid);
+				if (!OnMap(at, 0f))
+				{
+					continue;
+				}
+
+				string number = (squad + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+				Vector2 text = at + new Vector2(-3.5f, -5f);
+				DrawStringOutline(ThemeDB.FallbackFont, text, number, HorizontalAlignment.Left, -1f, SquadFontSize,
+					SquadOutlineSize, OutlineColor);
+				DrawString(ThemeDB.FallbackFont, text, number, HorizontalAlignment.Left, -1f, SquadFontSize, SquadColor);
+				drawn++;
+			}
+		}
+
+		SquadsDrawn = drawn;
 	}
 
 	/// <summary>One unit's mark. True when it was drawn as a vehicle.</summary>

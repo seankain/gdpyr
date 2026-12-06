@@ -190,9 +190,9 @@ public class StrategistCardTests
 		// inexact match would also queue a unit or arm a placement. The digit row's 9 and 0, and
 		// every other key, stay inexact: no chord is on them.
 		var digits = new SortedSet<string>();
-		foreach ((string action, int key) in Keys())
+		foreach ((string action, (int key, bool shift, bool ctrl)) in Chords())
 		{
-			if (key >= '1' && key <= '8')
+			if (key >= '1' && key <= '8' && !shift && !ctrl)
 			{
 				digits.Add(action);
 			}
@@ -238,6 +238,99 @@ public class StrategistCardTests
 		}
 	}
 
+	// ---- the squad keys (docs/SQUADS.md §7, SQ-D8) -------------------------------
+
+	[Fact]
+	public void TheSquadKeys_AreCtrlCtrlShiftAndShift_OnTheDigitsOneToEight()
+	{
+		Dictionary<string, (int key, bool shift, bool ctrl)> chords = Chords();
+		for (int n = 1; n <= 8; n++)
+		{
+			Assert.Equal(('0' + n, false, true), chords[$"rts_squad_set_{n}"]);
+			Assert.Equal(('0' + n, true, true), chords[$"rts_squad_add_{n}"]);
+			Assert.Equal(('0' + n, true, false), chords[$"rts_squad_select_{n}"]);
+		}
+
+		// No other action is on any of those chords, nor on a plain digit beside its build or place key.
+		var seen = new HashSet<(int, bool, bool)>();
+		foreach ((string action, (int key, bool shift, bool ctrl) chord) in chords)
+		{
+			Assert.True(seen.Add(chord), $"{action} shares its key and modifiers with another action");
+		}
+	}
+
+	[Fact]
+	public void TheSquadKeys_AreReadExactly_AndEachIsNamedInTheController()
+	{
+		string controller = File.ReadAllText(Repo("Scripts/Rts/StrategistController.cs"));
+		for (int n = 1; n <= 8; n++)
+		{
+			Assert.Contains($"\"rts_squad_set_{n}\"", controller);
+			Assert.Contains($"\"rts_squad_add_{n}\"", controller);
+			Assert.Contains($"\"rts_squad_select_{n}\"", controller);
+		}
+
+		// The three tables are read with an exact match: Ctrl+Shift+1 is not also Ctrl+1 or Shift+1.
+		Assert.Contains("IsActionPressed(SquadSetActions[n], exactMatch: true)", controller);
+		Assert.Contains("IsActionPressed(SquadAddActions[n], exactMatch: true)", controller);
+		Assert.Contains("IsActionPressed(SquadSelectActions[n], exactMatch: true)", controller);
+	}
+
+	[Fact]
+	public void TheKeyList_NamesTheSquadKeys()
+	{
+		Assert.Contains("Ctrl+1-8", StrategistCards.KeyList);
+		Assert.Contains("Ctrl+Shift+1-8", StrategistCards.KeyList);
+		Assert.Contains("Shift+1-8", StrategistCards.KeyList);
+	}
+
+	[Fact]
+	public void ASecondSelectWithinTheWindow_CentresTheCamera()
+	{
+		Assert.False(StrategistCards.IsDoublePress(squad: 0, lastSquad: -1, seconds: 0.1, lastSeconds: 0.0));
+		Assert.True(StrategistCards.IsDoublePress(0, 0, 10.3, 10.0));
+		Assert.True(StrategistCards.IsDoublePress(0, 0, StrategistCards.DoublePressSeconds, 0.0));
+		Assert.False(StrategistCards.IsDoublePress(0, 0, StrategistCards.DoublePressSeconds + 0.01, 0.0));
+		Assert.False(StrategistCards.IsDoublePress(0, 0, 9.9, 10.0));
+		Assert.False(StrategistCards.IsDoublePress(1, 0, 10.1, 10.0));
+		Assert.Equal(0.4, StrategistCards.DoublePressSeconds);
+	}
+
+	[Theory]
+	[InlineData(SquadCommandKind.None, RosterPhase.None, 0, "")]
+	[InlineData(SquadCommandKind.Defend, RosterPhase.None, 5, "defend")]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Gathering, 6, "take · gathering")]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Striking, 6, "take · striking")]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Holding, 6, "take · holding")]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Done, 4, "assault · done")]
+	public void ASquadButton_SaysItsCommandAndPhase(SquadCommandKind kind, RosterPhase phase, int members,
+		string command)
+	{
+		Assert.Equal(command, StrategistCards.SquadCommand(kind, phase));
+		string label = StrategistCards.SquadLabel(2, members, kind, phase);
+		Assert.StartsWith($"3 · {members}", label);
+		if (command.Length > 0)
+		{
+			Assert.EndsWith(command, label);
+		}
+	}
+
+	/// <summary>Each <c>rts_*</c> action's first key, with whether it wants Shift and Ctrl.</summary>
+	private static Dictionary<string, (int key, bool shift, bool ctrl)> Chords()
+	{
+		var chords = new Dictionary<string, (int, bool, bool)>();
+		string project = File.ReadAllText(Repo("project.godot"));
+		foreach (System.Text.RegularExpressions.Match action in Regex.Matches(project,
+			@"^(rts_\w+)=\{[^}]*?""shift_pressed"":(true|false),""ctrl_pressed"":(true|false)[^}]*?""physical_keycode"":(\d+)",
+			RegexOptions.Multiline))
+		{
+			chords[action.Groups[1].Value] = (int.Parse(action.Groups[4].Value), action.Groups[2].Value == "true",
+				action.Groups[3].Value == "true");
+		}
+
+		return chords;
+	}
+
 	/// <summary>Each <c>rts_*</c> action in the input map that is on a key, and its physical keycode.</summary>
 	private static Dictionary<string, int> Keys()
 	{
@@ -263,5 +356,56 @@ public class StrategistCardTests
 		}
 
 		throw new InvalidOperationException($"no {relative} above {AppContext.BaseDirectory}");
+	}
+
+	// ---- a production rule's row (docs/SQUADS.md §4.4) --------------------------
+
+	[Theory]
+	[InlineData(20, 2, ProductionStatus.Queued, false, 7, "auto every 20 s → squad 2 · next 0:07")]
+	[InlineData(90, 0, ProductionStatus.Queued, false, 75, "auto every 90 s · next 1:15")]
+	[InlineData(20, 0, ProductionStatus.Pending, false, -3, "auto every 20 s · next 0:00")]
+	[InlineData(20, 0, ProductionStatus.WaitingQueue, false, 0, "auto every 20 s · waiting: queue full")]
+	[InlineData(20, 0, ProductionStatus.WaitingField, false, 0, "auto every 20 s · waiting: field full")]
+	[InlineData(20, 0, ProductionStatus.WaitingEntry, false, 0, "auto every 20 s · waiting: last unit")]
+	[InlineData(20, 0, ProductionStatus.HeldBack, false, 0, "auto every 20 s · waiting: another rule")]
+	[InlineData(20, 0, ProductionStatus.Refused, false, 0, "auto every 20 s · refused")]
+	[InlineData(20, 3, ProductionStatus.Queued, true, 4, "auto paused")]
+	[InlineData(20, 3, ProductionStatus.Paused, false, 4, "auto paused")]
+	public void ARulesRow_SaysWhatItDoesAndWhatItWaitsFor(int seconds, byte squad, ProductionStatus status, bool paused,
+		int toNext, string expected)
+	{
+		Assert.Equal(expected, StrategistCards.RuleStatus(seconds, squad, status, paused, toNext, 50, 0, 1000));
+	}
+
+	[Fact]
+	public void ARuleShortOfPoints_SaysWhatItNeedsAndWhatThereIs()
+	{
+		Assert.Equal("auto every 20 s · waiting: points (400, have 230)",
+			StrategistCards.RuleStatus(20, 0, ProductionStatus.WaitingPoints, false, 0, 400, 0, 230));
+		Assert.Equal("auto every 20 s · waiting: points (400 + 100 kept, have 230)",
+			StrategistCards.RuleStatus(20, 0, ProductionStatus.WaitingPoints, false, 0, 400, 100, 230));
+	}
+
+	[Fact]
+	public void ARulesSquadButton_GoesRoundNoneAndOneToEight_BothWays()
+	{
+		byte squad = 0;
+		for (int i = 1; i <= 8; i++)
+		{
+			squad = StrategistCards.NextRuleSquad(squad, back: false);
+			Assert.Equal(i, squad);
+		}
+
+		Assert.Equal(0, StrategistCards.NextRuleSquad(8, back: false));
+		Assert.Equal(8, StrategistCards.NextRuleSquad(0, back: true));
+		Assert.Equal(1, StrategistCards.NextRuleSquad(2, back: true));
+		Assert.Equal(0, StrategistCards.NextRuleSquad(200, back: false));
+	}
+
+	[Fact]
+	public void ARulesInterval_StepsByFive_OrOneWithShift()
+	{
+		Assert.Equal(5, StrategistCards.RuleStepSeconds(fine: false));
+		Assert.Equal(1, StrategistCards.RuleStepSeconds(fine: true));
 	}
 }

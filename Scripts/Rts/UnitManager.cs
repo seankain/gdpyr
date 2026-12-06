@@ -306,7 +306,11 @@ public partial class UnitManager : Node
 			_coveringFire[i].Expire(tick);
 		}
 
+		// Standing production first (docs/SQUADS.md §3): a rule's unit is on its queue
+		// before the queues tick, as a click's is.
+		ServerProduction(tick);
 		ServerBuild(tick);
+		ServerSquads(tick);
 		ResolveAi();
 
 		long started = Stopwatch.GetTimestamp();
@@ -356,6 +360,8 @@ public partial class UnitManager : Node
 		{
 			BroadcastBarracksState(tick);
 			SendAutonomyState();
+			SendProductionState();
+			SendSquadState();
 			SendAmmoState();
 		}
 	}
@@ -2051,6 +2057,7 @@ public partial class UnitManager : Node
 		ResetPlan(unit);
 		_coveringFire[(int)unit.Team].Withdraw(unit.UnitId);
 		Squads.Leave(unit.UnitId);
+		Roster.Leave(unit.UnitId);
 
 		// A dead unit is never aboard (docs/VEHICLES.md §5.1). Nothing reaches a rider
 		// to kill it, and a wreck takes its riders out before it hurts them; this is
@@ -2284,6 +2291,7 @@ public partial class UnitManager : Node
 				};
 			unit.OrderIssuer = senderPeerId;
 			unit.OrderTick = tick;
+			CountSquadOrder(unit.UnitId, senderPeerId);
 
 			// "Click the truck, click where to go" while its passengers are still on
 			// their way: it goes when they are aboard (ServerCargo), in a squad of its own.
@@ -2412,8 +2420,11 @@ public partial class UnitManager : Node
 		}
 	}
 
-	/// <summary>Returns true when the unit was actually charged for and queued.</summary>
-	private bool ApplyBuild(int senderPeerId, int barracksIndex, byte definitionId)
+	/// <summary>
+	/// Returns true when the unit was actually charged for and queued. <paramref name="tag"/>
+	/// names the production rule that asked, 0 for a click (docs/SQUADS.md §4.2).
+	/// </summary>
+	private bool ApplyBuild(int senderPeerId, int barracksIndex, byte definitionId, byte tag = 0)
 	{
 		Barracks barracks = ValidateBarracks(senderPeerId, barracksIndex);
 		if (barracks == null || !UnitCatalog.TrySanitize(definitionId, out byte id))
@@ -2432,7 +2443,7 @@ public partial class UnitManager : Node
 			return false;
 		}
 
-		return barracks.Queue.TryEnqueue(id, definition.Cost, definition.BuildTicks, ledger);
+		return barracks.Queue.TryEnqueue(id, definition.Cost, definition.BuildTicks, ledger, tag);
 	}
 
 	private void ApplyCancelBuild(int senderPeerId, int barracksIndex)
@@ -2856,6 +2867,7 @@ public partial class UnitManager : Node
 		_interpolators.Remove(unitId);
 		ResetPlan(unit);
 		Squads.Leave(unitId);
+		Roster.Leave(unitId);
 		if (unit.IsSimulated)
 		{
 			ReleaseCargo(unit);
@@ -2943,6 +2955,8 @@ public partial class UnitManager : Node
 		ResetGrenades();
 		ResetOperatives();
 		ResetAutonomy();
+		ResetProduction();
+		ResetRoster();
 		ResetAmmo();
 		ResetDrills();
 		ResetPacing();

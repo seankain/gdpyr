@@ -71,8 +71,12 @@ public static class StrategistCards
 		+ "select: LMB click or drag · F select all · click the barracks, a finished tower or a pillbox for its queue\n"
 		+ "orders: RMB order · X attack-move · C patrol · B defend · Z stop · H tactics auto/direct · U unload\n"
 		+ "    RMB an enemy to attack it · RMB a technical (4 seats) or dropship (8) with units selected to board\n"
+		+ "squads: Ctrl+1-8 make a squad of the selection · Ctrl+Shift+1-8 add to it · Shift+1-8 select it,\n"
+		+ "    twice to look at it · the bar over the card: click select, Shift+click add, double-click look\n"
 		+ "barracks: 1 infantry · 2 technical · 3 tank · 4 builder · 8 supply truck · T dropship · Backspace cancel\n"
 		+ "    RMB the ground with nothing selected moves the rally point\n"
+		+ "    under each unit: auto queues one every so often while the points last; - + the interval\n"
+		+ "    (5 s, Shift 1 s), sq the squad its units join (Shift back)\n"
 		+ "towers and pillboxes: 9 sniper at a sniper tower · 0 heavy gunner at a pillbox\n"
 		+ "outposts: - scout drone · = operative\n"
 		+ "    scout drones: J then RMB strikes there or the enemy clicked — the drone goes off, once\n"
@@ -199,5 +203,91 @@ public static class StrategistCards
 			_ when pending == OrderKind.Strike => "right-click: strike there · on an enemy: strike them",
 			_ => $"right-click: {NameOf(pending)}",
 		};
+	}
+
+	/// <summary>The seconds −/+ on a rule's row step the interval by: 5, or 1 with Shift (docs/SQUADS.md §4.4).</summary>
+	public static int RuleStepSeconds(bool fine) => fine ? 1 : 5;
+
+	/// <summary>The squad a rule's squad button goes to next: none, 1–8, none again; back with Shift.</summary>
+	public static byte NextRuleSquad(byte squad, bool back)
+	{
+		int squads = ProductionRules.MaxSquad + 1;
+		int current = Math.Min((int)squad, ProductionRules.MaxSquad);
+		return (byte)((current + (back ? squads - 1 : 1)) % squads);
+	}
+
+	/// <summary>
+	/// A production rule's status as the card's rule row says it (docs/SQUADS.md §4.4):
+	/// <c>auto every 20 s → squad 2 · next 0:07</c>, <c>auto every 20 s · waiting: points (400,
+	/// have 230)</c>, <c>auto every 20 s · waiting: queue full</c>, <c>auto paused</c>. The HUD
+	/// breaks it into lines at the arrow and the dots, to fit under the unit's button.
+	/// </summary>
+	/// <param name="secondsToNext">Whole seconds until the rule is next due; 0 or less when it is due.</param>
+	/// <param name="cost">The unit's cost.</param>
+	/// <param name="reserve">The side's reserve, which the rule may not spend into.</param>
+	/// <param name="balance">The side's points.</param>
+	public static string RuleStatus(int intervalSeconds, byte squad, ProductionStatus status, bool paused,
+		int secondsToNext, int cost, int reserve, int balance)
+	{
+		if (paused || status == ProductionStatus.Paused)
+		{
+			return "auto paused";
+		}
+
+		string head = $"auto every {intervalSeconds} s" + (squad > 0 ? $" → squad {squad}" : string.Empty);
+		string tail = status switch
+		{
+			ProductionStatus.WaitingEntry => "waiting: last unit",
+			ProductionStatus.WaitingQueue => "waiting: queue full",
+			ProductionStatus.WaitingField => "waiting: field full",
+			ProductionStatus.WaitingPoints => reserve > 0
+				? $"waiting: points ({cost} + {reserve} kept, have {balance})"
+				: $"waiting: points ({cost}, have {balance})",
+			ProductionStatus.HeldBack => "waiting: another rule",
+			ProductionStatus.Refused => "refused",
+			_ => $"next {Math.Max(secondsToNext, 0) / 60}:{Math.Max(secondsToNext, 0) % 60:00}",
+		};
+		return $"{head} · {tail}";
+	}
+
+	/// <summary>How soon a second Shift+n, or a second click on a squad's button, centres the camera on it (SQ-D8).</summary>
+	public const double DoublePressSeconds = 0.4;
+
+	/// <summary>Whether selecting <paramref name="squad"/> at <paramref name="seconds"/> is the second of a double press.</summary>
+	public static bool IsDoublePress(int squad, int lastSquad, double seconds, double lastSeconds) =>
+		squad >= 0 && squad == lastSquad && seconds - lastSeconds >= 0 && seconds - lastSeconds <= DoublePressSeconds;
+
+	/// <summary>A squad's standing command and its phase as the squad bar says them: <c>take · gathering</c>.</summary>
+	public static string SquadCommand(SquadCommandKind kind, RosterPhase phase)
+	{
+		string command = kind switch
+		{
+			SquadCommandKind.Move => "move",
+			SquadCommandKind.Attack => "attack",
+			SquadCommandKind.Patrol => "patrol",
+			SquadCommandKind.Defend => "defend",
+			SquadCommandKind.Take => "take",
+			SquadCommandKind.Assault => "assault",
+			_ => string.Empty,
+		};
+		string stage = phase switch
+		{
+			RosterPhase.Gathering => "gathering",
+			RosterPhase.Striking => "striking",
+			RosterPhase.Holding => "holding",
+			RosterPhase.Done => "done",
+			_ => string.Empty,
+		};
+		return command.Length == 0 || stage.Length == 0 ? command : $"{command} · {stage}";
+	}
+
+	/// <summary>
+	/// A squad's button on the bar (docs/SQUADS.md §7): its number on screen (1–8), its members
+	/// on the field, and its command and phase: <c>3 · 6 · take · gathering</c>.
+	/// </summary>
+	public static string SquadLabel(int squad, int onField, SquadCommandKind kind, RosterPhase phase)
+	{
+		string command = SquadCommand(kind, phase);
+		return $"{squad + 1} · {onField}" + (command.Length > 0 ? $" · {command}" : string.Empty);
 	}
 }

@@ -165,6 +165,9 @@ public sealed class ProductionRules
 	/// <summary>The highest squad a rule may send its units to; squads are 1–8 on screen.</summary>
 	public const int MaxSquad = 8;
 
+	/// <summary>The highest reserve: what <c>ServerProductionState</c> carries in its two bytes.</summary>
+	public const int MaxReserve = ushort.MaxValue;
+
 	private readonly ProductionRule[] _rules = new ProductionRule[Capacity];
 
 	/// <summary>The rules due on this tick, in the order they are taken. Reused every tick.</summary>
@@ -172,6 +175,9 @@ public sealed class ProductionRules
 
 	/// <summary>Rules in the table.</summary>
 	public int Count { get; private set; }
+
+	/// <summary>Whether a new rule would be refused: <see cref="Capacity"/> are set.</summary>
+	public bool IsFull => Count >= Capacity;
 
 	/// <summary>Whether every rule is stopped, with its settings kept.</summary>
 	public bool Paused { get; private set; }
@@ -338,15 +344,56 @@ public sealed class ProductionRules
 		Version++;
 	}
 
-	/// <summary>Sets the balance below which rules may not spend; never below 0.</summary>
+	/// <summary>Sets the balance below which rules may not spend; never below 0 nor above <see cref="MaxReserve"/>.</summary>
 	public void SetReserve(int points)
 	{
-		points = Math.Max(points, 0);
+		points = Math.Clamp(points, 0, MaxReserve);
 		if (Reserve != points)
 		{
 			Reserve = points;
 			Version++;
 		}
+	}
+
+	/// <summary>
+	/// Hands the rules <paramref name="from"/> last set to <paramref name="to"/>, when
+	/// <paramref name="from"/> is no longer a person or a policy in a strategist seat (§4.3,
+	/// SQ-D4). With nobody to hand them to (0), they are removed, and their entries on the
+	/// queues finish as units queued by hand. Returns how many rules changed hands or went.
+	/// </summary>
+	public int HandOver(int from, int to, IProductionSites sites)
+	{
+		if (from == 0 || from == to)
+		{
+			return 0;
+		}
+
+		int handed = 0;
+		for (int r = 0; r < Capacity; r++)
+		{
+			if (!_rules[r].Active || _rules[r].Setter != from)
+			{
+				continue;
+			}
+
+			if (to == 0)
+			{
+				Remove(r, sites);
+			}
+			else
+			{
+				_rules[r].Setter = to;
+			}
+
+			handed++;
+		}
+
+		if (handed > 0)
+		{
+			Version++;
+		}
+
+		return handed;
 	}
 
 	/// <summary>
@@ -497,5 +544,89 @@ public sealed class ProductionRules
 		}
 
 		return -1;
+	}
+}
+
+/// <summary>What the server makes of a strategist's production request (docs/SQUADS.md §8).</summary>
+public enum ProductionVerdict : byte
+{
+	/// <summary>The rule is set, or changed.</summary>
+	Set = 0,
+
+	/// <summary>Seconds 0, and the rule was there: it is removed.</summary>
+	Removed = 1,
+
+	/// <summary>The sender is not a strategist. Counted.</summary>
+	NotStrategist = 2,
+
+	/// <summary>The site does not exist, is not the side's, or cannot train. Counted.</summary>
+	NoSite = 3,
+
+	/// <summary>The site does not make the kind. Counted.</summary>
+	NotMade = 4,
+
+	/// <summary>A squad past 8. Counted.</summary>
+	NoSquad = 5,
+
+	/// <summary>A 33rd rule, from a card that had not yet heard of the 32nd. Not counted: a race.</summary>
+	TableFull = 6,
+
+	/// <summary>Seconds 0 for a rule that is not there: the other strategist removed it a moment ago. Not counted.</summary>
+	NoRule = 7,
+}
+
+/// <summary>
+/// The checks a production request gets (docs/SQUADS.md §8), in the order <c>ClientIssueOrder</c>
+/// makes them: the sender, then the site, the squad and the kind, each a number a client chose;
+/// then what can change within a round trip, which is skipped without counting. The engine half
+/// answers the questions about the scene and applies the verdict.
+/// </summary>
+public static class ProductionRequest
+{
+	/// <summary>Whether a refusal counts in <c>RejectedOrders</c>: something an honest client never sends.</summary>
+	public static bool Counts(ProductionVerdict verdict) => verdict is ProductionVerdict.NotStrategist
+		or ProductionVerdict.NoSite or ProductionVerdict.NotMade or ProductionVerdict.NoSquad;
+
+	/// <summary>A site kind byte off the wire that names one.</summary>
+	public static bool IsSiteKind(byte kind) => kind <= (byte)ProductionSiteKind.Structure;
+
+	/// <summary>
+	/// Whether a structure that trains <paramref name="kinds"/> kinds, <paramref name="first"/> and
+	/// <paramref name="second"/>, makes <paramref name="kind"/>. Exact, unlike a click's
+	/// <see cref="StructureTraining.TryChoose"/>, which reads any kind as the one a single-kind
+	/// structure trains: a rule names what it queues.
+	/// </summary>
+	public static bool StructureMakes(byte first, byte second, int kinds, byte kind) =>
+		kinds >= 1 && (kind == first || (kinds >= 2 && kind == second));
+
+	public static ProductionVerdict Check(bool strategist, bool siteValid, bool makesKind, byte squad, int seconds,
+		bool ruleExists, bool tableFull)
+	{
+		if (!strategist)
+		{
+			return ProductionVerdict.NotStrategist;
+		}
+
+		if (!siteValid)
+		{
+			return ProductionVerdict.NoSite;
+		}
+
+		if (squad > ProductionRules.MaxSquad)
+		{
+			return ProductionVerdict.NoSquad;
+		}
+
+		if (!makesKind)
+		{
+			return ProductionVerdict.NotMade;
+		}
+
+		if (seconds <= 0)
+		{
+			return ruleExists ? ProductionVerdict.Removed : ProductionVerdict.NoRule;
+		}
+
+		return !ruleExists && tableFull ? ProductionVerdict.TableFull : ProductionVerdict.Set;
 	}
 }

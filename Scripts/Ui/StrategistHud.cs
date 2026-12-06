@@ -126,11 +126,41 @@ public partial class StrategistHud : CanvasLayer
 	private Control _keysPanel;
 	private Button _keysButton;
 
+	// The side's standing production (docs/SQUADS.md §4.4): pause and reserve, under the economy line.
+	private Control _rulesRow;
+	private Button _rulesPause;
+	private Label _reserveLabel;
+
 	private Control _card;
+
+	/// <summary>Where the card's bottom edge is, from the screen's bottom: above the key list while it is open.</summary>
+	private float _cardBottom = -Margin;
+
+	// The squad bar over the card (docs/SQUADS.md §7): a button per squad, and what each says.
+	private Control _squadBar;
+	private readonly Button[] _squadButtons = new Button[SquadRoster.SquadCount];
+	private readonly (bool Has, int OnField, SquadCommandKind Kind, RosterPhase Phase)[] _squadShown =
+		new (bool, int, SquadCommandKind, RosterPhase)[SquadRoster.SquadCount];
+
 	private Label _cardStatus;
 	private ProgressBar _cardProgress;
 	private Control _unitRow;
 	private readonly Button[] _cardButtons = new Button[CardUnits.Length];
+
+	// Each unit's rule row under its button: auto, the interval's -/+, the squad, and the status.
+	private readonly Control[] _unitCells = new Control[CardUnits.Length];
+	private readonly Button[] _ruleToggles = new Button[CardUnits.Length];
+	private readonly Button[] _ruleMinus = new Button[CardUnits.Length];
+	private readonly Button[] _rulePlus = new Button[CardUnits.Length];
+	private readonly Button[] _ruleSquads = new Button[CardUnits.Length];
+	private readonly Label[] _ruleStatus = new Label[CardUnits.Length];
+
+	/// <summary>The site the card is up for, and each unit's rule there as the last refresh found it.</summary>
+	private ProductionSite _ruleSite;
+	private readonly ProductionRuleView[] _ruleViews = new ProductionRuleView[CardUnits.Length];
+	private readonly bool[] _ruleOn = new bool[CardUnits.Length];
+	private bool _rulesPaused;
+	private int _rulesReserve;
 	private Control _structureRow;
 	private readonly Button[] _structureButtons = new Button[StrategistCards.Structures.Length];
 	private Control _orderRow;
@@ -167,6 +197,24 @@ public partial class StrategistHud : CanvasLayer
 	/// <summary>The new-units button was pressed: switch what the side's new units start with.</summary>
 	public event Action TacticsDefaultPressed;
 
+	/// <summary>
+	/// A rule-row control was pressed (docs/SQUADS.md §4.4): set the rule for a kind at a site
+	/// to one every so many seconds, to a squad, or remove it with seconds 0.
+	/// </summary>
+	public event Action<ProductionSite, byte, int, byte> ProductionRequested;
+
+	/// <summary>The rules' pause button was pressed: carries what it should become.</summary>
+	public event Action<bool> ProductionPauseRequested;
+
+	/// <summary>The reserve's -/+ was pressed: carries the reserve asked for.</summary>
+	public event Action<int> ProductionReserveRequested;
+
+	/// <summary>A squad's button on the bar (0–7), and whether Shift was held: select it, or add it to the selection.</summary>
+	public event Action<int, bool> SquadPressed;
+
+	/// <summary>Points the reserve's -/+ step by: 50, or 10 with Shift.</summary>
+	private static int ReserveStep(bool fine) => fine ? 10 : 50;
+
 	public override void _Ready()
 	{
 		ProcessMode = ProcessModeEnum.Always;
@@ -186,6 +234,7 @@ public partial class StrategistHud : CanvasLayer
 		_points = NewLabel(root, new Vector2(24f, 16f), new Vector2(420f, 32f));
 		_production = NewLabel(root, new Vector2(24f, 48f), new Vector2(520f, 32f));
 		_economy = NewLabel(root, new Vector2(24f, 80f), new Vector2(520f, 32f));
+		BuildRulesRow(root);
 
 		// What the side's new units start with (docs/TACTICS.md §5.9), beside the points:
 		// a setting, so a button rather than a key.
@@ -199,6 +248,7 @@ public partial class StrategistHud : CanvasLayer
 		BuildKeys(root);
 		BuildMinimap(root);
 		BuildCard(root);
+		BuildSquadBar(root);
 		ShowKeys(s_keysShown);
 	}
 
@@ -227,10 +277,19 @@ public partial class StrategistHud : CanvasLayer
 		// TODO(control points 3, docs/CONTROL_POINTS.md §6): check on a display that this line and
 		// the drone warning on the node line fit their 520 px labels. Never looked at.
 		string deploy = status.DeployNode != ForwardDeploy.Door ? " · out at the held node" : string.Empty;
-		_production.Text = status.Queued > 0
+		// Standing production (docs/SQUADS.md §4.4): the side's rules, their pause and the reserve.
+		int rules = units?.ProductionRuleCount ?? 0;
+		_rulesPaused = units?.ProductionPaused ?? false;
+		_rulesReserve = units?.ProductionReserve ?? 0;
+		string auto = rules > 0
+			? $" · auto rules {rules}{(_rulesPaused ? " paused" : string.Empty)}"
+				+ (_rulesReserve > 0 ? $" · keep {_rulesReserve}" : string.Empty)
+			: string.Empty;
+		_production.Text = (status.Queued > 0
 			? $"barracks: {Display(UnitCatalog.NameOf(status.Head))} {Mathf.RoundToInt(status.Progress * 100f)}%"
 				+ $" · queued {status.Queued}{deploy}"
-			: $"barracks: idle{deploy}";
+			: $"barracks: idle{deploy}") + auto;
+		RefreshRulesRow(rules);
 
 		_economy.Text = Economy(economy, CombatManager.Instance?.GameMode?.StrategistBaseline ?? default);
 
@@ -249,6 +308,7 @@ public partial class StrategistHud : CanvasLayer
 			selection.Builders, selection.Vehicles);
 
 		_card.Visible = mode != StrategistCardMode.None;
+		RefreshSquadBar(units);
 		if (mode == StrategistCardMode.None)
 		{
 			return;
@@ -263,9 +323,11 @@ public partial class StrategistHud : CanvasLayer
 				RefreshTraining(match, NameOf(structure), structure.TrainingQueued,
 					structure.TrainedKinds > 1 ? structure.TrainingHead : structure.TrainsUnit,
 					structure.TrainingProgress(tick), structure);
+				RefreshRules(units, ProductionSite.Structure(structure.Slot), match, tick);
 				break;
 			case StrategistCardMode.Barracks:
 				RefreshTraining(match, "barracks", status.Queued, status.Head, status.Progress, null);
+				RefreshRules(units, ProductionSite.Barracks(barracks), match, tick);
 				break;
 			case StrategistCardMode.Builders:
 				RefreshBuilders(match, units, selection, placing);
@@ -476,8 +538,8 @@ public partial class StrategistHud : CanvasLayer
 			int cost = UnitCatalog.CostOf(id);
 			Button button = _cardButtons[i];
 
-			button.Visible = structure != null ? structure.CanTrain(id) : UnitCatalog.IsTrainedInBarracks(id);
-			if (!button.Visible)
+			_unitCells[i].Visible = structure != null ? structure.CanTrain(id) : UnitCatalog.IsTrainedInBarracks(id);
+			if (!_unitCells[i].Visible)
 			{
 				continue;
 			}
@@ -511,6 +573,105 @@ public partial class StrategistHud : CanvasLayer
 	}
 
 	/// <summary>
+	/// Each shown unit's rule row (docs/SQUADS.md §4.4): auto lit while the site has a rule for
+	/// it, the interval's -/+ and the squad live only then, and the rule's status under them.
+	/// A left click on the unit's button still queues one.
+	/// </summary>
+	private void RefreshRules(UnitManager units, ProductionSite site, MatchState match, uint tick)
+	{
+		_ruleSite = site;
+		for (int i = 0; i < CardUnits.Length; i++)
+		{
+			if (!_unitCells[i].Visible)
+			{
+				continue;
+			}
+
+			byte id = CardUnits[i];
+			bool on = units != null && units.TryProductionRule(site, id, out _ruleViews[i]);
+			_ruleOn[i] = on;
+			_ruleToggles[i].SetPressedNoSignal(on);
+			_ruleToggles[i].Disabled = !on && !UnitCatalog.IsBuildable(id);
+			_ruleMinus[i].Disabled = !on;
+			_rulePlus[i].Disabled = !on;
+			_ruleSquads[i].Disabled = !on;
+
+			if (!on)
+			{
+				_ruleSquads[i].Text = "sq -";
+				_ruleStatus[i].Text = string.Empty;
+				continue;
+			}
+
+			ProductionRuleView view = _ruleViews[i];
+			_ruleSquads[i].Text = view.Squad > 0 ? $"sq {view.Squad}" : "sq -";
+			long ticksToNext = (long)view.NextTick - tick;
+			int secondsToNext = (int)((Math.Max(ticksToNext, 0) + SimConfig.TickRate - 1) / SimConfig.TickRate);
+			string text = StrategistCards.RuleStatus(view.IntervalSeconds, view.Squad, view.Status, _rulesPaused,
+				secondsToNext, UnitCatalog.CostOf(id), _rulesReserve, match.StrategistPoints);
+
+			// Under a 104 px button: a line for the interval, one for the squad, one for the status.
+			_ruleStatus[i].Text = text.Replace(" → ", "\n→ ").Replace(" · ", "\n");
+		}
+	}
+
+	/// <summary>The auto toggle: a rule at the default interval, or none.</summary>
+	private void ToggleRule(int i)
+	{
+		byte id = CardUnits[i];
+		ProductionSite site = _ruleSite;
+		if (_ruleOn[i])
+		{
+			ProductionRequested?.Invoke(site, id, 0, 0);
+			return;
+		}
+
+		ProductionRequested?.Invoke(site, id, ProductionRules.DefaultSeconds(BuildTicksOf(id)), 0);
+	}
+
+	/// <summary>The interval's -/+: 5 s, 1 s with Shift, within the unit's build time and 600 s.</summary>
+	private void StepRule(int i, int direction)
+	{
+		if (!_ruleOn[i])
+		{
+			return;
+		}
+
+		byte id = CardUnits[i];
+		ProductionRuleView view = _ruleViews[i];
+		int step = StrategistCards.RuleStepSeconds(Input.IsKeyPressed(Key.Shift)) * direction;
+		int seconds = ProductionRules.ClampIntervalSeconds(view.IntervalSeconds + step, BuildTicksOf(id));
+		if (seconds != view.IntervalSeconds)
+		{
+			ProductionRequested?.Invoke(_ruleSite, id, seconds, view.Squad);
+		}
+	}
+
+	/// <summary>The squad button: the next squad, none after 8; the one before with Shift.</summary>
+	private void CycleRuleSquad(int i)
+	{
+		if (!_ruleOn[i])
+		{
+			return;
+		}
+
+		ProductionRuleView view = _ruleViews[i];
+		byte squad = StrategistCards.NextRuleSquad(view.Squad, Input.IsKeyPressed(Key.Shift));
+		ProductionRequested?.Invoke(_ruleSite, CardUnits[i], view.IntervalSeconds, squad);
+	}
+
+	private static int BuildTicksOf(byte id) => UnitCatalog.Definition(id)?.BuildTicks ?? 0;
+
+	/// <summary>The pause and reserve controls: up while the side has a rule or a reserve.</summary>
+	private void RefreshRulesRow(int rules)
+	{
+		_rulesRow.Visible = rules > 0 || _rulesReserve > 0 || _rulesPaused;
+		_rulesPause.Text = _rulesPaused ? "Resume auto" : "Pause auto";
+		_rulesPause.SetPressedNoSignal(_rulesPaused);
+		_reserveLabel.Text = $"keep {_rulesReserve} pts";
+	}
+
+	/// <summary>
 	/// The card sits at the bottom beside the map, and above the key list while that is
 	/// open: the list is as wide as a narrow window.
 	/// </summary>
@@ -526,6 +687,80 @@ public partial class StrategistHud : CanvasLayer
 			: 0f);
 		_card.OffsetTop = bottom;
 		_card.OffsetBottom = bottom;
+		_cardBottom = bottom;
+	}
+
+	/// <summary>
+	/// The squad bar (docs/SQUADS.md §7): eight buttons over the card, each with the squad's
+	/// number, its members on the field, and its standing command and phase. Pinned by its
+	/// bottom-right corner, as the card is, and moved to sit on the card each refresh.
+	/// </summary>
+	private void BuildSquadBar(Control root)
+	{
+		var bar = new HBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+		bar.AddThemeConstantOverride("separation", 4);
+		root.AddChild(bar);
+
+		for (int i = 0; i < _squadButtons.Length; i++)
+		{
+			int squad = i;
+			Button button = NewCardButton(bar, new Vector2(56f, 26f));
+			button.AddThemeFontSizeOverride("font_size", 12);
+			button.TooltipText = $"squad {i + 1}: click selects it, Shift+click adds it, a double click looks at it;"
+				+ $" Ctrl+{i + 1} makes it of the selection, Ctrl+Shift+{i + 1} adds the selection to it";
+			button.Pressed += () => SquadPressed?.Invoke(squad, Input.IsKeyPressed(Key.Shift));
+			_squadButtons[i] = button;
+			_squadShown[i] = (true, -1, SquadCommandKind.None, RosterPhase.None);
+		}
+
+		float right = -Margin - Minimap.SizePixels - Gap;
+		bar.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+		bar.GrowHorizontal = Control.GrowDirection.Begin;
+		bar.GrowVertical = Control.GrowDirection.Begin;
+		bar.OffsetLeft = right;
+		bar.OffsetRight = right;
+		bar.OffsetTop = -Margin;
+		bar.OffsetBottom = -Margin;
+		_squadBar = bar;
+	}
+
+	/// <summary>
+	/// The squad bar from the squads as this peer knows them: shown once any squad has
+	/// anything in it, with an empty squad's button dimmed; on the card when the card is up.
+	/// </summary>
+	private void RefreshSquadBar(UnitManager units)
+	{
+		bool any = false;
+		for (int i = 0; i < _squadButtons.Length; i++)
+		{
+			SquadView view = default;
+			bool has = units != null && units.TrySquad(i, out view);
+			int onField = 0;
+			if (has)
+			{
+				units.TrySquadCentroid(i, out _, out onField);
+			}
+
+			any |= has && view.Members > 0;
+			var shown = (has, onField, view.Kind, view.Phase);
+			if (shown != _squadShown[i])
+			{
+				_squadShown[i] = shown;
+				_squadButtons[i].Text = StrategistCards.SquadLabel(i, onField, view.Kind, view.Phase);
+				_squadButtons[i].Modulate = onField > 0 ? Colors.White : new Color(1f, 1f, 1f, 0.45f);
+			}
+		}
+
+		_squadBar.Visible = any;
+		if (!any)
+		{
+			return;
+		}
+
+		float rootHeight = _squadBar.GetParentControl()?.Size.Y ?? 0f;
+		float bottom = _card.Visible && rootHeight > 0f ? _card.Position.Y - Gap - rootHeight : _cardBottom;
+		_squadBar.OffsetTop = bottom;
+		_squadBar.OffsetBottom = bottom;
 	}
 
 	/// <summary>A structure's name as a person reads it: "sniper tower", not "sniper_tower".</summary>
@@ -687,8 +922,41 @@ public partial class StrategistHud : CanvasLayer
 		for (int i = 0; i < CardUnits.Length; i++)
 		{
 			byte id = CardUnits[i];
-			_cardButtons[i] = NewCardButton(_unitRow, new Vector2(104f, 56f));
+			int cell = i;
+			var unitCell = new VBoxContainer();
+			unitCell.AddThemeConstantOverride("separation", 2);
+			_unitRow.AddChild(unitCell);
+			_unitCells[i] = unitCell;
+
+			_cardButtons[i] = NewCardButton(unitCell, new Vector2(104f, 56f));
 			_cardButtons[i].Pressed += () => BuildPressed?.Invoke(id);
+
+			// The rule row (docs/SQUADS.md §4.4), as wide as the button over it.
+			var strip = new HBoxContainer();
+			strip.AddThemeConstantOverride("separation", 2);
+			unitCell.AddChild(strip);
+
+			_ruleToggles[i] = NewRuleButton(strip, "auto", 38f, toggle: true);
+			_ruleToggles[i].TooltipText = "auto: queue one every so many seconds while the points last;"
+				+ " a click on the button above still queues one";
+			_ruleToggles[i].Pressed += () => ToggleRule(cell);
+
+			_ruleMinus[i] = NewRuleButton(strip, "-", 18f);
+			_ruleMinus[i].TooltipText = "a shorter interval: 5 s, Shift 1 s";
+			_ruleMinus[i].Pressed += () => StepRule(cell, -1);
+
+			_rulePlus[i] = NewRuleButton(strip, "+", 18f);
+			_rulePlus[i].TooltipText = "a longer interval: 5 s, Shift 1 s";
+			_rulePlus[i].Pressed += () => StepRule(cell, 1);
+
+			_ruleSquads[i] = NewRuleButton(strip, "sq -", 24f);
+			_ruleSquads[i].TooltipText = "the squad its units join: none or 1-8; Shift goes back";
+			_ruleSquads[i].Pressed += () => CycleRuleSquad(cell);
+
+			_ruleStatus[i] = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
+			_ruleStatus[i].AddThemeFontSizeOverride("font_size", 11);
+			_ruleStatus[i].AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.78f));
+			unitCell.AddChild(_ruleStatus[i]);
 		}
 
 		_structureRow = NewRow(column);
@@ -760,6 +1028,58 @@ public partial class StrategistHud : CanvasLayer
 		panel.OffsetBottom = -Margin;
 
 		_card = panel;
+	}
+
+	/// <summary>
+	/// The production line's controls (docs/SQUADS.md §4.4), under the economy line: the pause,
+	/// and the reserve the rules may not spend into, with its -/+ (50 points, 10 with Shift).
+	/// </summary>
+	private void BuildRulesRow(Control root)
+	{
+		var row = new HBoxContainer { Position = new Vector2(24f, 112f), Visible = false };
+		row.AddThemeConstantOverride("separation", 4);
+		root.AddChild(row);
+		_rulesRow = row;
+
+		_rulesPause = NewRuleButton(row, "Pause auto", 84f, toggle: true);
+		_rulesPause.TooltipText = "stops every auto rule and keeps their settings";
+		_rulesPause.Pressed += () => ProductionPauseRequested?.Invoke(!_rulesPaused);
+
+		Button less = NewRuleButton(row, "-", 18f);
+		less.TooltipText = "keep fewer points back from the auto rules: 50, Shift 10";
+		less.Pressed += () => ProductionReserveRequested?.Invoke(
+			Math.Max(0, _rulesReserve - ReserveStep(Input.IsKeyPressed(Key.Shift))));
+
+		_reserveLabel = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
+		_reserveLabel.AddThemeFontSizeOverride("font_size", 12);
+		_reserveLabel.AddThemeColorOverride("font_outline_color", Colors.Black);
+		_reserveLabel.AddThemeConstantOverride("outline_size", 4);
+		_reserveLabel.TooltipText = "the auto rules never spend the side's points below this";
+		row.AddChild(_reserveLabel);
+
+		Button more = NewRuleButton(row, "+", 18f);
+		more.TooltipText = "keep more points back from the auto rules: 50, Shift 10";
+		more.Pressed += () => ProductionReserveRequested?.Invoke(
+			Math.Min(ProductionRules.MaxReserve, _rulesReserve + ReserveStep(Input.IsKeyPressed(Key.Shift))));
+	}
+
+	/// <summary>A small card button for a rule row: the card's look, a smaller font and margins.</summary>
+	private static Button NewRuleButton(Control parent, string text, float width, bool toggle = false)
+	{
+		Button button = NewCardButton(parent, new Vector2(width, 20f), toggle);
+		button.Text = text;
+		button.AddThemeFontSizeOverride("font_size", 11);
+		foreach (string state in new[] { "normal", "hover", "disabled", "pressed", "hover_pressed" })
+		{
+			if (button.HasThemeStyleboxOverride(state) && button.GetThemeStylebox(state) is StyleBoxFlat style)
+			{
+				var compact = (StyleBoxFlat)style.Duplicate();
+				compact.SetContentMarginAll(1f);
+				button.AddThemeStyleboxOverride(state, compact);
+			}
+		}
+
+		return button;
 	}
 
 	private static HBoxContainer NewRow(Control parent)

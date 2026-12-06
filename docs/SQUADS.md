@@ -1,7 +1,14 @@
 # Standing production, squads and squad orders — implementation plan
 
-Status: **SQ0, SQ1 and SQ3 built (`dotnet test` only: SQ0's `htn_*` scenarios and `--listen` key
-check are not yet run); SQ2 and SQ4 onwards planned. Decisions SQ-D1 to SQ-D11 are proposals, open to objection (§13).** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
+Status: **SQ0 to SQ4 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
+every 10 s made 12 in 120 s with no rejected order, waited on points and resumed, and a destroyed
+pillbox's rule left both peers' tables. SQ4 run in `--listen` rounds, with the keys sent as input
+events: Ctrl+1 made squad 1 with no unit queued and the camera back at its height; Shift+1 selected
+it, and a second Shift+1 put it in the middle of the screen; a second strategist's bar followed
+the host's Ctrl+2; with a computer strategist in the other chair for 120 s, the `squads` row's
+foreign count stayed 0. SQ0's `htn_*` scenarios are not yet run; SQ5 onwards planned. Decisions
+SQ-D1 to SQ-D11 are proposals, open to objection (§13); SQ-D8's keys and the 0.4 s double press
+are built as proposed.** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
 SDK. It builds on the strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad
 board of [`HTN_BOTS.md`](HTN_BOTS.md) §4.3, the commander's squad domain of HTN_BOTS.md §5.3 and the
 take-the-point drill of [`TACTICS.md`](TACTICS.md) §5.5–§5.6.
