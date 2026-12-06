@@ -6,7 +6,7 @@
   "roster": { "ground": 1, "strategists": 0 },
 
   "seats": [
-    { "id": "pump", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_reload_interrupted.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } }
+    { "id": "pump", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_reload_interrupted.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } }
   ],
 
   "spawns": [

@@ -1290,7 +1290,7 @@ public class ScenarioTests
 		Assert.Equal("rifle", kit.Primary);
 		Assert.Equal(0, kit.Magazines);
 		Assert.Equal(0, kit.Grenades);
-		Assert.Equal("none", kit.Armour);
+		Assert.Equal("light", kit.Armour);
 
 		kit = WithKit("""{ "primary": "none", "magazines": 0, "grenades": 3, "armour": "heavy" }""").Seats[0].Kit;
 		Assert.Equal(("none", 3, "heavy"), (kit.Primary, kit.Grenades, kit.Armour));
@@ -1310,6 +1310,7 @@ public class ScenarioTests
 	[Theory]
 	[InlineData("""{ "primary": "shotgun" }""", "primary")]
 	[InlineData("""{ "armour": "plate" }""", "armour")]
+	[InlineData("""{ "armour": "none" }""", "armour")]
 	[InlineData("""{ "grenades": 4 }""", "pouches")]
 	[InlineData("""{ "magazines": 7, "grenades": 3 }""", "pouches")]
 	[InlineData("""{ "magazines": -1 }""", "pouches")]
@@ -1341,7 +1342,7 @@ public class ScenarioTests
 	public void TheHarnessChecksAKitAgainstTheGamesOwnLimits()
 	{
 		Assert.Equal(Gdpyr.Sim.Loadout.PrimaryNames, ScenarioKit.Primaries);
-		Assert.Equal(Gdpyr.Sim.Loadout.ArmourNames, ScenarioKit.Armours);
+		Assert.Equal(Gdpyr.Sim.ArmourLayers.Names, ScenarioKit.Armours);
 		Assert.Equal(Gdpyr.Sim.Loadout.PouchSlots, ScenarioKit.PouchSlots);
 		Assert.Equal(Gdpyr.Sim.SimConfig.MaxGrenades, ScenarioKit.MaxGrenades);
 
@@ -1349,6 +1350,7 @@ public class ScenarioTests
 		var kit = new Gdpyr.AgentClient.GdpyrKit();
 		Assert.Equal(Gdpyr.Sim.Loadout.DefaultMagazines, kit.Magazines);
 		Assert.Equal(Gdpyr.Sim.Loadout.DefaultGrenades, kit.Grenades);
+		Assert.Equal(Gdpyr.Sim.ArmourLayers.NameOf(Gdpyr.Sim.ArmourLayers.Default), kit.Armour);
 	}
 
 	// ---- a script step's loadout (docs/LOADOUT.md §9) ------------------------------
@@ -1373,7 +1375,7 @@ public class ScenarioTests
 		Assert.Equal("launcher", step.Loadout.Primary);
 		Assert.Equal(3, step.Loadout.Magazines);
 		Assert.Equal(0, step.Loadout.Grenades);
-		Assert.Equal("none", step.Loadout.Armour);
+		Assert.Equal("light", step.Loadout.Armour);
 		Assert.Equal("locker", step.LoadoutWhen);
 
 		// A step with only a kit is not input: the seat holds still while it asks.

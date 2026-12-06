@@ -216,7 +216,7 @@ public static class KitReadouts
 	/// <summary>The default kit's weight on the load bar: the speed line's reference (LR-D19).</summary>
 	public static float DefaultKitKg(PrimaryParts parts) => Loadout.ReferenceKg(parts);
 
-	/// <summary>Where the speed line meets its floor [kg]: 26.2 kg against the default kit's 11.2 (LR-D19).</summary>
+	/// <summary>Where the speed line meets its floor [kg]: 29.2 kg against the default kit's 14.2 (LR-D19, docs/ARMOUR_LAYERS.md §2).</summary>
 	public static float FloorKg(float referenceKg) =>
 		referenceKg + ((1f - Loadout.MinSpeedScale) / Loadout.SpeedPerKg);
 

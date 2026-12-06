@@ -74,7 +74,7 @@ public class LoadoutEditorTests
 	{
 		LoadoutEditor editor = Opened(EditorMode.SavedKit);
 		Assert.Equal("Save", editor.ConfirmLabel);
-		Assert.Equal(EditorOutcome.Edited, editor.ChooseVest(BodyArmourTier.Light));
+		Assert.Equal(EditorOutcome.Edited, editor.ChooseArmour(BodyArmourTier.Medium));
 		Assert.True(editor.IsEnabled(EditorAction.Revert));
 
 		Assert.Equal(EditorOutcome.Save, editor.Apply(EditorAction.Confirm));
@@ -125,7 +125,7 @@ public class LoadoutEditorTests
 		Assert.True(editor.IsEnabled(EditorAction.Close));
 		Assert.True(editor.IsEnabled(EditorAction.NextTab));
 
-		editor.ChooseHelmet(BodyArmourTier.Heavy);
+		editor.ChooseArmour(BodyArmourTier.Heavy);
 		Assert.True(editor.IsEnabled(EditorAction.Revert));
 		Assert.True(editor.IsEnabled(EditorAction.Default));
 		Assert.Equal(EditorOutcome.Edited, editor.Apply(EditorAction.Revert));
@@ -141,7 +141,7 @@ public class LoadoutEditorTests
 	public void LeavingReach_InTakeNow_SwitchesToNextSpawn_AndKeepsTheEdits()
 	{
 		LoadoutEditor editor = Opened(EditorMode.TakeNow);
-		editor.ChooseVest(BodyArmourTier.Medium);
+		editor.ChooseArmour(BodyArmourTier.Medium);
 		LoadoutSelection edited = editor.Kit;
 		Assert.Equal(EditorOutcome.None, editor.Refresh(Situation(locker: InReach)));
 
@@ -620,26 +620,28 @@ public class LoadoutEditorTests
 	{
 		LoadoutEditor editor = Opened();
 		editor.Choose(BuildPart.Receiver, PrimaryBuild.Receiver50);
-		Assert.Equal(11.2f, editor.OpenedReadout.WeightKg, 3);
+		Assert.Equal(14.2f, editor.OpenedReadout.WeightKg, 3);
 		Assert.True(editor.Readout.WeightKg > editor.OpenedReadout.WeightKg);
 	}
 
 	// ---- armour and read-outs -------------------------------------------------------------
 
 	[Fact]
-	public void Armour_HelmetVestAndModules()
+	public void Armour_IsOneOfThreeLayers_EachWornWhole()
 	{
 		LoadoutEditor editor = Opened();
-		Assert.False(editor.CanChooseHelmet(BodyArmourTier.Medium));
-		Assert.False(editor.CanChooseHelmet(BodyArmourTier.Light));
-		Assert.Equal(EditorOutcome.None, editor.ChooseHelmet(BodyArmourTier.Medium));
-		Assert.Equal(EditorOutcome.Edited, editor.ChooseHelmet(BodyArmourTier.Heavy));
-		Assert.Equal(EditorOutcome.Edited, editor.ChooseVest(BodyArmourTier.Heavy));
-		Assert.Equal(EditorOutcome.Edited, editor.ToggleModule(ArmourModules.Legs));
-		Assert.Equal(ArmourModules.Legs, editor.Kit.Modules);
-		Assert.Equal(EditorOutcome.Edited, editor.ToggleModule(ArmourModules.Legs));
-		Assert.Equal(ArmourModules.None, editor.Kit.Modules);
-		Assert.Equal(EditorOutcome.None, editor.ToggleModule(ArmourModules.All));
+		Assert.False(editor.CanChooseArmour(BodyArmourTier.Light));
+		Assert.False(editor.CanChooseArmour(BodyArmourTier.None));
+		Assert.Equal(EditorOutcome.None, editor.ChooseArmour(BodyArmourTier.None));
+
+		Assert.Equal(EditorOutcome.Edited, editor.ChooseArmour(BodyArmourTier.Medium));
+		Assert.Equal((BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Neck | ArmourModules.Groin | ArmourModules.Legs),
+			(editor.Kit.Helmet, editor.Kit.Armour, editor.Kit.Modules));
+		Assert.Equal(EditorOutcome.Edited, editor.ChooseArmour(BodyArmourTier.Heavy));
+		Assert.Equal((BodyArmourTier.Heavy, BodyArmourTier.Heavy, ArmourModules.All),
+			(editor.Kit.Helmet, editor.Kit.Armour, editor.Kit.Modules));
+		Assert.Equal(EditorOutcome.Edited, editor.ChooseArmour(BodyArmourTier.Light));
+		Assert.Equal(Loadout.DefaultKit, editor.Kit);
 	}
 
 	[Fact]
@@ -647,41 +649,66 @@ public class LoadoutEditorTests
 	{
 		LoadoutEditor editor = Opened();
 		KitReadout r = editor.Readout;
-		Assert.Equal(11.2f, r.WeightKg, 3);
+		Assert.Equal(14.2f, r.WeightKg, 3);
 		Assert.Equal(1f, r.SpeedScale);
 		Assert.Equal(5f, r.WalkSpeed);
-		Assert.Equal(8f, r.SprintSpeed);
+
+		// The light layer's sprint, 1.10 of the authored 8 m/s, and its slide: a fifth faster
+		// than the sprint for 1.4 times the authored 1.25 s (docs/ARMOUR_LAYERS.md §4).
+		Assert.Equal(8.8f, r.SprintSpeed, 4);
 		Assert.True(r.CanSlide);
+		Assert.Equal(8.8f * 1.2f * 1.25f * 1.4f, r.SlideMeters, 3);
+		Assert.Equal(Mobility.Of(BodyArmourTier.Light, Catalog.ReferenceEquipmentKg, Catalog.ReferenceEquipmentKg), r.Mobility);
+		Assert.Equal(70, r.Mobility.StaminaDrain);
+		Assert.Equal(858f / 60f, r.SprintSeconds, 4);
 		Assert.Equal(30, r.PrimaryLoaded);
 		Assert.Equal(150, r.PrimaryReserve);
 		Assert.Equal(24, r.PistolReserve);
 		Assert.Equal(3, r.Grenades);
 		Assert.Equal(4, r.HitsToKill.Length);
-		Assert.Equal(4.95, r.HitsToKill[0], 0.01);
+		Assert.Equal(5.28, r.HitsToKill[0], 0.01);
 		Assert.Equal(BodyArmour.ExpectedHitsToKill(Loadout.ArmourOf(editor.Kit), HitRegions.MeasuredSpread, 60f, 3f),
 			r.HitsToKill[2]);
 
-		// A helmet covers the head's 19.3 % of hits.
-		Assert.Equal(0.193f, r.Coverage, 3);
-		Assert.Equal("LOAD 11.2 kg   SPEED 100 %   walk 5.0 · sprint 8.0 m/s · slides", editor.LoadLine);
+		// The helmet and the vest cover the head's 19.3 % of hits and the torso's 11.0 %.
+		Assert.Equal(1335f / 4407f, r.Coverage, 4);
+		Assert.Equal("LOAD 14.2 kg   SPEED 100 %   walk 5.0 · sprint 8.8 m/s · slides · stamina 14.3 s", editor.LoadLine);
 		Assert.Equal("AMMO 30 + 150 · pistol 12 + 24 · 3 grenades", editor.AmmoLine);
 	}
 
 	[Fact]
-	public void AHeavyKit_CannotSlide()
+	public void TheHeavyLayer_OnTheDefaultKit_CannotSlide()
+	{
+		// 28.2 kg leaves 0.72 of the speeds, and the heavy layer's sprint is 0.85 of that:
+		// 8 × 0.72 × 0.85 = 4.9 m/s, under the slide's 6.
+		LoadoutEditor editor = Opened();
+		editor.ChooseArmour(BodyArmourTier.Heavy);
+		Assert.Equal(28.2f, editor.Readout.WeightKg, 3);
+		Assert.Equal(0.72f, editor.Readout.SpeedScale, 4);
+		Assert.Equal(4.896f, editor.Readout.SprintSpeed, 3);
+		Assert.False(editor.Readout.CanSlide);
+		Assert.Equal(0f, editor.Readout.SlideMeters);
+		Assert.Contains("too heavy to slide", editor.LoadLine);
+		Assert.Equal(1f, editor.Readout.Coverage, 4);
+
+		// 160 a tick: 375 ticks of sprint from full.
+		Assert.Equal(160, editor.Readout.Mobility.StaminaDrain);
+		Assert.Equal(6.25f, editor.Readout.SprintSeconds, 4);
+	}
+
+	[Fact]
+	public void TheMediumLayer_OnTheDefaultKit_SlidesAsAuthored()
 	{
 		LoadoutEditor editor = Opened();
-		editor.ChooseHelmet(BodyArmourTier.Heavy);
-		editor.ChooseVest(BodyArmourTier.Heavy);
-		foreach (ArmourModules module in new[] { ArmourModules.Neck, ArmourModules.Arms, ArmourModules.Groin, ArmourModules.Legs })
-		{
-			editor.ToggleModule(module);
-		}
-
-		Assert.False(editor.Readout.CanSlide);
-		Assert.Equal(Loadout.MinSpeedScale, editor.Readout.SpeedScale);
-		Assert.EndsWith("too heavy to slide", editor.LoadLine);
-		Assert.Equal(1f, editor.Readout.Coverage, 4);
+		editor.ChooseArmour(BodyArmourTier.Medium);
+		Assert.Equal(21.0f, editor.Readout.WeightKg, 3);
+		Assert.Equal(0.864f, editor.Readout.SpeedScale, 4);
+		Assert.Equal(6.912f, editor.Readout.SprintSpeed, 3);
+		Assert.True(editor.Readout.CanSlide);
+		Assert.Equal(6.912f * 1.25f, editor.Readout.SlideMeters, 3);
+		Assert.Equal(100, editor.Readout.Mobility.StaminaDrain);
+		Assert.Equal(10f, editor.Readout.SprintSeconds, 4);
+		Assert.Equal(3721f / 4407f, editor.Readout.Coverage, 4);
 	}
 
 	// ---- presets ------------------------------------------------------------------------
@@ -690,7 +717,7 @@ public class LoadoutEditorTests
 	public void Presets_AreStoredAndUsed_AndEachIsValid()
 	{
 		LoadoutEditor editor = Opened(EditorMode.SavedKit);
-		editor.ChooseVest(BodyArmourTier.Medium);
+		editor.ChooseArmour(BodyArmourTier.Medium);
 		Assert.Equal(EditorOutcome.PresetsChanged, editor.StorePreset(2));
 		Assert.Equal(editor.Kit, editor.Presets[2]);
 		Assert.Equal(EditorOutcome.None, editor.StorePreset(2));
@@ -745,11 +772,15 @@ public class LoadoutEditorTests
 						editor.EmptySlot(random.Next(Rig.Slots));
 						break;
 					case 6:
-						editor.ChooseHelmet((BodyArmourTier)random.Next(5));
-						editor.ChooseVest((BodyArmourTier)random.Next(5));
+						editor.ChooseArmour((BodyArmourTier)random.Next(5));
 						break;
 					case 7:
-						editor.ToggleModule((ArmourModules)(1 << random.Next(5)));
+						editor.HoverArmour((BodyArmourTier)random.Next(5));
+						if (editor.Preview is { } worn)
+						{
+							Assert.True(Loadout.IsValid(worn, Parts));
+						}
+
 						break;
 					default:
 						editor.Hover(parts[random.Next(parts.Length)], random.Next(5));

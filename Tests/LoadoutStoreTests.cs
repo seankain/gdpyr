@@ -37,12 +37,62 @@ public class LoadoutStoreTests
 		Assert.Equal(Loadout.DefaultKit, saved.Current);
 		Assert.Equal(new[] { "Rifleman", "Marksman", "Breacher", "Anti-armour" }, saved.Names);
 		Assert.All(saved.Presets, kit => Assert.True(Loadout.IsValid(kit, Parts)));
-		// §4.4's table: 17.7 (the Kit tab's mockup), 13.5, 17.8 and 20.3 kg — the last 20.35,
-		// which the plan's Python prints 20.3 and the screen, rounding halves away, 20.4.
-		Assert.Equal(17.70f, Loadout.WeightKg(saved.Presets[0], Parts), 3);
-		Assert.Equal(13.54f, Loadout.WeightKg(saved.Presets[1], Parts), 3);
-		Assert.Equal(17.816f, Loadout.WeightKg(saved.Presets[2], Parts), 3);
-		Assert.Equal(20.35f, Loadout.WeightKg(saved.Presets[3], Parts), 3);
+
+		// §4.4's kits, each in an armour layer (docs/ARMOUR_LAYERS.md §5): the rifleman and the
+		// anti-armour medium, the marksman light, the breacher heavy.
+		Assert.Equal(new[] { BodyArmourTier.Medium, BodyArmourTier.Light, BodyArmourTier.Heavy, BodyArmourTier.Medium },
+			System.Array.ConvertAll(saved.Presets, kit => ArmourLayers.LayerOf(kit)));
+		Assert.Equal(20.10f, Loadout.WeightKg(saved.Presets[0], Parts), 3);
+		Assert.Equal(15.94f, Loadout.WeightKg(saved.Presets[1], Parts), 3);
+		Assert.Equal(26.416f, Loadout.WeightKg(saved.Presets[2], Parts), 3);
+		Assert.Equal(24.15f, Loadout.WeightKg(saved.Presets[3], Parts), 3);
+	}
+
+	/// <summary>
+	/// A kit is written with its armour layer's name (docs/ARMOUR_LAYERS.md §6), its pieces
+	/// following from it.
+	/// </summary>
+	[Fact]
+	public void AKitsArmour_IsWrittenAsItsLayersName()
+	{
+		Assert.Contains("\"armour\":\"light\"", LoadoutStore.KitText(Loadout.DefaultKit, Parts));
+		Assert.Contains("\"armour\":\"medium\"", LoadoutStore.KitText(LoadoutStore.Seed(0).Kit, Parts));
+		Assert.Contains("\"armour\":\"heavy\"", LoadoutStore.KitText(LoadoutStore.Seed(2).Kit, Parts));
+	}
+
+	/// <summary>
+	/// A file written before the layers names the pieces (docs/ARMOUR_LAYERS.md §6): the kit is
+	/// worn in the layer its vest names — the light layer for no vest — and the note says which
+	/// pieces became which layer.
+	/// </summary>
+	[Theory]
+	[InlineData("{\"helmet\":\"standard\",\"vest\":\"none\",\"modules\":[]}", BodyArmourTier.Light,
+		"armour standard helmet → light")]
+	[InlineData("{\"helmet\":\"standard\",\"vest\":\"medium\",\"modules\":[\"neck\",\"groin\"]}", BodyArmourTier.Medium,
+		"armour standard helmet · medium vest · neck · groin → medium")]
+	[InlineData("{\"helmet\":\"none\",\"vest\":\"heavy\",\"modules\":[]}", BodyArmourTier.Heavy,
+		"armour heavy vest → heavy")]
+	public void AKitWrittenAsPieces_IsWornAsItsVestsLayer_WithANote(string armour, BodyArmourTier layer, string says)
+	{
+		string text = LoadoutStore.KitText(Loadout.DefaultKit, Parts).Replace("\"armour\":\"light\"", $"\"armour\":{armour}");
+		var notes = new List<string>();
+		LoadoutSelection read = LoadoutStore.ReadKit(text, Parts, "the current kit", Loadout.DefaultKit, notes);
+
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, layer), read);
+		Assert.Single(notes);
+		Assert.Contains("the current kit no longer fits the rules and was trimmed", notes[0]);
+		Assert.Contains(says, notes[0]);
+	}
+
+	[Fact]
+	public void AKitThatNamesALayer_ReadsAsIt_WithNoNote()
+	{
+		string text = LoadoutStore.KitText(Loadout.DefaultKit, Parts).Replace("\"armour\":\"light\"", "\"armour\":\"heavy\"");
+		var notes = new List<string>();
+		LoadoutSelection read = LoadoutStore.ReadKit(text, Parts, "the current kit", Loadout.DefaultKit, notes);
+
+		Assert.Empty(notes);
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Heavy), read);
 	}
 
 	[Fact]

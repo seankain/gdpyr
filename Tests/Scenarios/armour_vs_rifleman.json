@@ -6,8 +6,8 @@
   "roster": { "ground": 2, "strategists": 0 },
 
   "seats": [
-    { "id": "bare", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
-    { "id": "heavy", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "heavy", "vest": "heavy", "modules": ["neck", "arms", "groin", "legs"] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+    { "id": "bare", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "heavy", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "heavy", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
   ],
 
   "spawns": [

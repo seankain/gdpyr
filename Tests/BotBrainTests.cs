@@ -244,6 +244,32 @@ public class BotBrainTests
 		Assert.False(fighting.Held(InputButtons.Sprint));
 	}
 
+	/// <summary>
+	/// The stamina meter (docs/ARMOUR_LAYERS.md §3.3): a sprint under way is held until the meter
+	/// is spent, then the key is let go — the walking state needs a fresh press to sprint again —
+	/// and pressed again only once half the meter is back, not at the fifth a sprint needs to
+	/// start, so a winded bot walks a while rather than stuttering.
+	/// </summary>
+	[Theory]
+	[InlineData(true, 1f, true)]
+	[InlineData(true, 0.01f, true)]
+	[InlineData(true, 0f, false)]
+	[InlineData(false, 0f, false)]
+	[InlineData(false, 0.2f, false)]
+	[InlineData(false, 0.49f, false)]
+	[InlineData(false, 0.5f, true)]
+	[InlineData(false, 1f, true)]
+	public void Sprint_IsHeldWhileTheMeterLasts_AndPressedAgainAtHalf(bool sprinting, float stamina, bool held)
+	{
+		var situation = new BotSituation(alive: true, yaw: 0f, pitch: 0f, speed: 4f, hasTarget: false,
+			aimDirection: default, targetDistance: 999f, targetVisible: false, ticksOnTarget: 0, hasDestination: true,
+			moveDirection: Vector3.Forward, destinationDistance: 60f, stuck: false, needsReload: false,
+			stamina: stamina, sprinting: sprinting);
+
+		Assert.Equal(held, BotBrain.Frame(0, BotPeerId, situation, Steady).Held(InputButtons.Sprint));
+		Assert.Equal(0.5f, BotBrain.SprintResumeFraction);
+	}
+
 	[Fact]
 	public void Jump_WhenWedged()
 	{

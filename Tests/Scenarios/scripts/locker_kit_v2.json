@@ -2,9 +2,9 @@
   "repeat": false,
   "steps": [
     {"ticks": 60, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
-    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": [], "loadout": {"kit": {"build": {"platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi"}, "armour": {"helmet": "standard", "vest": "light", "modules": ["neck"]}, "rig": ["primary", "primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "pistol", "pistol"]}, "when": "locker"}},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": [], "loadout": {"kit": {"build": {"platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi"}, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "pistol", "pistol"]}, "when": "locker"}},
     {"ticks": 60, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []},
-    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": [], "loadout": {"kit": {"build": {"platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi"}, "armour": {"helmet": "standard", "vest": "light", "modules": ["neck"]}, "rig": ["primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "grenade", "grenade", "pistol"]}, "when": "locker"}},
+    {"ticks": 8, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": [], "loadout": {"kit": {"build": {"platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi"}, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "grenade", "grenade", "pistol"]}, "when": "locker"}},
     {"ticks": 120, "move": [0, 0], "look": {"dyaw": 0, "dpitch": 0}, "buttons": []}
   ]
 }

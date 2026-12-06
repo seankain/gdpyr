@@ -75,8 +75,8 @@ public sealed class GdpyrKit
 
 	public int Grenades = 3;
 
-	/// <summary>none, light, medium or heavy.</summary>
-	public string Armour = "none";
+	/// <summary>The armour layer: light, medium or heavy (docs/ARMOUR_LAYERS.md §6).</summary>
+	public string Armour = "light";
 
 	/// <summary>
 	/// The kit in its v2 form (docs/LOADOUT_V2.md §9) as a JSON object — <c>{"build": …,

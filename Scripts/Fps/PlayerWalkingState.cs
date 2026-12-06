@@ -24,7 +24,9 @@ public partial class PlayerWalkingState : State
 			return;
 		}
 
-		if (input.JustPressed(InputButtons.Sprint))
+		// A sprint takes a fifth of the stamina meter to start (docs/ARMOUR_LAYERS.md §3.1): a
+		// press with less is a press that does nothing.
+		if (input.JustPressed(InputButtons.Sprint) && Stamina.CanStart(playerController.Stamina))
 		{
 			OnStateTransition("PlayerSprintingState");
 			return;

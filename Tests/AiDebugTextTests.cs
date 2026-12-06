@@ -262,12 +262,12 @@ public class AiDebugTextTests
 		string[] lines = AiDebugText.Header(bot, new AiDebugFrame(), HtnTextStyle.Plain).Split('\n');
 		Assert.Equal("goal Rearm (Resupply) · 1 rearms given up", lines[1]);
 		Assert.Equal("kit 5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 4 mags · 2 grenades"
-			+ " · 2 pistol mags · standard helmet · light vest · rounds 0 + 0 dry · pistol 24 · grenades 1"
+			+ " · 2 pistol mags · light armour · rounds 0 + 0 dry · pistol 24 · grenades 1"
 			+ " · helmet 30 · vest 12", lines[2]);
 	}
 
 	[Fact]
-	public void TheMarksmansKit_SaysItsBuildAndItsCollar()
+	public void TheMarksmansKit_SaysItsBuildAndItsLayer()
 	{
 		var bot = new AiInspect { Ref = AiEntityRef.Player(BotRoster.PeerIdFor(1)) };
 		bot.Add(AiValueKey.Team, (int)Team.GroundForce);
@@ -275,8 +275,30 @@ public class AiDebugTextTests
 		AddKit(bot, kit, 10, 50, 24, 1, Loadout.ArmourOf(kit));
 
 		Assert.Contains("kit .308 · marksman · standard stock · sniper · 10 · 5 mags · 1 grenade · 2 pistol mags"
-			+ " · standard helmet · no vest · neck collar · rounds 10 + 50 · pistol 24 · grenades 1 · helmet 30"
-			+ " · neck collar 20", AiDebugText.Header(bot, new AiDebugFrame(), HtnTextStyle.Plain));
+			+ " · light armour · rounds 10 + 50 · pistol 24 · grenades 1 · helmet 30 · vest 35",
+			AiDebugText.Header(bot, new AiDebugFrame(), HtnTextStyle.Plain));
+	}
+
+	/// <summary>
+	/// A kit in one of the three layers says the layer (docs/ARMOUR_LAYERS.md §2); what is left
+	/// of each piece is still said piece by piece, as a hit wears each down alone.
+	/// </summary>
+	[Theory]
+	[InlineData(BodyArmourTier.Light, "light armour", "helmet 30 · vest 35")]
+	[InlineData(BodyArmourTier.Medium, "medium armour", "helmet 30 · vest 60 · neck collar 20 · groin plate 20 · thigh guards 40")]
+	[InlineData(BodyArmourTier.Heavy, "heavy armour",
+		"helmet 60 · vest 100 · neck collar 20 · arm guards 30 · groin plate 20 · thigh guards 40")]
+	public void AKitInALayer_SaysTheLayer(BodyArmourTier layer, string says, string left)
+	{
+		var bot = new AiInspect { Ref = AiEntityRef.Player(BotRoster.PeerIdFor(0)) };
+		bot.Add(AiValueKey.Team, (int)Team.GroundForce);
+		LoadoutSelection kit = ArmourLayers.Wear(BotKitNames.RoleKit(BotRole.Rifleman), layer);
+		AddKit(bot, kit, 30, 120, 24, 2, Loadout.ArmourOf(kit));
+
+		string header = AiDebugText.Header(bot, new AiDebugFrame(), HtnTextStyle.Plain);
+		Assert.Contains($" · 2 pistol mags · {says} · rounds 30 + 120", header);
+		Assert.Contains(left, header);
+		Assert.DoesNotContain("light vest", header);
 	}
 
 	[Fact]

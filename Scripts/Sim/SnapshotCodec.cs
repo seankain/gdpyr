@@ -58,6 +58,7 @@ public static class SnapshotCodec
 			into[offset + 26] = p.Health;
 			into[offset + 27] = p.Ammo;
 			WriteKit(into[(offset + 28)..], p);
+			WriteStamina(into[(offset + 42)..], p.Stamina);
 			offset += PlayerSnapshot.SizeBytes;
 		}
 		return size;
@@ -96,6 +97,7 @@ public static class SnapshotCodec
 				Ammo = payload[offset + 27],
 			};
 			ReadKit(payload[(offset + 28)..], ref into[i]);
+			into[i].Stamina = ReadStamina(payload[(offset + 42)..]);
 			offset += PlayerSnapshot.SizeBytes;
 		}
 
@@ -128,6 +130,23 @@ public static class SnapshotCodec
 		p.Armour = KitFlags.UnpackArmour(from[6], BinaryPrimitives.ReadUInt32LittleEndian(from[7..]));
 		p.Rig = new Rig(ReadUInt24(from[11..]));
 	}
+
+	/// <summary>The low six bits of byte 44: the meter's rest in ticks, 0 to 60. The top two are reserved, and written clear.</summary>
+	public const byte StaminaRestMask = 0x3F;
+
+	/// <summary>
+	/// Bytes 42–44 of a record v4 (docs/ARMOUR_LAYERS.md §7): what is left of the stamina meter,
+	/// a uint16 of 0 to 60 000, then its rest in ticks in byte 44's low six bits.
+	/// </summary>
+	private static void WriteStamina(Span<byte> into, in StaminaState stamina)
+	{
+		BinaryPrimitives.WriteUInt16LittleEndian(into, (ushort)Math.Clamp(stamina.Amount, 0, Stamina.Full));
+		into[2] = (byte)(Math.Clamp(stamina.Rested, 0, Stamina.RestDelayTicks) & StaminaRestMask);
+	}
+
+	/// <summary>A record's meter; a value past full is full, as a hostile datagram's would be.</summary>
+	private static StaminaState ReadStamina(ReadOnlySpan<byte> from) =>
+		new(BinaryPrimitives.ReadUInt16LittleEndian(from), from[2] & StaminaRestMask);
 
 	private static void WriteUInt24(Span<byte> into, uint value)
 	{

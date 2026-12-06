@@ -91,6 +91,7 @@ public sealed class PlayerCombat
 			Primary = WeaponCatalog.StatsOf(value.Build);
 			LoadKg = WeaponCatalog.WeightOf(value);
 			LoadScale = Sim.Loadout.SpeedScale(LoadKg, WeaponCatalog.ReferenceWeightKg);
+			Mobility = WeaponCatalog.MobilityOf(value);
 		}
 	}
 
@@ -117,6 +118,14 @@ public sealed class PlayerCombat
 	/// tick, on the server and the owning client alike (docs/LOADOUT.md §5.5).
 	/// </summary>
 	public float LoadScale { get; private set; } = 1f;
+
+	/// <summary>
+	/// How this kit lets the player move beyond <see cref="LoadScale"/> (docs/ARMOUR_LAYERS.md
+	/// §4): its armour layer's sprint and slide, and the stamina a tick of sprint drains for the
+	/// layer and the equipment. Changes where the kit does, and is handed to the character before
+	/// every simulated tick, on the server and the owning client alike.
+	/// </summary>
+	public Mobility Mobility { get; private set; } = Mobility.Default;
 
 	/// <summary>The loadout the next spawn will use, as the player has asked for it.</summary>
 	public LoadoutSelection PendingLoadout { get; set; }

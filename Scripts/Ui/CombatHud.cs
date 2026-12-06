@@ -53,7 +53,7 @@ public partial class CombatHud : CanvasLayer
 		AddChild(root);
 
 		// Two lines over the armour doll: the load and the score.
-		_status = NewLabel(root, HorizontalAlignment.Left, new Vector2(24f, -222f), anchorTop: 1f);
+		_status = NewLabel(root, HorizontalAlignment.Left, new Vector2(24f, -238f), anchorTop: 1f);
 		_ammo = NewLabel(root, HorizontalAlignment.Right, new Vector2(-260f, -80f), anchorLeft: 1f, anchorTop: 1f);
 		_round = NewLabel(root, HorizontalAlignment.Center, new Vector2(-160f, 16f), anchorLeft: 0.5f);
 		// Wide enough for the death screen's line of the next spawn's kit (docs/LOADOUT.md §7.3).
@@ -90,7 +90,7 @@ public partial class CombatHud : CanvasLayer
 			Name = "ArmourDoll",
 			AnchorTop = 1f,
 			AnchorBottom = 1f,
-			Position = new Vector2(20f, -172f),
+			Position = new Vector2(20f, -188f),
 		};
 		root.AddChild(_armour);
 		_ammoPanel = new HudAmmoPanel
@@ -144,7 +144,7 @@ public partial class CombatHud : CanvasLayer
 		EditorMode mode = wanted == EditorMode.TakeNow || (wanted == null && inReach) ? EditorMode.TakeNow : EditorMode.NextSpawn;
 		_screen.Open(mode, mode == EditorMode.TakeNow ? combat.Loadout : combat.PendingLoadout, (byte)combat.Team,
 			WeaponCatalog.EditorCatalogFor(combat.Character.AuthoredSpeed("PlayerWalkingState"),
-				combat.Character.AuthoredSpeed("PlayerSprintingState")), inGame: true);
+				combat.Character.AuthoredSpeed("PlayerSprintingState"), combat.Character.AuthoredSlideSeconds()), inGame: true);
 	}
 
 	/// <summary>The locker's answer to the kit the screen asked for (§6.2).</summary>
@@ -359,7 +359,7 @@ public partial class CombatHud : CanvasLayer
 		$"next spawn: {KitName(kit)} · {KitReadouts.Fixed(WeaponCatalog.WeightOf(kit), 1)} kg · "
 		+ $"{KitReadouts.Percent(WeaponCatalog.SpeedScaleOf(kit))} %{(editable ? "   [E] edit" : string.Empty)}";
 
-	/// <summary>What a kit is called: the preset it is, else its build's name and its vest.</summary>
+	/// <summary>What a kit is called: the preset it is, else its build's name and its armour layer.</summary>
 	public static string KitName(in LoadoutSelection kit)
 	{
 		SavedLoadouts saved = LoadoutLibrary.Saved;
@@ -374,8 +374,7 @@ public partial class CombatHud : CanvasLayer
 			}
 		}
 
-		string vest = sane.Armour == BodyArmourTier.None ? "no vest" : $"{Loadout.ArmourNames[(int)sane.Armour]} vest";
-		return $"{KitReadouts.BuildName(sane.Build)} · {vest}";
+		return $"{KitReadouts.BuildName(sane.Build)} · {ArmourLayers.NameOf(ArmourLayers.LayerOf(sane))} armour";
 	}
 
 	/// <summary>

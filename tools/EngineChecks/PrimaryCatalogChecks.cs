@@ -98,8 +98,10 @@ public partial class PrimaryCatalogChecks : Node
 		Fact(Mathf.IsEqualApprox(built.MuzzleVelocity, WeaponCatalog.RoundFor(WeaponCatalog.Rifle).MuzzleVelocity)
 			&& built.RoundDamage == WeaponCatalog.RoundFor(WeaponCatalog.Rifle).Damage,
 			$"default build round {built.MuzzleVelocity} m/s, {built.RoundDamage} = rifle_556");
-		Fact(Mathf.Abs(Loadout.ReferenceKg(WeaponCatalog.Parts) - 11.2f) < 0.005f,
-			$"the default kit weighs {Loadout.ReferenceKg(WeaponCatalog.Parts):0.00} kg (11.2)");
+		Fact(Mathf.Abs(Loadout.ReferenceKg(WeaponCatalog.Parts) - 14.2f) < 0.005f,
+			$"the default kit, in the light armour layer, weighs {Loadout.ReferenceKg(WeaponCatalog.Parts):0.00} kg (14.2)");
+		Fact(Mathf.Abs(WeaponCatalog.ReferenceEquipmentKg - 9.8f) < 0.005f,
+			$"of which its equipment, the stamina drain's reference, is {WeaponCatalog.ReferenceEquipmentKg:0.00} kg (9.8)");
 
 		// D29 (a): the units' rounds are what they were.
 		Fact(WeaponCatalog.Definition(WeaponCatalog.Lmg).Projectile.ResourcePath == "res://Weapons/projectiles/rifle_556.tres"

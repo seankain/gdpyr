@@ -1,0 +1,53 @@
+{
+  "name": "the default kit in each armour layer sprints in a circle until its stamina is spent: light 859 ticks, medium 601, heavy 376; pressed again on tick 965, light's sprint does not start 42 ticks after it emptied and medium's and heavy's do",
+  "seeds": [6, 7],
+  "duration_ticks": 1085,
+  "warmup_ticks": 60,
+  "roster": { "ground": 3, "strategists": 0 },
+
+  "seats": [
+    { "id": "light", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/sprint_until_spent.json",
+      "kit": {
+        "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
+          "optic": "reflex", "magazine": "standard", "mode": "auto" },
+        "armour": "light",
+        "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "medium", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/sprint_until_spent.json",
+      "kit": {
+        "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
+          "optic": "reflex", "magazine": "standard", "mode": "auto" },
+        "armour": "medium",
+        "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "heavy", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/sprint_until_spent.json",
+      "kit": {
+        "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
+          "optic": "reflex", "magazine": "standard", "mode": "auto" },
+        "armour": "heavy",
+        "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+  ],
+
+  "spawns": [
+    { "peer": "light", "at": [-60, 1, 35], "look": [0, 0] },
+    { "peer": "medium", "at": [-50, 1, 35], "look": [0, 0] },
+    { "peer": "heavy", "at": [-40, 1, 35], "look": [0, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "observation.light.self.armour_layer.last", "op": "==", "value": 1 },
+    { "metric": "observation.medium.self.armour_layer.last", "op": "==", "value": 2 },
+    { "metric": "observation.heavy.self.armour_layer.last", "op": "==", "value": 3 },
+    { "metric": "observation.light.self.stamina_drain.last", "op": "==", "value": 70 },
+    { "metric": "observation.medium.self.stamina_drain.last", "op": "==", "value": 100 },
+    { "metric": "observation.heavy.self.stamina_drain.last", "op": "==", "value": 160 },
+    { "metric": "observation.light.self.stamina.min", "op": "==", "value": 0 },
+    { "metric": "observation.medium.self.stamina.min", "op": "==", "value": 0 },
+    { "metric": "observation.heavy.self.stamina.min", "op": "==", "value": 0 },
+    { "metric": "observation.light.self.movement_state.2.sum", "op": "between", "value": [857, 861] },
+    { "metric": "observation.medium.self.movement_state.2.sum", "op": "between", "value": [719, 723] },
+    { "metric": "observation.heavy.self.movement_state.2.sum", "op": "between", "value": [494, 498] },
+    { "metric": "observation.light.self.stamina.last", "op": "==", "value": 25250 },
+    { "metric": "observation.medium.self.stamina.last", "op": "==", "value": 48100 },
+    { "metric": "observation.heavy.self.stamina.last", "op": "==", "value": 40960 }
+  ]
+}

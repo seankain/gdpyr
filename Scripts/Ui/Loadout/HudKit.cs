@@ -10,8 +10,10 @@ namespace Gdpyr.Ui.Loadouts;
 /// The HUD's armour (docs/LOADOUT_V2.md §7.6, #131), replacing <c>vest 60</c>: a small figure
 /// whose regions are drawn by what each piece has left (D62) — its class's colour at two thirds
 /// or more, amber under, red under a third, outlined when spent, dark when uncovered — health
-/// beside it, and each piece's points. Drawn from the player record's armour on a client, so
-/// it moves within a snapshot of a hit.
+/// beside it, the stamina meter under the health (docs/ARMOUR_LAYERS.md §3) with the seconds of
+/// sprint it holds at the kit's drain, and each piece's points. Drawn from the player record's
+/// armour on a client, so it moves within a snapshot of a hit; the meter is the character's own,
+/// predicted on the owning client as its movement is.
 /// </summary>
 public partial class HudArmourPanel : Control
 {
@@ -25,7 +27,7 @@ public partial class HudArmourPanel : Control
 	public HudArmourPanel()
 	{
 		MouseFilter = MouseFilterEnum.Ignore;
-		CustomMinimumSize = new Vector2(268f, 150f);
+		CustomMinimumSize = new Vector2(268f, 166f);
 		Size = CustomMinimumSize;
 	}
 
@@ -38,6 +40,17 @@ public partial class HudArmourPanel : Control
 		ArmourGauge.Spent => LoadoutStyle.Hex("262c28"),
 		_ => LoadoutStyle.Hex("262c28"),
 	};
+
+	/// <summary>
+	/// The stamina bar's colour (docs/ARMOUR_LAYERS.md §3.1): blue while a sprint can start on
+	/// what is left, amber under a fifth, where one cannot, and red when the meter is empty.
+	/// </summary>
+	public static Color StaminaColour(in StaminaState stamina) =>
+		Stamina.IsSpent(stamina) ? LoadoutStyle.Bad : Stamina.CanStart(stamina) ? LoadoutStyle.Info : LoadoutStyle.Accent;
+
+	/// <summary>Seconds of sprint the meter holds at <paramref name="drainPerTick"/>: <c>6.2 s</c>.</summary>
+	public static string StaminaText(in StaminaState stamina, int drainPerTick) =>
+		$"{KitReadouts.Fixed(Stamina.SprintTicks(stamina.Amount, drainPerTick) / (float)SimConfig.TickRate, 1)} s";
 
 	public override void _Draw()
 	{
@@ -67,13 +80,28 @@ public partial class HudArmourPanel : Control
 		DrawRect(new Rect2(x, 38f, barW * health / SimConfig.MaxHealth, 5f),
 			health > SimConfig.MaxHealth / 3 ? LoadoutStyle.Text : LoadoutStyle.Bad);
 
+		// The stamina meter, with a tick where a sprint can start again.
+		if (combat.Character is { } character)
+		{
+			StaminaState stamina = character.Stamina;
+			float meterX = x + 52f;
+			float meterW = barW - 52f - 46f;
+			DrawString(mono, new Vector2(x, 62f), "stamina", HorizontalAlignment.Left, -1, 11, LoadoutStyle.Text);
+			DrawRect(new Rect2(meterX, 55f, meterW, 6f), LoadoutStyle.Panel3);
+			DrawRect(new Rect2(meterX, 55f, meterW * stamina.Fraction, 6f), StaminaColour(stamina));
+			float start = meterX + (meterW * Stamina.MinToStart / Stamina.Full);
+			DrawLine(new Vector2(start, 53f), new Vector2(start, 63f), LoadoutStyle.Muted, 1f);
+			DrawString(mono, new Vector2(right - 44f, 62f), StaminaText(stamina, character.Mobility.StaminaDrain),
+				HorizontalAlignment.Left, -1, 11, LoadoutStyle.Text);
+		}
+
 		for (int i = 0; i < Order.Length; i++)
 		{
 			HitRegion region = Order[i];
 			BodyArmourState piece = armour[region];
 			bool worn = piece.Tier != BodyArmourTier.None;
 			int max = BodyArmour.MaxPoints(region, piece.Tier);
-			float y = 58f + (i * 15f);
+			float y = 76f + (i * 15f);
 			Color ink = worn ? LoadoutStyle.Text : LoadoutStyle.Faint;
 			DrawString(mono, new Vector2(x, y + 4f), Names[i], HorizontalAlignment.Left, -1, 11, ink);
 			float gaugeX = x + 52f;
@@ -144,6 +172,17 @@ public partial class HudAmmoPanel : Control
 			: WeaponCatalog.Parts.PumpStocks[build.Stock].Name;
 		return new[] { mode.ToString().ToUpperInvariant(), sights.ToUpperInvariant() };
 	}
+
+	/// <summary>
+	/// The stamina bar's colour (docs/ARMOUR_LAYERS.md §3.1): blue while a sprint can start on
+	/// what is left, amber under a fifth, where one cannot, and red when the meter is empty.
+	/// </summary>
+	public static Color StaminaColour(in StaminaState stamina) =>
+		Stamina.IsSpent(stamina) ? LoadoutStyle.Bad : Stamina.CanStart(stamina) ? LoadoutStyle.Info : LoadoutStyle.Accent;
+
+	/// <summary>Seconds of sprint the meter holds at <paramref name="drainPerTick"/>: <c>6.2 s</c>.</summary>
+	public static string StaminaText(in StaminaState stamina, int drainPerTick) =>
+		$"{KitReadouts.Fixed(Stamina.SprintTicks(stamina.Amount, drainPerTick) / (float)SimConfig.TickRate, 1)} s";
 
 	public override void _Draw()
 	{

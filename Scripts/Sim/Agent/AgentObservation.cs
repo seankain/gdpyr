@@ -96,6 +96,16 @@ public struct AgentSelfView
 	/// observation names as <c>self.build</c> and <c>self.rig</c>. Not in the vector.
 	/// </summary>
 	public LoadoutSelection Kit;
+
+	/// <summary>
+	/// The stamina meter (docs/ARMOUR_LAYERS.md §3): over <see cref="Stamina.Full"/> the vector's
+	/// <c>kit.stamina</c>; raw, the extras' <c>self.stamina</c>. A sprint starts at a fifth of it
+	/// and ends when it is empty.
+	/// </summary>
+	public StaminaState Stamina;
+
+	/// <summary>What a tick of sprint drains from <see cref="Stamina"/> for this kit: the extras' <c>self.stamina_drain</c>.</summary>
+	public int StaminaDrain;
 }
 
 /// <summary>What the seat is holding.</summary>
@@ -317,8 +327,21 @@ public static class AgentObservation
 			fields.Add(new AgentField($"self.armour.{ArmourNames[i]}.max", at + 2, 1, 0f, KitFlags.MaxArmourPoints));
 		}
 
+		// gdpyr-agent-obs-6 (docs/ARMOUR_LAYERS.md §8): appended, so every extra before them keeps
+		// its offset. The armour layer, the stamina meter and what a tick of sprint drains from it.
+		int after = fields.Count;
+		fields.Add(new AgentField("self.armour_layer", after, 1, (float)BodyArmourTier.Light, (float)BodyArmourTier.Heavy));
+		fields.Add(new AgentField("self.stamina", after + 1, 1, 0f, Sim.Stamina.Full));
+		fields.Add(new AgentField("self.stamina_drain", after + 2, 1, 1f, MaxStaminaDrain));
 		return fields.ToArray();
 	}
+
+	/// <summary>
+	/// The most a tick of sprint can drain: the heavy layer's factor at the equipment's ceiling
+	/// (docs/ARMOUR_LAYERS.md §3.2), where the extras' <c>self.stamina_drain</c> is clamped. A
+	/// property rather than a field: the extras' table, built before any field below it, reads it.
+	/// </summary>
+	public static int MaxStaminaDrain => Sim.Stamina.DrainPerTick(BodyArmourTier.Heavy, float.MaxValue, 0f);
 
 	/// <summary>
 	/// Fields beyond the vector, in raw units rather than normalized (docs/LOADOUT.md
@@ -367,6 +390,9 @@ public static class AgentObservation
 			into[at++] = Math.Clamp(BodyArmour.MaxPoints(ArmourOrder[i], piece.Tier), 0, KitFlags.MaxArmourPoints);
 		}
 
+		into[at++] = (int)ArmourLayers.LayerOf(self.Kit);
+		into[at++] = Math.Clamp(self.Stamina.Amount, 0, Sim.Stamina.Full);
+		into[at++] = Math.Clamp(self.StaminaDrain, 1, MaxStaminaDrain);
 		return ExtraFloats;
 	}
 
@@ -460,6 +486,10 @@ public static class AgentObservation
 			Next("kit.armour.legs", 1, 0f, 1f),
 			Next("kit.load_scale", 1, Loadout.MinSpeedScale / Loadout.MaxSpeedScale, 1f),
 			Next("kit.kick", 1, 0f, 1f),
+
+			// Stamina (docs/ARMOUR_LAYERS.md §8, gdpyr-agent-obs-6): one float after the kit
+			// block, so every float before it keeps the offset obs-5 gave it.
+			Next("kit.stamina", 1, 0f, 1f),
 		};
 	}
 
@@ -600,6 +630,7 @@ public static class AgentObservation
 		into[at++] = Math.Clamp(self.LoadScale, Loadout.MinSpeedScale, Loadout.MaxSpeedScale)
 			/ Loadout.MaxSpeedScale;
 		into[at++] = Math.Clamp(weapon.KickRadians / KickScaleRadians, 0f, 1f);
+		into[at++] = self.Stamina.Fraction;
 
 		return at;
 	}

@@ -217,16 +217,28 @@ public readonly struct BotSituation
 	/// </summary>
 	public readonly bool BurstPause;
 
+	/// <summary>
+	/// What is left of its stamina meter, 0 to 1 (docs/ARMOUR_LAYERS.md §3): the sprint decision
+	/// lets go of the key when it is spent and presses again only once half is back.
+	/// </summary>
+	public readonly float Stamina;
+
+	/// <summary>In the sprint state now: a sprint under way is held until the meter is spent.</summary>
+	public readonly bool Sprinting;
+
 	public BotSituation(bool alive, float yaw, float pitch, float speed, bool hasTarget, Vector3 aimDirection,
 		float targetDistance, bool targetVisible, int ticksOnTarget, bool hasDestination, Vector3 moveDirection,
 		float destinationDistance, bool stuck, bool needsReload, bool semiAutomatic = false, bool holdFire = false,
 		bool keepMoving = false, bool inCover = false, bool reloading = false,
 		Vector3 grenadeAim = default, bool duck = false, int slot = SimConfig.LargeSlot, bool primaryDry = false,
-		bool useDown = false, float kickPitch = 0f, float kickYaw = 0f, bool burstPause = false)
+		bool useDown = false, float kickPitch = 0f, float kickYaw = 0f, bool burstPause = false, float stamina = 1f,
+		bool sprinting = false)
 	{
 		KickPitch = kickPitch;
 		KickYaw = kickYaw;
 		BurstPause = burstPause;
+		Stamina = stamina;
+		Sprinting = sprinting;
 		Alive = alive;
 		Yaw = yaw;
 		Pitch = pitch;
@@ -285,6 +297,13 @@ public static class BotBrain
 
 	/// <summary>Metres past which a bot with nothing to shoot at runs rather than walks.</summary>
 	private const float SprintDistanceMeters = 12f;
+
+	/// <summary>
+	/// The share of its stamina meter a bot that is not sprinting waits for before it presses
+	/// sprint again (docs/ARMOUR_LAYERS.md §3.3): half, so a winded bot walks while the meter
+	/// refills rather than starting a sprint the fifth a press needs would end at once.
+	/// </summary>
+	public const float SprintResumeFraction = 0.5f;
 
 	/// <summary>
 	/// Ticks a bot's tap of the use key is held, and then let go for (docs/GROUND_VEHICLES.md
@@ -528,8 +547,12 @@ public static class BotBrain
 		// Sprint is edge-triggered out of the walking state (PlayerWalkingState), so
 		// it is only held once the character is definitely moving — held from a
 		// standstill, the press happens while idle and the edge is never seen again.
+		// A sprint under way is held until the stamina meter ends it; after that the key is
+		// let go until half the meter is back, so the next press is an edge the walking
+		// state sees with enough to start on (docs/ARMOUR_LAYERS.md §3.3).
 		if (!situation.HasTarget && situation.HasDestination && situation.Speed > SprintMinSpeed
-			&& situation.DestinationDistance > SprintDistanceMeters)
+			&& situation.DestinationDistance > SprintDistanceMeters
+			&& (situation.Sprinting ? situation.Stamina > 0f : situation.Stamina >= SprintResumeFraction))
 		{
 			buttons |= InputButtons.Sprint;
 		}

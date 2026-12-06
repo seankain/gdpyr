@@ -86,13 +86,11 @@ public enum EditorAction : byte
 	PreviousOption,
 	NextOption,
 
-	// The armour on the Kit tab (§7.1, #127): every chip has a key as well as a click.
-	CycleHelmet,
-	CycleVest,
-	ToggleNeck,
-	ToggleArms,
-	ToggleGroin,
-	ToggleLegs,
+	/// <summary>
+	/// The armour on the Kit tab (docs/ARMOUR_LAYERS.md §5): the next layer, light → medium →
+	/// heavy → light. A click on a layer's segment chooses it outright.
+	/// </summary>
+	CycleArmour,
 
 	// The Presets tab (LR-D24, #130): up / down move the focus over the four presets.
 	PresetPrevious,
@@ -215,8 +213,23 @@ public readonly struct KitReadout
 	public float WeightKg { get; init; }
 	public float SpeedScale { get; init; }
 	public float WalkSpeed { get; init; }
+
+	/// <summary>The authored sprint × the weight line × the layer's sprint factor (docs/ARMOUR_LAYERS.md §4.1) [m/s].</summary>
 	public float SprintSpeed { get; init; }
 	public bool CanSlide { get; init; }
+
+	/// <summary>
+	/// How far a slide out of <see cref="SprintSpeed"/> carries [m] (docs/ARMOUR_LAYERS.md §4.2):
+	/// the sprint × the layer's slide boost × the authored slide's seconds × the layer's slide
+	/// length; 0 for a kit too heavy to slide.
+	/// </summary>
+	public float SlideMeters { get; init; }
+
+	/// <summary>The armour layer, and how it lets the kit move (§4): its sprint and slide factors and its stamina drain.</summary>
+	public Mobility Mobility { get; init; }
+
+	/// <summary>Seconds of sprint a full stamina meter lasts at <see cref="Mobility.StaminaDrain"/> (§3).</summary>
+	public float SprintSeconds { get; init; }
 
 	/// <summary>Rounds the primary holds loaded: its magazine or tube; 0 for no primary.</summary>
 	public int PrimaryLoaded { get; init; }
@@ -239,28 +252,39 @@ public readonly struct KitReadout
 public sealed class EditorCatalog
 {
 	public EditorCatalog(PrimaryParts parts, LoadoutSelection defaultKit, float walkSpeed, float sprintSpeed,
-		float slideMinSpeed, ReferenceRound[] rounds, float[] spread = null)
+		float slideMinSpeed, ReferenceRound[] rounds, float[] spread = null, float slideSeconds = PlanSlideSeconds)
 	{
 		Parts = parts ?? throw new ArgumentNullException(nameof(parts));
 		DefaultKit = Loadout.Sanitize(defaultKit, parts);
 		ReferenceKg = Loadout.WeightKg(DefaultKit, parts);
+		ReferenceEquipmentKg = Loadout.EquipmentKg(DefaultKit, parts);
 		WalkSpeed = walkSpeed;
 		SprintSpeed = sprintSpeed;
 		SlideMinSpeed = slideMinSpeed;
+		SlideSeconds = slideSeconds > 0f ? slideSeconds : PlanSlideSeconds;
 		Rounds = rounds ?? Array.Empty<ReferenceRound>();
 		Spread = spread ?? HitRegions.MeasuredSpread.ToArray();
 	}
+
+	/// <summary>The authored slide's length [s]: the scene's <c>sliding</c> animation, 5 s played at 4 (docs/ARMOUR_LAYERS.md §4.2).</summary>
+	public const float PlanSlideSeconds = 1.25f;
 
 	public PrimaryParts Parts { get; }
 	public LoadoutSelection DefaultKit { get; }
 
 	/// <summary>What the default kit weighs: the speed line's reference (LR-D19).</summary>
 	public float ReferenceKg { get; }
+
+	/// <summary>What the default kit's equipment weighs: the stamina drain's reference (docs/ARMOUR_LAYERS.md §3.2).</summary>
+	public float ReferenceEquipmentKg { get; }
 	public float WalkSpeed { get; }
 	public float SprintSpeed { get; }
 
 	/// <summary>A slide needs a sprint faster than this [m/s].</summary>
 	public float SlideMinSpeed { get; }
+
+	/// <summary>How long a slide lasts before the armour layer's <see cref="Mobility.SlideLength"/> [s].</summary>
+	public float SlideSeconds { get; }
 	public ReferenceRound[] Rounds { get; }
 	public float[] Spread { get; }
 
@@ -658,12 +682,7 @@ public sealed class LoadoutEditor
 				Key.F => EditorAction.FillChest,
 				Key.R => EditorAction.DefaultRig,
 				Key.X => EditorAction.EmptyRig,
-				Key.H => EditorAction.CycleHelmet,
-				Key.V => EditorAction.CycleVest,
-				Key.N => EditorAction.ToggleNeck,
-				Key.A => EditorAction.ToggleArms,
-				Key.G => EditorAction.ToggleGroin,
-				Key.T => EditorAction.ToggleLegs,
+				Key.V => EditorAction.CycleArmour,
 				_ => EditorAction.None,
 			};
 		}
@@ -680,25 +699,9 @@ public sealed class LoadoutEditor
 		};
 	}
 
-	/// <summary>The helmet after <paramref name="tier"/>, round the pieces the head has: none, standard, heavy.</summary>
-	public static BodyArmourTier NextHelmet(BodyArmourTier tier) => NextPiece(HitRegion.Head, tier);
-
-	/// <summary>The vest after <paramref name="tier"/>: none, light, medium, heavy, none.</summary>
-	public static BodyArmourTier NextVest(BodyArmourTier tier) => NextPiece(HitRegion.Torso, tier);
-
-	private static BodyArmourTier NextPiece(HitRegion region, BodyArmourTier tier)
-	{
-		for (int step = 1; step <= 4; step++)
-		{
-			var next = (BodyArmourTier)(((int)tier + step) % 4);
-			if (BodyArmour.HasPiece(region, next))
-			{
-				return next;
-			}
-		}
-
-		return BodyArmourTier.None;
-	}
+	/// <summary>The layer after <paramref name="layer"/>: light, medium, heavy, light.</summary>
+	public static BodyArmourTier NextLayer(BodyArmourTier layer) =>
+		ArmourLayers.All[(ArmourLayers.IndexOf(layer) + 1) % ArmourLayers.All.Length];
 
 	/// <summary>Whether an action would do anything now: what the screen greys out.</summary>
 	public bool IsEnabled(EditorAction action)
@@ -728,8 +731,7 @@ public sealed class LoadoutEditor
 			EditorAction.NextPart => PartIndex(FocusedPart) < Parts.Length - 1,
 			EditorAction.PreviousOption => StepOption(-1) >= 0,
 			EditorAction.NextOption => StepOption(+1) >= 0,
-			EditorAction.CycleHelmet or EditorAction.CycleVest or EditorAction.ToggleNeck or EditorAction.ToggleArms
-				or EditorAction.ToggleGroin or EditorAction.ToggleLegs => true,
+			EditorAction.CycleArmour => true,
 			EditorAction.PresetPrevious => PresetFocus > 0,
 			EditorAction.PresetNext => PresetFocus < PresetCount - 1,
 			EditorAction.LoadPreset => _presets[PresetFocus] != kit,
@@ -796,18 +798,8 @@ public sealed class LoadoutEditor
 				return Choose(FocusedPart, StepOption(-1));
 			case EditorAction.NextOption:
 				return Choose(FocusedPart, StepOption(+1));
-			case EditorAction.CycleHelmet:
-				return ChooseHelmet(NextHelmet(Kit.Helmet));
-			case EditorAction.CycleVest:
-				return ChooseVest(NextVest(Kit.Armour));
-			case EditorAction.ToggleNeck:
-				return ToggleModule(ArmourModules.Neck);
-			case EditorAction.ToggleArms:
-				return ToggleModule(ArmourModules.Arms);
-			case EditorAction.ToggleGroin:
-				return ToggleModule(ArmourModules.Groin);
-			case EditorAction.ToggleLegs:
-				return ToggleModule(ArmourModules.Legs);
+			case EditorAction.CycleArmour:
+				return ChooseArmour(NextLayer(ArmourLayers.LayerOf(Kit)));
 			case EditorAction.PresetPrevious:
 				PresetFocus--;
 				return EditorOutcome.Edited;
@@ -866,48 +858,42 @@ public sealed class LoadoutEditor
 		_ => "LOADOUT · WEAPON LOCKER",
 	};
 
-	// ---- armour (§7.1) -----------------------------------------------------------------
+	// ---- armour (docs/ARMOUR_LAYERS.md §5) ---------------------------------------------
 
-	public bool CanChooseHelmet(BodyArmourTier tier) =>
-		IsOpen && BodyArmour.HasPiece(HitRegion.Head, tier) && tier != Kit.Helmet;
+	/// <summary>Whether <paramref name="layer"/> is a layer the kit is not already wearing.</summary>
+	public bool CanChooseArmour(BodyArmourTier layer) =>
+		IsOpen && ArmourLayers.IsLayer(layer) && layer != ArmourLayers.LayerOf(Kit);
 
-	public EditorOutcome ChooseHelmet(BodyArmourTier tier)
+	/// <summary>The kit wearing <paramref name="layer"/>: its helmet, vest and modules, all at once.</summary>
+	public EditorOutcome ChooseArmour(BodyArmourTier layer)
 	{
-		if (!CanChooseHelmet(tier))
+		if (!CanChooseArmour(layer))
 		{
 			return EditorOutcome.None;
 		}
 
-		LoadoutSelection kit = Kit;
-		kit.Helmet = tier;
-		return Edit(kit, null);
+		return Edit(ArmourLayers.Wear(Kit, layer), $"{ArmourLayers.NameOf(layer)} armour");
 	}
 
-	public bool CanChooseVest(BodyArmourTier tier) =>
-		IsOpen && BodyArmour.HasPiece(HitRegion.Torso, tier) && tier != Kit.Armour;
-
-	public EditorOutcome ChooseVest(BodyArmourTier tier)
+	/// <summary>
+	/// The pointer over a layer: the read-outs preview the kit wearing it, as they do a part on
+	/// the bench (<see cref="Hover(BuildPart, int)"/>). The layer the kit wears previews nothing.
+	/// </summary>
+	public EditorOutcome HoverArmour(BodyArmourTier layer)
 	{
-		if (!CanChooseVest(tier))
+		if (!CanChooseArmour(layer))
+		{
+			return ClearHover();
+		}
+
+		LoadoutSelection preview = ArmourLayers.Wear(Kit, layer);
+		if (Preview is { } shown && shown == preview)
 		{
 			return EditorOutcome.None;
 		}
 
-		LoadoutSelection kit = Kit;
-		kit.Armour = tier;
-		return Edit(kit, null);
-	}
-
-	public EditorOutcome ToggleModule(ArmourModules module)
-	{
-		if (!IsOpen || module is not (ArmourModules.Neck or ArmourModules.Arms or ArmourModules.Groin or ArmourModules.Legs))
-		{
-			return EditorOutcome.None;
-		}
-
-		LoadoutSelection kit = Kit;
-		kit.Modules ^= module;
-		return Edit(kit, null);
+		Preview = preview;
+		return EditorOutcome.Edited;
 	}
 
 	// ---- the bench (§7.3, §7.4) --------------------------------------------------------
@@ -1302,12 +1288,14 @@ public sealed class LoadoutEditor
 
 	public PrimaryStats PrimaryStats => PrimaryBuild.Stats(Kit.Build, _catalog.Parts);
 
-	/// <summary>Weight, speed, slide, ammunition and expected hits to kill for <paramref name="kit"/>.</summary>
+	/// <summary>Weight, speed, slide, stamina, ammunition and expected hits to kill for <paramref name="kit"/>.</summary>
 	public KitReadout ReadoutOf(in LoadoutSelection kit)
 	{
 		PrimaryParts parts = _catalog.Parts;
 		float kg = Loadout.WeightKg(kit, parts);
 		float scale = Loadout.SpeedScale(kg, _catalog.ReferenceKg);
+		Mobility mobility = Loadout.MobilityOf(kit, parts, _catalog.ReferenceEquipmentKg);
+		float sprint = _catalog.SprintSpeed * scale * mobility.SprintFactor;
 		ArmourSet armour = Loadout.ArmourOf(kit);
 		float[] spread = _catalog.Spread;
 		var hits = new double[_catalog.Rounds.Length];
@@ -1328,13 +1316,17 @@ public sealed class LoadoutEditor
 			}
 		}
 
+		bool slides = sprint > _catalog.SlideMinSpeed;
 		return new KitReadout
 		{
 			WeightKg = kg,
 			SpeedScale = scale,
 			WalkSpeed = _catalog.WalkSpeed * scale,
-			SprintSpeed = _catalog.SprintSpeed * scale,
-			CanSlide = _catalog.SprintSpeed * scale > _catalog.SlideMinSpeed,
+			SprintSpeed = sprint,
+			CanSlide = slides,
+			SlideMeters = slides ? sprint * mobility.SlideBoost * _catalog.SlideSeconds * mobility.SlideLength : 0f,
+			Mobility = mobility,
+			SprintSeconds = Stamina.SprintTicks(Stamina.Full, mobility.StaminaDrain) / (float)SimConfig.TickRate,
 			PrimaryLoaded = PrimaryBuild.Stats(kit.Build, parts).Capacity,
 			PrimaryReserve = Loadout.PrimaryReserve(kit, parts),
 			PistolReserve = Loadout.PistolReserve(kit),
@@ -1344,14 +1336,14 @@ public sealed class LoadoutEditor
 		};
 	}
 
-	/// <summary><c>LOAD 11.2 kg   SPEED 100 %   walk 5.0 · sprint 8.0 m/s · slides</c>.</summary>
+	/// <summary><c>LOAD 14.2 kg   SPEED 100 %   walk 5.0 · sprint 8.8 m/s · slides · stamina 14.3 s</c>.</summary>
 	public string LoadLine
 	{
 		get
 		{
 			KitReadout r = Readout;
 			return $"LOAD {r.WeightKg:0.0} kg   SPEED {r.SpeedScale * 100f:0} %   walk {r.WalkSpeed:0.0} · sprint "
-				+ $"{r.SprintSpeed:0.0} m/s · {(r.CanSlide ? "slides" : "too heavy to slide")}";
+				+ $"{r.SprintSpeed:0.0} m/s · {(r.CanSlide ? "slides" : "too heavy to slide")} · stamina {r.SprintSeconds:0.0} s";
 		}
 	}
 

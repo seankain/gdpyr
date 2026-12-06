@@ -387,11 +387,11 @@ public static class AgentJson
 
 	/// <summary>
 	/// Reads a kit from a request — the <c>spawn</c> op's <c>kit</c>, a scenario seat's —
-	/// as <c>{"primary":"rifle","magazines":0,"grenades":3,"armour":"none"}</c>
+	/// as <c>{"primary":"rifle","magazines":0,"grenades":3,"armour":"light"}</c>
 	/// (docs/LOADOUT.md §9). A field left out is the default kit's: rifle, five
-	/// magazines, three grenades, no vest. Only the shapes are checked here; whether
-	/// the kit keeps the loadout's rules is <see cref="Loadout.TryParse"/>'s, which is
-	/// handed what this reads.
+	/// magazines, three grenades, the light armour layer (docs/ARMOUR_LAYERS.md §6). Only
+	/// the shapes are checked here; whether the kit keeps the loadout's rules is
+	/// <see cref="Loadout.TryParse"/>'s, which is handed what this reads.
 	/// </summary>
 	public static bool TryReadKit(JsonElement kit, out string primary, out int magazines, out int grenades,
 		out string armour, out string error)
@@ -399,7 +399,7 @@ public static class AgentJson
 		primary = "rifle";
 		magazines = Loadout.DefaultMagazines;
 		grenades = Loadout.DefaultGrenades;
-		armour = Loadout.ArmourNames[0];
+		armour = ArmourLayers.NameOf(ArmourLayers.Default);
 		error = null;
 
 		if (kit.ValueKind != JsonValueKind.Object)
@@ -454,7 +454,8 @@ public static class AgentJson
 
 	/// <summary>
 	/// Whether a kit object is in the v2 form (docs/LOADOUT_V2.md §9): it names a <c>build</c>
-	/// or a <c>rig</c>, or its <c>armour</c> is an object rather than the old form's vest name.
+	/// or a <c>rig</c>, or its <c>armour</c> is an object rather than a layer's name. A kit that
+	/// names only its armour layer is the old form's, which reads it the same.
 	/// </summary>
 	public static bool IsKitV2(JsonElement kit) =>
 		kit.ValueKind == JsonValueKind.Object
@@ -464,16 +465,19 @@ public static class AgentJson
 	/// <summary>
 	/// Reads a kit in the v2 form (docs/LOADOUT_V2.md §9):
 	/// <c>{"build": {"platform": "rifle", "receiver": "308", "barrel": "marksman", "stock": "standard",
-	/// "optic": "sniper", "magazine": "standard", "mode": "semi"}, "armour": {"helmet": "standard",
-	/// "vest": "medium", "modules": ["neck"]}, "rig": ["primary", …, null]}</c>. Each part is named as
-	/// <paramref name="parts"/> names it; a pump takes <c>tube</c> in place of an optic and a
-	/// magazine. What is left out is the default kit's (LR-D10): the default build, or the
-	/// platform's default; a standard helmet, no vest, no modules; the default rig. A rig lists
-	/// up to ten slots, C1 first.
+	/// "optic": "sniper", "magazine": "standard", "mode": "semi"}, "armour": "medium",
+	/// "rig": ["primary", …, null]}</c>. Each part is named as <paramref name="parts"/> names it; a
+	/// pump takes <c>tube</c> in place of an optic and a magazine. The armour is a layer's name —
+	/// light, medium or heavy (docs/ARMOUR_LAYERS.md §6); the pieces object written before the
+	/// layers, <c>{"helmet": "standard", "vest": "medium", "modules": ["neck"]}</c>, still reads,
+	/// as the pieces it names, which the validator then holds to a layer's. What is left out is
+	/// the default kit's (LR-D10): the default build, or the platform's default; the light layer;
+	/// the default rig. A rig lists up to ten slots, C1 first.
 	///
 	/// Only the shape is checked here: a name that is not one, a field that is not a field. A kit
-	/// that breaks a loadout rule — a compact pump barrel over the full tube, five grenades — is
-	/// read as asked, for the validator to refuse with its reason (<see cref="Loadout.Check"/>).
+	/// that breaks a loadout rule — a compact pump barrel over the full tube, five grenades,
+	/// pieces that are no layer's — is read as asked, for the validator to refuse with its reason
+	/// (<see cref="Loadout.Check"/>).
 	/// </summary>
 	public static bool TryReadKitV2(JsonElement kit, PrimaryParts parts, out LoadoutSelection read, out string error)
 	{
@@ -526,20 +530,8 @@ public static class AgentJson
 		ArgumentNullException.ThrowIfNull(parts);
 		WriteBuild(writer, "build", kit.Build, parts);
 
-		writer.WriteStartObject("armour");
-		writer.WriteString("helmet", NameAt(HelmetNames, (int)kit.Helmet) ?? "none");
-		writer.WriteString("vest", NameAt(Loadout.ArmourNames, (int)kit.Armour) ?? "none");
-		writer.WriteStartArray("modules");
-		for (int i = 0; i < ModuleNames.Length; i++)
-		{
-			if (((int)kit.Modules & (1 << i)) != 0)
-			{
-				writer.WriteStringValue(ModuleNames[i]);
-			}
-		}
-
-		writer.WriteEndArray();
-		writer.WriteEndObject();
+		// The layer's name (docs/ARMOUR_LAYERS.md §6): its pieces follow from it.
+		writer.WriteString("armour", ArmourLayers.NameOf(ArmourLayers.LayerOf(kit)));
 
 		writer.WriteStartArray("rig");
 		for (int slot = 0; slot < Rig.Slots; slot++)
@@ -702,11 +694,27 @@ public static class AgentJson
 	private static bool TryReadArmour(JsonElement value, ref LoadoutSelection kit, out string error)
 	{
 		error = null;
+		if (value.ValueKind == JsonValueKind.String)
+		{
+			// A layer by name (docs/ARMOUR_LAYERS.md §6): the whole of the armour.
+			if (!ArmourLayers.TryParse(value.GetString(), out BodyArmourTier layer))
+			{
+				error = $"'kit.armour' is one of {string.Join(", ", ArmourLayers.Names)}, not {value}";
+				return false;
+			}
+
+			kit = ArmourLayers.Wear(kit, layer);
+			return true;
+		}
+
 		if (value.ValueKind != JsonValueKind.Object)
 		{
-			error = "'kit.armour' is an object in the v2 form: {\"helmet\": …, \"vest\": …, \"modules\": […]}";
+			error = $"'kit.armour' is a layer's name, one of {string.Join(", ", ArmourLayers.Names)}";
 			return false;
 		}
+
+		// The pieces, as kits were written before the layers: read as named, and held to a
+		// layer's by the validator.
 
 		foreach (JsonProperty field in value.EnumerateObject())
 		{

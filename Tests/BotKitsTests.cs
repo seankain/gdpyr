@@ -15,12 +15,18 @@ public class BotKitsTests
 
 	private static float Reference => Loadout.ReferenceKg(Parts);
 
+	/// <summary>
+	/// §4.4's role kits, each in an armour layer (docs/ARMOUR_LAYERS.md §5): the rifleman and the
+	/// marksman light, for the sprint and the slide, anti-armour medium. Against the 14.2 kg
+	/// default kit the rifleman is a little quicker, the marksman a little slower and anti-armour
+	/// a fifth slower, and each drains its stamina as its layer and its equipment say.
+	/// </summary>
 	[Theory]
-	[InlineData(BotRole.Rifleman, 4, 2, 2, BodyArmourTier.Light, BodyArmourTier.Light, ArmourModules.None, 13.30f, 0.96f, 120)]
-	[InlineData(BotRole.Marksman, 5, 1, 2, BodyArmourTier.Light, BodyArmourTier.None, ArmourModules.Neck, 13.54f, 0.95f, 50)]
-	[InlineData(BotRole.AntiArmour, 3, 2, 2, BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.None, 20.35f, 0.82f, 6)]
-	public void EachRole_CarriesItsPlannedKit(BotRole role, int spares, int grenades, int pistol, BodyArmourTier helmet,
-		BodyArmourTier vest, ArmourModules modules, float kg, float scale, int spareRounds)
+	[InlineData(BotRole.Rifleman, 4, 2, 2, BodyArmourTier.Light, 13.30f, 1.02f, 120, 67)]
+	[InlineData(BotRole.Marksman, 5, 1, 2, BodyArmourTier.Light, 15.94f, 0.97f, 50, 75)]
+	[InlineData(BotRole.AntiArmour, 3, 2, 2, BodyArmourTier.Medium, 24.15f, 0.80f, 6, 113)]
+	public void EachRole_CarriesItsPlannedKit(BotRole role, int spares, int grenades, int pistol, BodyArmourTier layer,
+		float kg, float scale, int spareRounds, int drain)
 	{
 		LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, role, Loadout.DefaultKit);
 		RigCounts counts = Rig.Counts(kit.Rig, kit.Build);
@@ -29,16 +35,15 @@ public class BotKitsTests
 		Assert.Equal(spares, counts.Primary);
 		Assert.Equal(grenades, counts.Grenades);
 		Assert.Equal(pistol, counts.Pistol);
-		Assert.Equal(helmet, kit.Helmet);
-		Assert.Equal(vest, kit.Armour);
-		Assert.Equal(modules, kit.Modules);
+		Assert.Equal(layer, ArmourLayers.LayerOf(kit));
+		Assert.Equal(ArmourLayers.Wear(kit, layer), kit);
 
-		// §4.4's rows: the weight to 0.005 kg as kit_model.py sums it (the table prints one
-		// decimal: 13.3, 13.5, 20.3), the scale to its two decimals.
+		// The weight to 0.005 kg, the scale to two decimals.
 		float weight = Loadout.WeightKg(kit, Parts);
 		Assert.InRange(weight, kg - 0.005f, kg + 0.005f);
 		Assert.Equal(scale, MathF.Round(Loadout.SpeedScale(weight, Reference), 2), 3);
 		Assert.Equal(spareRounds, Loadout.PrimaryReserve(kit, Parts));
+		Assert.Equal(drain, Loadout.MobilityOf(kit, Parts, Loadout.ReferenceEquipmentKg(Parts)).StaminaDrain);
 
 		// A kit the locker's validator would take as it is, so a bot is never in one a
 		// person could not choose.
@@ -63,7 +68,7 @@ public class BotKitsTests
 	public void TheHeaviestRoleKit_IsAboveTheSpeedFloor()
 	{
 		// docs/LOADOUT.md L4: a scenario whose claims wait on ground bots walking is sized
-		// for the floor, 0.70; anti-armour's 20.3 kg is the slowest a bot is in either.
+		// for the floor, 0.70; anti-armour's 24.2 kg, 0.80, is the slowest a bot is in either.
 		foreach (BotRole role in Enum.GetValues<BotRole>())
 		{
 			LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, role, Loadout.DefaultKit);
@@ -77,14 +82,14 @@ public class BotKitsTests
 	[InlineData(BotRole.AntiArmour)]
 	public void TheDefaultKits_AreTheDefaultKitWithTheRolesBuild(BotRole role)
 	{
-		// What a legacy bot carries (D70 (a)): the default rig, standard helmet and no vest,
-		// the spares converted where they sit — five magazines, or five shell carriers.
+		// What a legacy bot carries (D70 (a)): the default rig and the default kit's light
+		// layer, the spares converted where they sit — five magazines, or five shell carriers.
 		LoadoutSelection kit = BotKitNames.KitFor(BotKits.Default, role, Loadout.DefaultKit);
 
 		Assert.Equal(BotKitNames.BuildOf(role), kit.Build);
 		Assert.Equal(Loadout.DefaultKit.Rig, kit.Rig);
 		Assert.Equal(BodyArmourTier.Light, kit.Helmet);
-		Assert.Equal(BodyArmourTier.None, kit.Armour);
+		Assert.Equal(BodyArmourTier.Light, kit.Armour);
 		Assert.Equal(ArmourModules.None, kit.Modules);
 		Assert.Equal(KitRefusal.None, Loadout.Check(kit, Parts));
 	}
@@ -109,9 +114,8 @@ public class BotKitsTests
 	[Fact]
 	public void EveryRolesKit_IsADifferentTradeFromTheDefault()
 	{
-		// Rifleman and anti-armour wear a vest, the marksman a collar; each carries fewer
-		// spares and grenades than the default rig's eight. Nothing here is the default kit
-		// under another name.
+		// Each carries fewer spares and grenades than the default rig's eight, and anti-armour
+		// wears the medium layer. Nothing here is the default kit under another name.
 		foreach (BotRole role in Enum.GetValues<BotRole>())
 		{
 			LoadoutSelection kit = BotKitNames.KitFor(BotKits.Role, role, Loadout.DefaultKit);

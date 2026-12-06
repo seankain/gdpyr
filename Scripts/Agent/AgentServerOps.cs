@@ -1584,7 +1584,7 @@ public sealed partial class AgentServer
 		writer.WriteString("primary", kit.HasPrimary ? WeaponCatalog.NameOf(kit.Large) : Loadout.PrimaryNames[0]);
 		writer.WriteNumber("magazines", kit.Magazines);
 		writer.WriteNumber("grenades", kit.Grenades);
-		writer.WriteString("armour", Loadout.ArmourNames[(int)kit.Armour]);
+		writer.WriteString("armour", ArmourLayers.NameOf(ArmourLayers.LayerOf(worn)));
 		writer.WriteEndObject();
 
 		writer.WriteStartObject("kit_v2");

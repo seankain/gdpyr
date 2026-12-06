@@ -9,7 +9,7 @@
     { "id": "driver", "team": "ground", "policy": "ground", "step_mul": 4,
       "script": { "repeat": false, "steps": [ { "ticks": 480, "move": [0, -1] } ] } },
     { "id": "passenger", "team": "ground", "policy": "ground", "step_mul": 1,
-      "kit": { "primary": "rifle", "magazines": 5, "grenades": 0, "armour": "none" },
+      "kit": { "primary": "rifle", "magazines": 5, "grenades": 0, "armour": "light" },
       "script": "scripts/passenger_aimed_bursts.json" }
   ],
 

@@ -13,6 +13,9 @@ public partial class PlayerSprintingState : State
 		PlayerAnimation.Play("sprinting", 0.5, 1.0f);
 	}
 
+	/// <summary>The armour layer's sprint (docs/ARMOUR_LAYERS.md §4.1): light 1.10, medium 1.00, heavy 0.85.</summary>
+	protected override float SpeedFactor => playerController.Mobility.SprintFactor;
+
 	public override void Tick(in InputContext input, float dt)
 	{
 		base.Tick(input, dt);
@@ -43,7 +46,9 @@ public partial class PlayerSprintingState : State
 			return;
 		}
 
-		if (input.JustReleased(InputButtons.Sprint))
+		// An empty stamina meter ends the sprint as letting go of the key does
+		// (docs/ARMOUR_LAYERS.md §3.1); a new one takes a fresh press and a fifth of the meter.
+		if (input.JustReleased(InputButtons.Sprint) || Stamina.IsSpent(playerController.Stamina))
 		{
 			OnStateTransition("PlayerIdleState");
 		}

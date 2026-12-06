@@ -11,14 +11,37 @@ namespace Gdpyr.Tests;
 /// </summary>
 public class BodyKitTests
 {
+	/// <summary>The default kit wears the light layer (docs/ARMOUR_LAYERS.md §2): a standard helmet and a light vest.</summary>
 	[Fact]
-	public void TheDefaultKit_WearsAStandardHelmetAndNothingElse()
+	public void TheDefaultKit_WearsTheLightLayer_AStandardHelmetAndALightVest()
 	{
 		BodyKit body = BodyKit.Of(Loadout.DefaultKit);
 
 		Assert.Equal(1, body.ClassOf(BodyPiece.Helmet));
-		Assert.All(BodyKit.Pieces.Where(p => p != BodyPiece.Helmet), p => Assert.Equal(0, body.ClassOf(p)));
+		Assert.Equal(1, body.ClassOf(BodyPiece.Vest));
+		Assert.All(BodyKit.Pieces.Where(p => p is not (BodyPiece.Helmet or BodyPiece.Vest)),
+			p => Assert.Equal(0, body.ClassOf(p)));
 		Assert.Equal(PrimaryBuild.Default.Platform, body.Build.Platform);
+	}
+
+	/// <summary>
+	/// Each layer is drawn as the pieces it is (docs/ARMOUR_LAYERS.md §2): medium adds the
+	/// collar, the groin plate and both thigh guards to a medium vest; heavy is the heavy helmet,
+	/// the heavy vest and every module.
+	/// </summary>
+	[Theory]
+	[InlineData(BodyArmourTier.Light, 1, 1, new BodyPiece[0])]
+	[InlineData(BodyArmourTier.Medium, 1, 2, new[] { BodyPiece.Neck, BodyPiece.Groin, BodyPiece.ThighLeft, BodyPiece.ThighRight })]
+	[InlineData(BodyArmourTier.Heavy, 3, 3, new[] { BodyPiece.Neck, BodyPiece.ArmLeft, BodyPiece.ArmRight, BodyPiece.Groin,
+		BodyPiece.ThighLeft, BodyPiece.ThighRight })]
+	public void EachLayer_IsDrawnAsItsPieces(BodyArmourTier layer, int helmet, int vest, BodyPiece[] modules)
+	{
+		BodyKit body = BodyKit.Of(ArmourLayers.Wear(Loadout.DefaultKit, layer));
+
+		Assert.Equal(helmet, body.ClassOf(BodyPiece.Helmet));
+		Assert.Equal(vest, body.ClassOf(BodyPiece.Vest));
+		Assert.All(BodyKit.Pieces.Where(p => p is not (BodyPiece.Helmet or BodyPiece.Vest)),
+			p => Assert.Equal(modules.Contains(p) ? 1 : 0, body.ClassOf(p)));
 	}
 
 	[Fact]

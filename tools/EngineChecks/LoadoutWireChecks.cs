@@ -61,7 +61,10 @@ public partial class LoadoutWireChecks : Node
 	private StreamWriter _log;
 	private int _watched;
 
-	/// <summary>The kit the client asks for (docs/LOADOUT_V2.md §4.3): what the record has to carry whole.</summary>
+	/// <summary>
+	/// The kit the client asks for (docs/LOADOUT_V2.md §4.3): what the record has to carry whole.
+	/// Its armour is the medium layer (docs/ARMOUR_LAYERS.md §2), which has pieces in five regions.
+	/// </summary>
 	internal static LoadoutSelection AskedKit()
 	{
 		var rig = Rig.Of(2, 0, 0, drums: true);
@@ -71,15 +74,12 @@ public partial class LoadoutWireChecks : Node
 		rig[Rig.W4] = RigItem.Pistol;
 		rig[Rig.W5] = RigItem.Grenade;
 		rig[Rig.W6] = RigItem.Grenade;
-		return new LoadoutSelection
+		return ArmourLayers.Wear(new LoadoutSelection
 		{
 			Build = PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard,
 				PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum, FireMode.Auto),
-			Helmet = BodyArmourTier.Light,
-			Armour = BodyArmourTier.Light,
-			Modules = ArmourModules.Neck,
 			Rig = rig,
-		};
+		}, BodyArmourTier.Medium);
 	}
 
 	public override void _Ready()
@@ -299,9 +299,14 @@ public partial class LoadoutWireChecks : Node
 			$"two drums spare and one loaded: {local.Weapons[SimConfig.LargeSlot].Ammo} + {local.Weapons[SimConfig.LargeSlot].Reserve}");
 		Fact(local.Weapons[SimConfig.SidearmSlot].Reserve == 48, $"four pistol magazines spare: {local.Weapons[SimConfig.SidearmSlot].Reserve}");
 		Fact(local.Grenades.Count == 2, $"two grenades: {local.Grenades.Count}");
-		Fact(local.Armour.Helmet.Tier == BodyArmourTier.Light && local.Armour.Vest.Tier == BodyArmourTier.Light
-			&& local.Armour.Neck.Points == 20 && local.Armour.Legs.Tier == BodyArmourTier.None,
-			$"a standard helmet, a light vest and the collar, full: {local.Armour.Helmet.Points}, {local.Armour.Vest.Points}, {local.Armour.Neck.Points}");
+		Fact(local.Armour.Helmet.Tier == BodyArmourTier.Light && local.Armour.Vest.Tier == BodyArmourTier.Medium
+			&& local.Armour.Vest.Points == 60 && local.Armour.Neck.Points == 20 && local.Armour.Groin.Points == 20
+			&& local.Armour.Legs.Points == 40 && local.Armour.Arms.Tier == BodyArmourTier.None,
+			$"the medium layer — a standard helmet, a medium vest, the collar, the groin plate and the thigh guards — full: "
+			+ $"{local.Armour.Helmet.Points}, {local.Armour.Vest.Points}, {local.Armour.Neck.Points}, {local.Armour.Groin.Points}, {local.Armour.Legs.Points}");
+		Mobility expectedMobility = WeaponCatalog.MobilityOf(asked);
+		Fact(local.Mobility == expectedMobility && local.Mobility.Layer == BodyArmourTier.Medium,
+			$"the medium layer's sprint and stamina drain: {local.Mobility} (expected {expectedMobility})");
 		float expectedScale = Loadout.SpeedScale(Loadout.WeightKg(asked, WeaponCatalog.Parts), WeaponCatalog.ReferenceWeightKg);
 		Fact(Mathf.IsEqualApprox(local.LoadScale, expectedScale) && local.LoadScale < 1f,
 			$"the speed its v2 weight allows: {F(local.LoadKg, "0.00")} kg, {F(local.LoadScale)} (expected {F(expectedScale)})");

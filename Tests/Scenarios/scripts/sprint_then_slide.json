@@ -1,0 +1,9 @@
+{
+  "repeat": false,
+  "steps": [
+    { "ticks": 60, "move": [0, 0], "look": { "dyaw": 0, "dpitch": 0 }, "buttons": [] },
+    { "ticks": 4, "move": [0, -1], "look": { "dyaw": 0, "dpitch": 0 }, "buttons": [] },
+    { "ticks": 90, "move": [0, -1], "look": { "dyaw": 0, "dpitch": 0 }, "buttons": ["sprint"] },
+    { "ticks": 150, "move": [0, -1], "look": { "dyaw": 0, "dpitch": 0 }, "buttons": ["sprint", "crouch"] }
+  ]
+}

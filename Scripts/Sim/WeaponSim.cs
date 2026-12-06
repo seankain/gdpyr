@@ -462,7 +462,11 @@ public struct LoadoutSelection : IEquatable<LoadoutSelection>
 	/// <summary>Pouches holding a hand grenade, and so the grenades a life starts with.</summary>
 	public byte Grenades;
 
-	/// <summary>The vest: v1's single piece of armour, and v2's piece over the torso.</summary>
+	/// <summary>
+	/// The armour layer (docs/ARMOUR_LAYERS.md §2), named by its vest's tier — light, medium
+	/// or heavy — and the vest itself, the piece over the torso. The helmet and the modules
+	/// below are the layer's (<see cref="ArmourLayers.Wear"/>); a kit whose are not is refused.
+	/// </summary>
 	public BodyArmourTier Armour;
 
 	// ---- loadout v2 (docs/LOADOUT_V2.md §4.3, #115) ---------------------------------
@@ -473,10 +477,10 @@ public struct LoadoutSelection : IEquatable<LoadoutSelection>
 	/// <summary>The primary as a build (LR-D2); <see cref="PrimaryBuild.None"/> for no primary.</summary>
 	public PrimaryBuild Build;
 
-	/// <summary>The helmet: none, standard (<see cref="BodyArmourTier.Light"/>) or heavy (LR-D7).</summary>
+	/// <summary>The helmet (LR-D7): standard (<see cref="BodyArmourTier.Light"/>), or heavy for the heavy layer.</summary>
 	public BodyArmourTier Helmet;
 
-	/// <summary>The armour modules worn (LR-D7).</summary>
+	/// <summary>The armour modules worn (LR-D7): the layer's (<see cref="ArmourLayers.ModulesOf"/>).</summary>
 	public ArmourModules Modules;
 
 	/// <summary>The chest rig's ten slots (LR-D11).</summary>

@@ -106,6 +106,24 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	public float MoveSpeedScale { get; set; } = 1f;
 
 	/// <summary>
+	/// How the kit lets this character move beyond <see cref="MoveSpeedScale"/>
+	/// (docs/ARMOUR_LAYERS.md §4): the sprint speed its armour layer allows, how a slide starts
+	/// and how long it lasts, and the stamina a tick of sprint drains. Set by
+	/// <see cref="Net.PlayerManager"/> from <see cref="PlayerCombat.Mobility"/> beside the speed
+	/// scale, immediately before each simulated tick, on the server and the owning client
+	/// alike; a replay uses the current one, as it does the scale.
+	/// </summary>
+	public Mobility Mobility { get; set; } = Mobility.Default;
+
+	/// <summary>
+	/// The stamina meter as the last simulated tick left it (docs/ARMOUR_LAYERS.md §3): drained
+	/// by a moving sprint, held by a slide, refilled after a second of anything else. Captured
+	/// and restored with the body (<see cref="CaptureState"/>), and full at a spawn
+	/// (<see cref="RefillStamina"/>).
+	/// </summary>
+	public StaminaState Stamina => _stamina;
+
+	/// <summary>
 	/// The authoritative (or predicted) position. Not the same as
 	/// <c>GlobalPosition</c>, which carries the decaying visual correction offset.
 	/// </summary>
@@ -128,12 +146,28 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	public float AuthoredSpeed(string state) =>
 		GetNodeOrNull<State>($"PlayerStateMachine/{state}")?.StatePlayerMoveSpeed ?? 0f;
 
+	/// <summary>
+	/// How long the authored slide lasts [s], before the armour layer's
+	/// <see cref="Mobility.SlideLength"/> (docs/ARMOUR_LAYERS.md §4.2): the <c>sliding</c>
+	/// animation's length over the sliding state's play speed, 5 / 4 in the scene. 0 for a
+	/// character without one.
+	/// </summary>
+	public float AuthoredSlideSeconds()
+	{
+		var sliding = GetNodeOrNull<PlayerSlidingState>("PlayerStateMachine/PlayerSlidingState");
+		Animation animation = sliding?.PlayerAnimation?.GetAnimation("sliding");
+		return animation != null && sliding.SlideAnimSpeed > 0f ? (float)animation.Length / sliding.SlideAnimSpeed : 0f;
+	}
+
 	public byte StateId => _stateMachine?.CurrentStateId ?? (byte)0;
 
 	public string StateName => _stateMachine?.CurrentState?.Name ?? string.Empty;
 
 	/// <summary>On a ladder (docs/LADDERS.md §4): what a bot steers by, and what the body is drawn as.</summary>
 	public bool IsClimbing => _stateMachine?.CurrentState is PlayerClimbingState;
+
+	/// <summary>In the sprint state: what a bot holds its sprint by until the stamina meter ends it (docs/ARMOUR_LAYERS.md §3.3).</summary>
+	public bool IsSprinting => _stateMachine?.CurrentState is PlayerSprintingState;
 
 	/// <summary>
 	/// The body this character is drawn as; null on a dedicated server, which draws
@@ -204,6 +238,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	private Vector3 _simPosition;
 	private Vector3 _visualOffset;
 	private ushort _previousButtons;
+	private StaminaState _stamina = StaminaState.Full;
 	private bool _deadPresentation;
 	private bool _corpse;
 	private bool _fogHidden;
@@ -293,17 +328,37 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		// (docs/GROUND_VEHICLES.md §6.3).
 		if (IsSeated)
 		{
+			// A seat is a rest for the legs (docs/ARMOUR_LAYERS.md §3.1).
+			_stamina = Sim.Stamina.Step(_stamina, StaminaUse.Rest, Mobility.StaminaDrain);
 			_previousButtons = frame.Buttons;
 			GlobalPosition = _simPosition + _visualOffset;
 			return;
 		}
 
+		// The meter is stepped by what the tick was spent doing: the state that ran it, not
+		// the one it may have handed over to (docs/ARMOUR_LAYERS.md §3.1).
+		State ran = _stateMachine.CurrentState;
 		_stateMachine.Tick(new InputContext(frame, _previousButtons, dt), dt);
+		_stamina = Sim.Stamina.Step(_stamina, StaminaUseOf(ran, frame), Mobility.StaminaDrain);
 
 		_previousButtons = frame.Buttons;
 		_simPosition = GlobalPosition;
 		GlobalPosition = _simPosition + _visualOffset;
 	}
+
+	/// <summary>
+	/// What a tick in <paramref name="state"/> does to the stamina meter (docs/ARMOUR_LAYERS.md
+	/// §3.1): a sprint with the walk keys down drains it, a slide holds it, anything else rests.
+	/// </summary>
+	public static StaminaUse StaminaUseOf(State state, in InputFrame frame) => state switch
+	{
+		PlayerSprintingState when frame.MoveX != 0 || frame.MoveZ != 0 => StaminaUse.Drain,
+		PlayerSlidingState => StaminaUse.Hold,
+		_ => StaminaUse.Rest,
+	};
+
+	/// <summary>A full meter, rested: what a new life starts with (<see cref="Net.PlayerManager.TeleportToSpawn"/>).</summary>
+	public void RefillStamina() => _stamina = StaminaState.Full;
 
 	/// <summary>
 	/// Moves the character bodily, as a respawn does. Velocity is cleared and the
@@ -540,13 +595,15 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		Yaw = Yaw,
 		Pitch = Pitch,
 		StateId = StateId,
+		Stamina = _stamina,
 		OnFloor = IsOnFloor(),
 	};
 
 	/// <summary>
 	/// Rewinds to an authoritative state before a replay. Position *and* velocity
 	/// are both restored — restoring position alone is the classic source of
-	/// reconciliation drift (docs/NETCODE.md §3.2).
+	/// reconciliation drift (docs/NETCODE.md §3.2) — and so is the stamina meter, which
+	/// decides whether the replayed ticks sprint (docs/ARMOUR_LAYERS.md §7).
 	/// </summary>
 	public void RestoreState(in CharacterState state)
 	{
@@ -555,6 +612,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		Velocity = state.Velocity;
 		ApplyLook(state.Yaw, state.Pitch);
 		_stateMachine.ForceState(state.StateId);
+		_stamina = state.Stamina;
 	}
 
 	/// <summary>

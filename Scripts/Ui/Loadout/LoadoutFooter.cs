@@ -6,10 +6,12 @@ namespace Gdpyr.Ui.Loadouts;
 
 /// <summary>
 /// The screen's footer (§7.1, #127): the load as a bar stacked by weapons, ammunition and
-/// armour, with the default kit (11.2 kg) and the speed floor (26.2 kg) marked; the speed
-/// as a share and as walk and sprint, and whether a slide is possible; the ammunition; the
-/// footer's message (a conversion, a refusal); and the mode's actions. While an option is
-/// hovered or an item dragged it previews the kit that would leave: <c>17.7 → 18.2 kg</c>.
+/// armour, with the default kit (14.2 kg) and the speed floor (29.2 kg) marked; the speed
+/// as a share and as walk and sprint, how far a slide carries or that the kit is too heavy to
+/// slide, and how many seconds of sprint a full stamina meter holds (docs/ARMOUR_LAYERS.md §3);
+/// the ammunition; the footer's message (a conversion, a refusal); and the mode's actions.
+/// While an option is hovered or an item dragged it previews the kit that would leave:
+/// <c>17.7 → 18.2 kg</c>.
 /// </summary>
 public partial class LoadoutFooter : PanelContainer
 {
@@ -23,6 +25,7 @@ public partial class LoadoutFooter : PanelContainer
 	private Label _speedBig;
 	private Label _speedSide;
 	private Label _slide;
+	private Label _stamina;
 	private Label _ammo;
 	private Label _ammoSecond;
 	private Label _status;
@@ -58,6 +61,8 @@ public partial class LoadoutFooter : PanelContainer
 
 	public string SlideText => _slide.Text;
 
+	public string StaminaText => _stamina.Text;
+
 	public string AmmoText => $"{_ammo.Text}\n{_ammoSecond.Text}";
 
 	public string StatusText => _status.Text;
@@ -85,6 +90,7 @@ public partial class LoadoutFooter : PanelContainer
 		_speedBig = LoadoutStyle.Label(speedLine, string.Empty, LoadoutStyle.Text, 22, mono: true);
 		_speedSide = LoadoutStyle.Label(speedLine, string.Empty, LoadoutStyle.Muted, 12, mono: true);
 		_slide = LoadoutStyle.Label(speed, string.Empty, LoadoutStyle.Muted, 11);
+		_stamina = LoadoutStyle.Label(speed, string.Empty, LoadoutStyle.Muted, 11);
 
 		VBoxContainer ammo = Cell(row, 230f);
 		LoadoutStyle.Heading(ammo, "Ammunition");
@@ -170,8 +176,13 @@ public partial class LoadoutFooter : PanelContainer
 			: $"{KitReadouts.Percent(_now.SpeedScale)} %";
 		KitReadout shown = previewing ? _preview : _now;
 		_speedSide.Text = $"{KitReadouts.Fixed(shown.WalkSpeed, 1)} / {KitReadouts.Fixed(shown.SprintSpeed, 1)} m/s";
-		_slide.Text = shown.CanSlide ? "✓ sprint fast enough to slide" : "✗ too heavy to slide";
+		_slide.Text = shown.CanSlide ? $"✓ slides {KitReadouts.Fixed(shown.SlideMeters, 1)} m" : "✗ too heavy to slide";
 		_slide.AddThemeColorOverride("font_color", shown.CanSlide ? LoadoutStyle.Muted : LoadoutStyle.Bad);
+		string seconds = KitReadouts.Fixed(_now.SprintSeconds, 1);
+		string previewSeconds = KitReadouts.Fixed(_preview.SprintSeconds, 1);
+		_stamina.Text = previewing && previewSeconds != seconds
+			? $"stamina {seconds} → {previewSeconds} s of sprint"
+			: $"stamina {seconds} s of sprint";
 
 		LoadoutSelection kit = editor.Kit;
 		string round = PrimaryShortName(kit.Build, parts);

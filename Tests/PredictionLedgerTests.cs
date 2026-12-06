@@ -33,6 +33,51 @@ public class PredictionLedgerTests
 		return ledger;
 	}
 
+	/// <summary>
+	/// The stamina meter is part of the predicted state (docs/ARMOUR_LAYERS.md §7): the server's
+	/// and the client's are whole numbers stepped alike, so one unit apart is a misprediction —
+	/// left alone, the client would end a sprint a tick before or after the server — and the
+	/// unacknowledged ticks are replayed from the server's meter.
+	/// </summary>
+	[Fact]
+	public void AStaminaMeterThatDiffers_IsReplayed_EvenWhenTheBodyAgrees()
+	{
+		var ledger = new PredictionLedger();
+		for (uint tick = 1; tick <= 20; tick++)
+		{
+			CharacterState state = State(tick, Vector3.Zero);
+			state.Stamina = new StaminaState(Stamina.Full - (100 * (int)tick), 0);
+			ledger.Record(tick, InputFrame.Create(tick, 0f, -1f, 0f, 0f, InputButtons.Sprint), state);
+		}
+
+		PlayerSnapshot agrees = Snapshot(10, Vector3.Zero);
+		agrees.Stamina = new StaminaState(Stamina.Full - 1000, 0);
+		Assert.Equal(ReplayAction.InSync, ledger.Decide(agrees).Action);
+		Assert.Equal(0, ledger.Corrections);
+
+		PlayerSnapshot differs = Snapshot(11, Vector3.Zero);
+		differs.Stamina = new StaminaState(Stamina.Full - 1099, 0);
+		ReplayDecision decision = ledger.Decide(differs);
+		Assert.Equal(ReplayAction.Replay, decision.Action);
+		Assert.Equal(12u, decision.FromTick);
+		Assert.Equal(20u, decision.ToTick);
+		Assert.Equal(1, ledger.Corrections);
+
+		// The rest counts too: it decides the tick the meter starts to refill.
+		PlayerSnapshot rested = Snapshot(12, Vector3.Zero);
+		rested.Stamina = new StaminaState(Stamina.Full - 1200, 1);
+		Assert.Equal(ReplayAction.Replay, ledger.Decide(rested).Action);
+		Assert.Equal(2, ledger.Corrections);
+	}
+
+	[Fact]
+	public void TheSnapshotsState_CarriesItsMeter_ForTheReplayToStartFrom()
+	{
+		PlayerSnapshot snapshot = Snapshot(10, Vector3.One);
+		snapshot.Stamina = new StaminaState(4321, 17);
+		Assert.Equal(new StaminaState(4321, 17), snapshot.ToCharacterState().Stamina);
+	}
+
 	[Fact]
 	public void MatchingPrediction_NeedsNoCorrection()
 	{
