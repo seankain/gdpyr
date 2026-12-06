@@ -47,6 +47,35 @@ public enum AgentCommandKind : byte
 
 	/// <summary>Set what the side's new units start with. Lands in <c>ServerAutonomyDefault</c>.</summary>
 	AutonomyDefault = 9,
+
+	/// <summary>
+	/// Set, change or remove a standing production rule (docs/SQUADS.md §4, §9): a unit every
+	/// <see cref="AgentCommand.Seconds"/> at a barracks or, with <see cref="AgentCommand.AtStructure"/>,
+	/// a training structure, its units to <see cref="AgentCommand.Squad"/>. Seconds 0 removes it.
+	/// Lands in <c>ServerSetProduction</c>.
+	/// </summary>
+	Production = 10,
+
+	/// <summary>Stop every rule, keeping their settings, or start them again. Lands in <c>ServerProductionPaused</c>.</summary>
+	ProductionPaused = 11,
+
+	/// <summary>Set the balance below which rules may not spend. Lands in <c>ServerProductionReserve</c>.</summary>
+	ProductionReserve = 12,
+
+	/// <summary>
+	/// Set a squad to the units named, add them to it or take them out (docs/SQUADS.md §5.1).
+	/// Lands in <c>ServerSquadMembers</c>.
+	/// </summary>
+	Squad = 13,
+
+	/// <summary>Empty a squad and drop its command. Lands in <c>ServerDisbandSquad</c>.</summary>
+	Disband = 14,
+
+	/// <summary>
+	/// Give the squads named a command (docs/SQUADS.md §6): a plain order, a Take or an
+	/// Assault. Lands in <c>ServerSquadCommand</c>.
+	/// </summary>
+	SquadOrder = 15,
 }
 
 /// <summary>
@@ -111,6 +140,39 @@ public struct AgentCommand
 	/// <see cref="AgentCommandKind.Autonomy"/> and <see cref="AgentCommandKind.AutonomyDefault"/>.
 	/// </summary>
 	public MicroAutonomy Autonomy;
+
+	/// <summary>A production rule's interval [s]; 0 removes the rule. Only meaningful for <see cref="AgentCommandKind.Production"/>.</summary>
+	public int Seconds;
+
+	/// <summary>
+	/// The squad a production rule's units join, 1–8 as on screen and 0 for none, for
+	/// <see cref="AgentCommandKind.Production"/>; the squad, 0–7 as the roster numbers it, for
+	/// <see cref="AgentCommandKind.Squad"/> and <see cref="AgentCommandKind.Disband"/>. A number
+	/// outside the range is passed on for the server's checks to refuse.
+	/// </summary>
+	public int Squad;
+
+	/// <summary>Pause or resume. Only meaningful for <see cref="AgentCommandKind.ProductionPaused"/>.</summary>
+	public bool Paused;
+
+	/// <summary>The production reserve [points]. Only meaningful for <see cref="AgentCommandKind.ProductionReserve"/>.</summary>
+	public int Points;
+
+	/// <summary>Set, add or remove. Only meaningful for <see cref="AgentCommandKind.Squad"/>.</summary>
+	public RosterMode Mode;
+
+	/// <summary>The squads a <see cref="AgentCommandKind.SquadOrder"/> names, a bit per squad 0–7; 0 names none.</summary>
+	public byte Squads;
+
+	/// <summary>What a <see cref="AgentCommandKind.SquadOrder"/> asks for.</summary>
+	public SquadCommandKind SquadOrder;
+
+	/// <summary>Whether a <see cref="AgentCommandKind.SquadOrder"/> places its staging point, at <see cref="StagingX"/>, <see cref="StagingZ"/>.</summary>
+	public bool Staged;
+
+	public float StagingX;
+
+	public float StagingZ;
 
 	/// <summary>Index into the seat's unit-id buffer, for an order.</summary>
 	public int UnitsOffset;

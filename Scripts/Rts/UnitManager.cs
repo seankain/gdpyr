@@ -1805,8 +1805,11 @@ public partial class UnitManager : Node
 		UnitGoal before = plan.Intent.Goal;
 		_planning.Tick(plan);
 
-		// A unit starting one of the tactics of docs/TACTICS.md §5, for the agent stream.
-		if (plan.Intent.Goal != before && UnitContext.IsTactic(plan.Intent.Goal))
+		// A unit starting one of the tactics of docs/TACTICS.md §5, for the agent stream; and
+		// one waiting for its squad to gather, which a Take or an Assault asks of its members
+		// whatever their micro-autonomy (docs/SQUADS.md §6.2, §9).
+		if (plan.Intent.Goal != before
+			&& (UnitContext.IsTactic(plan.Intent.Goal) || plan.Intent.Goal == UnitGoal.WaitForSquad))
 		{
 			AgentEventBus.Emit(AgentEventKind.UnitTask, tick, unit.UnitId, unit.DefinitionId, (int)plan.Intent.Goal,
 				unit.GlobalPosition.X, unit.GlobalPosition.Z);

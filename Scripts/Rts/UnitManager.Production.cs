@@ -4,6 +4,7 @@ using Gdpyr.Core;
 using Gdpyr.Match;
 using Gdpyr.Net;
 using Gdpyr.Sim;
+using Gdpyr.Sim.Agent;
 using Godot;
 
 namespace Gdpyr.Rts;
@@ -238,10 +239,13 @@ public partial class UnitManager
 			case ProductionVerdict.Set:
 				UnitDefinition definition = UnitCatalog.Definition(kind);
 				uint tick = NetworkManager.Instance?.Tick ?? 0;
-				Production.Set(site, kind, seconds, squad, definition?.Cost ?? 0, definition?.BuildTicks ?? 0,
+				int set = Production.Set(site, kind, seconds, squad, definition?.Cost ?? 0, definition?.BuildTicks ?? 0,
 					senderPeerId, tick);
+				EmitProductionRule(set,
+					existing >= 0 ? AgentEventSchema.ProductionRuleChanged : AgentEventSchema.ProductionRuleSet);
 				break;
 			case ProductionVerdict.Removed:
+				EmitProductionRule(existing, AgentEventSchema.ProductionRuleRemoved, senderPeerId);
 				Production.Remove(existing, ProductionSitesOf());
 				break;
 			default:
@@ -349,14 +353,29 @@ public partial class UnitManager
 				: StructureAt(rule.Site.Index) is { IsDestroyed: false, IsBuilt: true, Trains: true, Team: Team.Strategist };
 			if (!there)
 			{
-				Production.RemoveSite(rule.Site);
+				RemoveProductionSite(rule.Site);
 			}
 		}
 	}
 
 	/// <summary>A structure's queue went with it: so do its rules, before its slot is used again.</summary>
 	private void OnProductionSiteLost(int structureSlot) =>
-		Production.RemoveSite(ProductionSite.Structure(structureSlot));
+		RemoveProductionSite(ProductionSite.Structure(structureSlot));
+
+	/// <summary>Removes every rule at a site that is gone, each with its <c>production_rule</c> record.</summary>
+	private void RemoveProductionSite(ProductionSite site)
+	{
+		for (int r = 0; r < ProductionRules.Capacity; r++)
+		{
+			ProductionRule rule = Production.At(r);
+			if (rule.Active && rule.Site == site)
+			{
+				EmitProductionRule(r, AgentEventSchema.ProductionRuleRemoved);
+			}
+		}
+
+		Production.RemoveSite(site);
+	}
 
 	/// <summary>
 	/// SQ-D4: every rule acts as a person or a policy in a strategist seat. A setter who is no
@@ -375,6 +394,19 @@ public partial class UnitManager
 			if (rule.Active && !IsCommandingPeer(combat, rule.Setter))
 			{
 				int to = CommandingPeerOtherThan(combat, rule.Setter);
+				if (to == 0)
+				{
+					// Removed, with nobody to act as: a record for each before they go.
+					for (int other = r; other < ProductionRules.Capacity; other++)
+					{
+						ProductionRule removed = Production.At(other);
+						if (removed.Active && removed.Setter == rule.Setter)
+						{
+							EmitProductionRule(other, AgentEventSchema.ProductionRuleRemoved);
+						}
+					}
+				}
+
 				Production.HandOver(rule.Setter, to, sites);
 				GD.Print($"[rts] production rules of peer {rule.Setter} "
 					+ (to != 0 ? $"pass to peer {to}" : "are removed: no strategist left to act as")
@@ -400,6 +432,30 @@ public partial class UnitManager
 		}
 
 		return 0;
+	}
+
+	/// <summary>
+	/// A <c>production_rule</c> record (docs/SQUADS.md §9) for rule <paramref name="r"/>, as the
+	/// table has it: the peer it acts as (<paramref name="peer"/> when given, else its setter),
+	/// the site — a barracks' index, a structure's -(slot + 1), as <c>unit_built</c> names one —
+	/// the unit, the interval, the squad and <paramref name="act"/>. Nothing for a rule not there.
+	/// </summary>
+	private void EmitProductionRule(int r, int act, int peer = 0)
+	{
+		if (AgentEventBus.Active == null || r < 0)
+		{
+			return;
+		}
+
+		ProductionRule rule = Production.At(r);
+		if (!rule.Active)
+		{
+			return;
+		}
+
+		int site = rule.Site.Kind == ProductionSiteKind.Barracks ? rule.Site.Index : -(rule.Site.Index + 1);
+		AgentEventBus.Emit(AgentEventKind.ProductionRule, NetworkManager.Instance?.Tick ?? 0,
+			peer != 0 ? peer : rule.Setter, site, rule.Kind, rule.IntervalSeconds, rule.Squad, act);
 	}
 
 	/// <summary>A new round: no rules, and every strategist told so.</summary>
@@ -505,10 +561,19 @@ public partial class UnitManager
 
 		public int CountOfTag(ProductionSite site, byte tag) => QueueOf(site)?.CountOfTag(tag) ?? 0;
 
-		public bool TryQueue(ProductionSite site, byte kind, int setter, byte tag) =>
-			site.Kind == ProductionSiteKind.Barracks
+		/// <summary>The click's own request, as the rule's setter with its tag; a unit queued is a <c>production_rule</c> record.</summary>
+		public bool TryQueue(ProductionSite site, byte kind, int setter, byte tag)
+		{
+			bool queued = site.Kind == ProductionSiteKind.Barracks
 				? _units.ApplyBuild(setter, site.Index, kind, tag)
 				: _units.ApplyTrain(setter, site.Index, kind, tag);
+			if (queued)
+			{
+				_units.EmitProductionRule(ProductionRules.RuleOf(tag), AgentEventSchema.ProductionRuleQueued);
+			}
+
+			return queued;
+		}
 
 		public void Retag(ProductionSite site, byte from, byte to) => QueueOf(site)?.Retag(from, to);
 

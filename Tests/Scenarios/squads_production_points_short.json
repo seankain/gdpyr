@@ -1,0 +1,30 @@
+{
+  "name": "the same rule from a balance of 0, on the baseline income alone, queues a rifleman each time 50 points come in",
+  "bot_ai": "htn",
+  "seeds": [1, 2, 3, 4, 5],
+  "duration_ticks": 7200,
+  "warmup_ticks": 60,
+  "strategist_points": 0,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "idle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 7200, "commands": [
+          { "cmd": "production", "barracks": 0, "unit": "rifleman", "every": 10 }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "peer": "idle", "at": [110, 1, 110], "look": [0, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.round_start.strategist_points.first", "op": "==", "value": 0 },
+    { "metric": "events.node_captured[owner=2].count", "op": "==", "value": 0 },
+    { "metric": "events.unit_built[tier=0,barracks=0].count", "op": "between", "value": [3, 5] }
+  ]
+}

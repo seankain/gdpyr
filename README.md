@@ -33,8 +33,9 @@ dedicated-server authoritative.
   strategist: a barracks or training structure set to queue a unit every N seconds while the
   points last; squads 1–8 that outlive their orders and take a rule's units as reinforcements; and
   squad commands — the plain orders, **Take** a control point and **Assault** a point or a contact —
-  that gather at a staging point before going in, on the commander's squad domain; SQ0–SQ9 planned,
-  nothing built
+  that gather at a staging point before going in, on the commander's squad domain; SQ0–SQ7 and SQ9
+  are built, with what each phase ran and measured; SQ8, fire teams for a person's assault, is
+  optional and not built
 - [`docs/AI_DEBUG.md`](docs/AI_DEBUG.md) — spectating, and the AI debugger: every bot's, unit's
   and commander squad's HTN with the running, planned and paused tasks marked on it, as text, a
   graph and lines in the world
@@ -439,11 +440,24 @@ and folds away the full key list:
 | right-click a technical or a dropship, with units selected | they walk to it and get in, nearest first, up to its seats (four, or eight); the vehicle becomes the selection and waits for them — a dropship in the air comes down to be boarded |
 | `U` | every selected vehicle with anybody aboard lets them out round it, where it is; a dropship lands first |
 | `H`, or the card's **Tactics** button | the selection's tactics ([`docs/TACTICS.md`](docs/TACTICS.md) §5.9). **Auto**, the default: units take cover from where they are fired on and fire back, throw grenades at enemies the side knows are behind cover, heavy gunners suppress where enemies are or were, snipers fire from concealment, pop out and move on, and a move onto a resource node is taken as a squad — to ground, a base of fire, bounds from cover, grenades, the rush — rather than walked into fire. **Direct**: they do what they are told, as before the tactics. The **new units** button beside the points sets what the side's next units start with |
+| `Ctrl`+`1`…`8` · `Ctrl`+`Shift`+`1`…`8` · `Shift`+`1`…`8` | set squad n to the selection · add the selection to it · select it, and pressed again within 0.4 s, centre the camera on it ([`docs/SQUADS.md`](docs/SQUADS.md) §7). The squad bar above the card does the same with clicks |
+| `Y` `N` | arm **Take** for the next right-click, on a node, or **Assault**, on a point or an enemy; pressed again, put it away. With one armed, Shift+right-click places the staging point the squads gather at. A selection that is not whole squads goes into the lowest free squad first |
 | `K`, or the **Keys** button | show or hide the full key list |
 
 Right-clicking an enemy player orders an attack on that player rather than on the ground under
 them. Units are server-simulated and never predicted; the order marker appears immediately and the
 units move a round trip later, which is what an RTS feels like anyway.
+
+**Standing production and squads** ([`docs/SQUADS.md`](docs/SQUADS.md)). Under each unit's button on
+a barracks' or a training structure's card is a rule row — **auto**, an interval (−/+ in 5 s steps,
+1 s with Shift) and a squad — and with it on, the site queues that unit every so many seconds while
+the points last, and the unit joins the squad. The production line has the side's rule count, a
+pause toggle and a reserve the rules leave alone. Squads 1–8 outlive their orders: an order to a
+selection of whole squads is their standing command, which the units a rule sends them carry out
+too, and an order to any other selection detaches the squad members in it. **Take** and **Assault**
+gather first, 60 m short of the target on the side the squad comes from (or where it stands, if it
+is within 72 m), and go in once 80 % of it is within 12 m of that point, or after 30 s. Both
+strategists share the eight squads, and the computer strategist leaves a person's squads alone.
 
 **Control points** ([`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md)) are doors as well as
 income. Put the barracks' rally point on the pad of a node you hold and what it trains comes out at

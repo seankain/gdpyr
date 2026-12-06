@@ -1,0 +1,37 @@
+{
+  "name": "an assault from six riflemen 30-80 m from its staging point: the first there wait for the squad, then it strikes",
+  "bot_ai": "htn",
+  "seeds": [1, 2, 3, 4, 5],
+  "duration_ticks": 3600,
+  "warmup_ticks": 60,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "idle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 3600, "commands": [
+          { "cmd": "squad_order", "squads": [1], "kind": "assault", "target": [0, -35], "staging": [0, -70] }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "peer": "idle", "at": [110, 1, 110], "look": [0, 0] },
+    { "unit": "infantry", "id": "a1", "team": "strategist", "at": [30, 0.5, -70], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "a2", "team": "strategist", "at": [-40, 0.5, -72], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "a3", "team": "strategist", "at": [0, 0.5, -112], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "a4", "team": "strategist", "at": [50, 0.5, -66], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "a5", "team": "strategist", "at": [-60, 0.5, -74], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "a6", "team": "strategist", "at": [75, 0.5, -90], "order": "none", "squad": 1 }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.squad_command[command=7,phase=1].count", "op": ">=", "value": 1 },
+    { "metric": "events.squad_command[command=7,phase=1].seconds.first", "op": "==", "value": 0 },
+    { "metric": "events.squad_command[command=7,phase=2].count", "op": ">=", "value": 1 },
+    { "metric": "events.squad_command[command=7,phase=2].seconds.first", "op": "between", "value": [0.1, 30.5] },
+    { "metric": "events.unit_task[goal=5].count", "op": ">=", "value": 1 }
+  ]
+}

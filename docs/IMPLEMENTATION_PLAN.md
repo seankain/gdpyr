@@ -708,7 +708,7 @@ cloud VM, every process on one machine. Nothing has run on the box or under its 
 machines, or been looked at by a person: the editor's screen, the menu's line while a map arrives,
 and a player dropped when their server leaves for another map.
 
-### M14 — Standing production, squads and squad orders (~12.5 days, 14 with fire teams) *planned; nothing built*
+### M14 — Standing production, squads and squad orders (~12.5 days, 14 with fire teams) *built: SQ0–SQ7 and SQ9; SQ8, the optional fire teams, not built*
 
 A strategist sets a barracks or a training structure to queue a given unit every N seconds while the
 points last, with a side-wide pause and a reserve the rules may not spend below. Units are put in
@@ -717,8 +717,27 @@ as reinforcements. A squad, or several together, is given a plain order as its s
 told to **Take** a control point or **Assault** a point or a contact. Both gather at a staging point
 and strike together, on the computer strategist's squad domain; an assault that is done holds the
 point. Every request goes through the checks a click does, and nothing is added to the unit
-snapshot, the order kinds or the agent observation. The design, decisions (SQ-D1–SQ-D11) and phases
+snapshot, the order kinds or the agent observation. The design, decisions (SQ-D1–SQ-D19) and phases
 (SQ0–SQ9) are [`SQUADS.md`](SQUADS.md).
+
+Built: the prerequisites, with no change in the computer strategist — the digit keys matched
+exactly, `StagingRules`, `SquadIntents` and the board at 16 slots (SQ0); standing production
+engine-free, and the build queue's tag (SQ1); production on the server, its three requests,
+`ServerProductionState` and the card's rule row (SQ2); the squad roster engine-free (SQ3); squads on
+the server, the claim that keeps the computer strategist off a person's squad, the keys, the squad
+bar and the minimap's numbers (SQ4); plain orders as a squad's standing command, the detach, and
+reinforcement by rule (SQ5); Take and Assault on the commander's squad domain, gathering at a
+computed or placed staging point and striking at 80 % or after 30 s (SQ6); the agent API's commands,
+ops and events, the harness and five `squads_*` scenarios (SQ7); and the measurements and the
+documents (SQ9). Each phase in SQUADS.md §11 says what it ran: `dotnet test` at 5,126, a named test
+failing when each guard is removed, `--listen` rounds with the keys sent as input events,
+`scripts/squad-take-checks.sh` (31 of 31 facts) and the five scenarios on seeds 1–5, on Godot 4.6
+.NET on four cores of a cloud VM. SQ9 measured the cost against the same units on the same nodes
+without squads: about 0.1 ms a tick for eight squads of eight on Take, executor included; the drill
+took 0.042 ms a tick with all 16 board slots drilling, so its stagger stays at 10 ticks; and
+`ServerSquadState` at 36 B/s to a strategist peer, 337 B at the largest. Not built: SQ8, the fire
+teams for a person's assault (SQUADS.md §11 SQ8 says why). Nothing has been looked at by a person at
+a display.
 
 **Total: ~29–37 engineering days to end of M8.**
 

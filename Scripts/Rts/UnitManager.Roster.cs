@@ -4,6 +4,7 @@ using Gdpyr.Bots;
 using Gdpyr.Match;
 using Gdpyr.Net;
 using Gdpyr.Sim;
+using Gdpyr.Sim.Agent;
 using Gdpyr.Sim.Htn;
 using Godot;
 
@@ -84,6 +85,9 @@ public partial class UnitManager
 	private readonly ushort[] _squadStrikers = new ushort[SimConfig.MaxUnits];
 	private readonly int[] _squadBatch = new int[SimConfig.MaxUnits];
 	private readonly Vector3[] _runningAttackPoints = new Vector3[SquadRoster.SquadCount];
+
+	// What each squad's last squad_command record said (docs/SQUADS.md §9).
+	private readonly SquadReport[] _squadReported = new SquadReport[SquadRoster.SquadCount];
 
 	private readonly Dictionary<int, uint> _squadSent = new();
 	private byte[] _squadPayload;
@@ -302,6 +306,35 @@ public partial class UnitManager
 		}
 	}
 
+	/// <summary>
+	/// A scenario's unit spawned into a squad (docs/AGENT_API.md §9.1, docs/SQUADS.md §9): it
+	/// joins squad <paramref name="squad"/> (0–7) as <paramref name="peer"/>, the strategist seat
+	/// it answers to, who owns the squad from now when nobody did. Harness-only, as the rest of
+	/// the spawn op is: a policy forms squads with the <c>squad</c> command. Null, or why not.
+	/// </summary>
+	public string ServerJoinPlacedSquad(ushort unitId, int squad, int peer)
+	{
+		if (!SquadRoster.IsSquad(squad))
+		{
+			return $"squad {squad + 1} is not one of 1-{SquadRoster.SquadCount}";
+		}
+
+		Unit unit = Find(unitId);
+		if (unit == null || unit.Team != Team.Strategist)
+		{
+			return $"unit {unitId} is not one of the strategist side's";
+		}
+
+		if (unit.IsAircraft)
+		{
+			return "an aircraft is in no squad (docs/SQUADS.md §5.1)";
+		}
+
+		return Roster.Join(squad, new RosterUnit(unitId), peer, NetworkManager.Instance?.Tick ?? 0)
+			? null
+			: "the roster is full";
+	}
+
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ClientSquadMembers(byte squad, byte mode, int[] unitIds)
@@ -443,13 +476,14 @@ public partial class UnitManager
 			StagingPoint = staging,
 			HasStaging = staged,
 		};
-		int count = Roster.Command(squads, command, senderPeerId, NetworkManager.Instance?.Tick ?? 0,
-			_commandMembers);
+		uint tick = NetworkManager.Instance?.Tick ?? 0;
+		int count = Roster.Command(squads, command, senderPeerId, tick, _commandMembers);
 		for (int i = 0; i < count; i++)
 		{
 			_commandIds[i] = _commandMembers[i];
 		}
 
+		EmitSquadCommands(squads, (SquadCommandKind)kind, target, tick);
 		if (count > 0)
 		{
 			ApplyOrder(senderPeerId, _commandIds.AsSpan(0, count), kind, target, targetOwnerId, squadOrder: true);
@@ -536,8 +570,10 @@ public partial class UnitManager
 			StagingChosen = staged,
 			Phase = RosterPhase.Gathering,
 		};
-		Roster.Command(squads, command, senderPeerId, NetworkManager.Instance?.Tick ?? 0, _commandMembers);
+		uint tick = NetworkManager.Instance?.Tick ?? 0;
+		Roster.Command(squads, command, senderPeerId, tick, _commandMembers);
 		PlannedSquadCommands++;
+		EmitSquadCommands(squads, kind, attack, tick);
 	}
 
 	/// <summary>The resource node whose capture pad covers <paramref name="point"/> (§6.2), or null.</summary>
@@ -616,6 +652,8 @@ public partial class UnitManager
 		{
 			RunSquadCommands(tick, combat);
 		}
+
+		ReportSquadPhases(tick);
 	}
 
 	/// <summary>A squad whose owner is no longer a person or a policy in a strategist seat passes to the other (§5.1).</summary>
@@ -791,13 +829,111 @@ public partial class UnitManager
 			ForeignSquadOrders++;
 		}
 
+		int foreign = Roster.At(squad).ForeignOrders;
 		Roster.Detach(unitId, senderPeerId);
+		if (Roster.At(squad).ForeignOrders > foreign)
+		{
+			EmitSquadCommand(squad, NetworkManager.Instance?.Tick ?? 0);
+		}
+	}
+
+	// ---- the agent stream ---------------------------------------------------
+
+	/// <summary>
+	/// A <c>squad_command</c> record (docs/SQUADS.md §9) for every squad a command was just
+	/// given to: <paramref name="kind"/> as given, so that a stop, which the roster does not
+	/// keep, is a record of one, at <paramref name="point"/>, its target.
+	/// </summary>
+	private void EmitSquadCommands(byte squads, SquadCommandKind kind, Vector3 point, uint tick)
+	{
+		if (AgentEventBus.Active == null)
+		{
+			return;
+		}
+
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			if (!SquadRoster.Names(squads, s))
+			{
+				continue;
+			}
+
+			if (kind == SquadCommandKind.Stop)
+			{
+				RosterSquad squad = Roster.At(s);
+				AgentEventBus.Emit(AgentEventKind.SquadCommand, tick, squad.Owner, s + 1, (int)kind, point.X, point.Z,
+					0f, (int)RosterPhase.None, squad.Members, squad.ForeignOrders);
+				_squadReported[s] = default;
+				continue;
+			}
+
+			EmitSquadCommand(s, tick);
+		}
+	}
+
+	/// <summary>
+	/// A <c>squad_command</c> record for squad <paramref name="squad"/> as the roster has it:
+	/// its owner, its command and phase, where the phase's order points — a Take's or an
+	/// Assault's staging point while it gathers, else its target — the seconds since the command
+	/// was given, its members and its foreign orders since then.
+	/// </summary>
+	private void EmitSquadCommand(int squad, uint tick)
+	{
+		if (AgentEventBus.Active == null || !SquadRoster.IsSquad(squad))
+		{
+			return;
+		}
+
+		RosterSquad state = Roster.At(squad);
+		RosterCommand command = state.Command;
+		Vector3 point = command.Phase == RosterPhase.Gathering && command.HasStaging
+			? command.StagingPoint
+			: command.Target;
+		float seconds = command.Kind != SquadCommandKind.None && tick >= command.Tick
+			? (tick - command.Tick) / (float)SimConfig.TickRate
+			: 0f;
+		AgentEventBus.Emit(AgentEventKind.SquadCommand, tick, state.Owner, squad + 1, (int)command.Kind, point.X,
+			point.Z, seconds, (int)command.Phase, state.Members, state.ForeignOrders);
+		_squadReported[squad] = new SquadReport { Tick = command.Tick, Kind = command.Kind, Phase = command.Phase };
+	}
+
+	/// <summary>
+	/// After the executor's decisions: a record for every squad whose Take or Assault changed
+	/// phase since its last one — gathering to striking, striking to holding, an Assault done.
+	/// A command given since then had its own record when it was given.
+	/// </summary>
+	private void ReportSquadPhases(uint tick)
+	{
+		if (AgentEventBus.Active == null)
+		{
+			return;
+		}
+
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			RosterCommand command = Roster.At(s).Command;
+			SquadReport reported = _squadReported[s];
+			if (command.Kind != SquadCommandKind.None && command.Kind == reported.Kind && command.Tick == reported.Tick
+				&& command.Phase != reported.Phase)
+			{
+				EmitSquadCommand(s, tick);
+			}
+		}
+	}
+
+	/// <summary>What the last <c>squad_command</c> record of a squad said, so a phase change is told once.</summary>
+	private struct SquadReport
+	{
+		public uint Tick;
+		public SquadCommandKind Kind;
+		public RosterPhase Phase;
 	}
 
 	/// <summary>A new round: no squads, and every strategist told so.</summary>
 	private void ResetRoster()
 	{
 		Roster.Clear();
+		Array.Clear(_squadReported);
 		_squadCommands?.Clear();
 		ForeignSquadOrders = 0;
 		PlannedSquadCommands = 0;

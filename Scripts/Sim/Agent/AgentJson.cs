@@ -139,6 +139,29 @@ public static class AgentJson
 			writer.WriteStringValue(name);
 		}
 		writer.WriteEndArray();
+
+		// The side's squads and their commands (docs/SQUADS.md §9): a squad_order's kinds, a
+		// squad command's modes, and the phases a squad_command record and list_squads name by
+		// number, each the index in its list (a kind's number is its index plus one).
+		writer.WriteStartArray("squad_orders");
+		foreach (string name in SquadOrderNames)
+		{
+			writer.WriteStringValue(name);
+		}
+		writer.WriteEndArray();
+		writer.WriteStartArray("squad_modes");
+		foreach (string name in SquadModeNames)
+		{
+			writer.WriteStringValue(name);
+		}
+		writer.WriteEndArray();
+		writer.WriteStartArray("squad_phases");
+		foreach (string name in SquadPhaseNames)
+		{
+			writer.WriteStringValue(name);
+		}
+		writer.WriteEndArray();
+		writer.WriteNumber("squads", SquadRoster.SquadCount);
 		writer.WriteNumber("max_commands", AgentCommandList.MaxCommands);
 		writer.WriteEndObject();
 
@@ -192,9 +215,59 @@ public static class AgentJson
 		"x", "z", "visible", "ticks_since_seen", "is_player", "is_strategist",
 	};
 
-	/// <summary>Every command a strategist seat may name (docs/AGENT_API.md §7.4).</summary>
+	/// <summary>
+	/// Every command a strategist seat may name (docs/AGENT_API.md §7.4): since squads, standing
+	/// production and the side's squads too (docs/SQUADS.md §9), appended.
+	/// </summary>
 	public static readonly string[] CommandNames =
-		{ "order", "build", "cancel", "rally", "noop", "construct", "embark", "unload", "autonomy", "autonomy_default" };
+	{
+		"order", "build", "cancel", "rally", "noop", "construct", "embark", "unload", "autonomy", "autonomy_default",
+		"production", "production_paused", "production_reserve", "squad", "disband", "squad_order",
+	};
+
+	/// <summary>
+	/// The kinds a <c>squad_order</c> command may name (docs/SQUADS.md §6, §9): name <c>i</c> is
+	/// <see cref="SquadCommandKind"/> <c>i + 1</c>, the number a <c>squad_command</c> record and
+	/// <c>list_squads</c> carry. The five plain orders share <see cref="OrderKind"/>'s numbers.
+	/// </summary>
+	public static readonly string[] SquadOrderNames =
+		{ "move", "attack", "patrol", "defend", "stop", "take", "assault" };
+
+	/// <summary>What a <c>squad</c> command's <c>mode</c> may be, by <see cref="RosterMode"/>'s number.</summary>
+	public static readonly string[] SquadModeNames = { "set", "add", "remove" };
+
+	/// <summary>A Take's or an Assault's phase by <see cref="RosterPhase"/>'s number; a plain order has none.</summary>
+	public static readonly string[] SquadPhaseNames = { "none", "gathering", "striking", "holding", "done" };
+
+	/// <summary>
+	/// What a <c>production_rule</c> record's <c>act</c> says happened, by number
+	/// (<see cref="AgentEventSchema.ProductionRuleSet"/> and on).
+	/// </summary>
+	public static readonly string[] ProductionActNames = { "set", "changed", "removed", "queued" };
+
+	/// <summary>A <c>squad_order</c> kind by name: false for a name that is not one of the seven, which skips the command.</summary>
+	public static bool TrySquadOrder(string name, out SquadCommandKind kind)
+	{
+		int index = name == null ? -1 : Array.IndexOf(SquadOrderNames, name);
+		kind = index < 0 ? SquadCommandKind.None : (SquadCommandKind)(index + 1);
+		return index >= 0;
+	}
+
+	/// <summary>A <c>squad</c> command's mode by name: false for one that is not set, add or remove, which skips the command.</summary>
+	public static bool TrySquadMode(string name, out RosterMode mode)
+	{
+		int index = name == null ? -1 : Array.IndexOf(SquadModeNames, name);
+		mode = index < 0 ? RosterMode.Set : (RosterMode)index;
+		return index >= 0;
+	}
+
+	/// <summary>A squad command kind's name, as <c>list_squads</c> writes it: <c>none</c> for no standing command.</summary>
+	public static string SquadCommandName(SquadCommandKind kind) =>
+		kind is >= SquadCommandKind.Move and <= SquadCommandKind.Assault ? SquadOrderNames[(int)kind - 1] : "none";
+
+	/// <summary>A phase's name, as <c>list_squads</c> writes it.</summary>
+	public static string SquadPhaseName(RosterPhase phase) =>
+		(int)phase < SquadPhaseNames.Length ? SquadPhaseNames[(int)phase] : "none";
 
 	/// <summary>The modes an <c>autonomy</c> or <c>autonomy_default</c> command, or a spawn, may name (docs/TACTICS.md §5.9).</summary>
 	public static readonly string[] AutonomyNames = { MicroAutonomyNames.Off, MicroAutonomyNames.On };
@@ -757,7 +830,7 @@ public static class AgentJson
 		writer.WriteNumber("tick", record.Tick);
 
 		ReadOnlySpan<string> fields = AgentEventSchema.FieldsOf(record.Kind);
-		if (fields.Length >= 6)
+		if (fields.Length >= AgentEventSchema.BaseSlots)
 		{
 			WriteSlot(writer, fields[0], record.A);
 			WriteSlot(writer, fields[1], record.B);
@@ -767,10 +840,15 @@ public static class AgentJson
 			WriteSlot(writer, fields[5], record.Z);
 		}
 
-		if (fields.Length >= AgentEventSchema.MaxSlots)
+		if (fields.Length >= AgentEventSchema.WideSlots)
 		{
 			WriteSlot(writer, fields[6], record.D);
 			WriteSlot(writer, fields[7], record.W);
+		}
+
+		if (fields.Length >= AgentEventSchema.MaxSlots)
+		{
+			WriteSlot(writer, fields[8], record.E);
 		}
 
 		writer.WriteEndObject();
@@ -909,6 +987,118 @@ public static class AgentJson
 		}
 
 		return buffer.WrittenSpan.ToArray();
+	}
+
+	/// <summary>The statuses a rule reports in <c>list_production</c>, by <see cref="ProductionStatus"/>'s number.</summary>
+	public static readonly string[] ProductionStatusNames =
+	{
+		"pending", "queued", "waiting_entry", "waiting_queue", "waiting_field", "waiting_points", "held_back", "paused",
+		"refused",
+	};
+
+	/// <summary>
+	/// The body of <c>list_squads</c> (docs/SQUADS.md §9): every one of the side's eight squads,
+	/// numbered 1–8 as on screen, with its owner (0 for nobody), its members' unit ids and which
+	/// of them are detached by a direct order, its standing command and phase by name, the
+	/// seconds since the command, where it gathers (<c>null</c> without a staging point), its
+	/// target (<c>null</c> without a command), the contact it names, and the orders from anybody
+	/// else to its attached members since the command. <paramref name="scratch"/> holds one
+	/// squad's members while they are written.
+	/// </summary>
+	public static void WriteSquads(Utf8JsonWriter writer, SquadRoster roster, uint tick, Span<ushort> scratch)
+	{
+		writer.WriteStartArray("squads");
+		for (int s = 0; roster != null && s < SquadRoster.SquadCount; s++)
+		{
+			RosterSquad squad = roster.At(s);
+			RosterCommand command = squad.Command;
+			writer.WriteStartObject();
+			writer.WriteNumber("squad", s + 1);
+			writer.WriteNumber("owner", squad.Owner);
+
+			int members = roster.MembersOf(s, scratch);
+			writer.WriteStartArray("members");
+			for (int m = 0; m < members; m++)
+			{
+				writer.WriteNumberValue(scratch[m]);
+			}
+
+			writer.WriteEndArray();
+			members = roster.MembersOf(s, scratch, RosterFilter.Detached);
+			writer.WriteStartArray("detached");
+			for (int m = 0; m < members; m++)
+			{
+				writer.WriteNumberValue(scratch[m]);
+			}
+
+			writer.WriteEndArray();
+			bool commanded = command.Kind != SquadCommandKind.None;
+			writer.WriteString("command", SquadCommandName(command.Kind));
+			writer.WriteString("phase", SquadPhaseName(command.Phase));
+			writer.WriteNumber("seconds",
+				commanded && tick >= command.Tick ? (tick - command.Tick) / (float)SimConfig.TickRate : 0f);
+			WritePoint(writer, "staging", commanded && command.HasStaging, command.StagingPoint.X,
+				command.StagingPoint.Z);
+			WritePoint(writer, "target", commanded, command.Target.X, command.Target.Z);
+			writer.WriteNumber("target_owner", commanded ? command.TargetOwnerId : OwnerId.None);
+			writer.WriteNumber("foreign", squad.ForeignOrders);
+			writer.WriteEndObject();
+		}
+
+		writer.WriteEndArray();
+	}
+
+	/// <summary>
+	/// The body of <c>list_production</c> (docs/SQUADS.md §9): whether the rules are paused, the
+	/// reserve, and each rule — its site as a command names it (<c>barracks</c>, or <c>slot</c>
+	/// for a training structure), the unit, the interval, the squad (1–8, 0 for none), its status
+	/// by name, the tick it is next due and the seconds to it from <paramref name="tick"/>, and the
+	/// peer it acts as.
+	/// </summary>
+	public static void WriteProduction(Utf8JsonWriter writer, ProductionRules rules, uint tick)
+	{
+		writer.WriteBoolean("paused", rules?.Paused ?? false);
+		writer.WriteNumber("reserve", rules?.Reserve ?? 0);
+		writer.WriteStartArray("rules");
+		for (int r = 0; rules != null && r < ProductionRules.Capacity; r++)
+		{
+			ProductionRule rule = rules.At(r);
+			if (!rule.Active)
+			{
+				continue;
+			}
+
+			writer.WriteStartObject();
+			writer.WriteNumber("rule", r);
+			writer.WriteNumber(rule.Site.Kind == ProductionSiteKind.Barracks ? "barracks" : "slot", rule.Site.Index);
+			writer.WriteNumber("tier", rule.Kind);
+			writer.WriteNumber("every", rule.IntervalSeconds);
+			writer.WriteNumber("squad", rule.Squad);
+			writer.WriteString("status",
+				(int)rule.Status < ProductionStatusNames.Length ? ProductionStatusNames[(int)rule.Status] : "pending");
+			writer.WriteNumber("next_tick", rule.NextTick);
+			writer.WriteNumber("next_seconds",
+				rule.NextTick > tick ? (rule.NextTick - tick) / (float)SimConfig.TickRate : 0f);
+			writer.WriteNumber("setter", rule.Setter);
+			writer.WriteEndObject();
+		}
+
+		writer.WriteEndArray();
+	}
+
+	/// <summary>An <c>[x, z]</c> pair, or <c>null</c> when there is none.</summary>
+	private static void WritePoint(Utf8JsonWriter writer, string name, bool present, float x, float z)
+	{
+		if (!present)
+		{
+			writer.WriteNull(name);
+			return;
+		}
+
+		writer.WriteStartArray(name);
+		writer.WriteNumberValue(x);
+		writer.WriteNumberValue(z);
+		writer.WriteEndArray();
 	}
 
 	private static void WriteSlot(Utf8JsonWriter writer, string name, int value)

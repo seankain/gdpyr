@@ -451,6 +451,28 @@ not in the unit snapshot, which every ground client gets unfogged: a setting is 
 are not on the wire to the other side. A new round goes back to the default the server started with
 (`--unit-autonomy`, else the game mode's `UnitAutonomy`: on since TACTICS T8).
 
+**Standing production and squads** ([`SQUADS.md`](SQUADS.md) §8) are six more requests and two state
+messages, by the same rules. `ClientSetProduction(byte siteKind, byte siteIndex, byte kind, int
+seconds, byte squad)` sets or changes the rule at a barracks or a training structure, and removes it
+with 0 seconds; `ClientProductionPaused(bool)` pauses the side's rules, and
+`ClientProductionReserve(int)` sets the points they leave alone.
+`ClientSquadMembers(byte squad, byte mode, int[] unitIds)` sets, adds to or removes from a squad's
+members, and `ClientDisbandSquad(byte squad)` empties one and leaves its members' orders as they
+are. `ClientSquadCommand(byte squads, byte kind, Vector3 target, int targetOwnerId, bool staged,
+Vector3 staging)` gives every squad in the bit mask a standing command — Move, Attack, Patrol,
+Defend, Stop, Take or Assault, the last two with the staging point the person placed, if any — and
+makes the sender those squads' owner. A sender who is not a strategist, a site, squad, mode or kind
+that does not exist, a malformed id, and a unit or site of the other side count in `RejectedOrders`;
+a dead, riding or freed unit is skipped. The server answers none of them. `ServerProductionState`
+(`ProductionStateCodec`) and `ServerSquadState` (`SquadStateCodec`) carry the side's rules and its
+squads whole, reliably, to strategist peers only, on the barracks report's 5 Hz tick whenever they
+have changed since that peer was last sent them, and whole to a peer that has just taken the chair,
+as `ServerAutonomyState` does. A rule's next run is sent as a tick, so its countdown costs nothing
+on the wire. Neither is in the unit snapshot or in a demo. Measured ([`SQUADS.md`](SQUADS.md) SQ9):
+with eight squads of eight on Take in a fight, `ServerSquadState` averaged 36 B/s to a strategist
+peer, 337 B at the largest; with three rules, `ServerProductionState` averaged 5.6 B/s, 39 B a
+message.
+
 Not checked: whether the target point is on the navmesh. A unit told to walk into a wall paths as
 close as it can and stops, which is the same thing that happens when a wall is built across its
 route, so there is no second behaviour to write.
@@ -471,6 +493,11 @@ route, so there is no second behaviour to write.
 | `ClientSetAutonomy` / `ClientAutonomyDefault` | C→S | Reliable | per click | ~5 B + 4 B/unit / ~5 B |
 | `ServerAutonomyState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 3 B + 3 B/unit not at the default |
 | `ServerAmmoState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 2 B + 4 B/unit short of a full load (§10.7) |
+| `ClientSetProduction` / `ClientProductionPaused` / `ClientProductionReserve` | C→S | Reliable | per click | ~8 B / ~3 B / ~6 B |
+| `ClientSquadMembers` / `ClientDisbandSquad` | C→S | Reliable | per key | ~5 B + 4 B/unit / ~3 B |
+| `ClientSquadCommand` | C→S | Reliable | per click | ~36 B |
+| `ServerProductionState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 5 B + 4 B per distinct setter + 10 B/rule; at most 32 rules ([`SQUADS.md`](SQUADS.md) §8) |
+| `ServerSquadState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 1 B + 18 B per squad sent (26 B with a staging point) + 2 B/member: eight squads holding all 64 units, 273–337 B |
 | `ClientEmbark` / `ClientUnload` | C→S | Reliable | per click | ~8 B + 4 B/unit / ~4 B + 4 B/vehicle |
 | `ServerBarracksState` | S→C | Reliable | 5 Hz per barracks | ~9 B: queue, head, progress, and since forward deployment where its next unit comes out ([`CONTROL_POINTS.md`](CONTROL_POINTS.md) §2) |
 | `MatchState` (tickets, points) | S→C | Reliable | on change | ~22 B |

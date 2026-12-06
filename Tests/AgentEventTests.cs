@@ -93,7 +93,8 @@ public class AgentEventTests
 		{
 			var value = (AgentEventKind)kind;
 			Assert.NotEqual("unknown", AgentEventSchema.NameOf(value));
-			Assert.Contains(AgentEventSchema.FieldsOf(value).Length, new[] { 6, AgentEventSchema.MaxSlots });
+			Assert.Contains(AgentEventSchema.FieldsOf(value).Length,
+				new[] { AgentEventSchema.BaseSlots, AgentEventSchema.WideSlots, AgentEventSchema.MaxSlots });
 		}
 	}
 
@@ -426,7 +427,7 @@ public class AgentEventTests
 			Assert.Equal(expected[i].Default, Gdpyr.Playtest.EpisodeMetrics.DefaultFieldOf(expected[i].Name));
 		}
 
-		Assert.Equal(AgentEventKind.GroundSuppressed, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.ProductionRule, AgentEventSchema.Last);
 	}
 
 	[Fact]
@@ -505,11 +506,11 @@ public class AgentEventTests
 	}
 
 	[Fact]
-	public void GroundSuppressed_IsAppendedAs44_AfterSquadRefill_AndTheLast()
+	public void GroundSuppressed_IsAppendedAs44_AfterSquadRefill()
 	{
-		// docs/ENGAGEMENT.md §5 E8.
+		// docs/ENGAGEMENT.md §5 E8. The squads' two kinds come after it (SquadAgentApiTests).
 		Assert.Equal(44, (int)AgentEventKind.GroundSuppressed);
-		Assert.Equal(AgentEventKind.GroundSuppressed, AgentEventSchema.Last);
+		Assert.Equal(AgentEventKind.GroundSuppressed + 1, AgentEventKind.SquadCommand);
 		Assert.Equal("ground_suppressed", AgentEventSchema.NameOf(AgentEventKind.GroundSuppressed));
 		Assert.Equal(new[] { "peer", "", "", "suppressed_seconds", "ducking_seconds", "life" },
 			AgentEventSchema.FieldsOf(AgentEventKind.GroundSuppressed).ToArray());
@@ -632,7 +633,7 @@ public class AgentEventTests
 		Assert.Equal(9, (int)AgentCommandKind.AutonomyDefault);
 		Assert.Equal(new[] { "order", "build", "cancel", "rally", "noop", "construct", "embark", "unload" },
 			AgentJson.CommandNames[..8]);
-		Assert.Equal(new[] { "autonomy", "autonomy_default" }, AgentJson.CommandNames[8..]);
+		Assert.Equal(new[] { "autonomy", "autonomy_default" }, AgentJson.CommandNames[8..10]);
 		Assert.Equal(new[] { "off", "on" }, AgentJson.AutonomyNames);
 	}
 

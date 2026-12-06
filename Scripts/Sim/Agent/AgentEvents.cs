@@ -223,6 +223,21 @@ public enum AgentEventKind : byte
 	/// <see cref="FireTaken"/> once it has been suppressed. <c>--bot-ai htn</c> only.
 	/// </summary>
 	GroundSuppressed = 44,
+
+	/// <summary>
+	/// A person's or a policy's squad (docs/SQUADS.md §5, §9): a squad command was given to it,
+	/// its Take or Assault changed phase, or an order from anybody but its owner reached one of
+	/// its attached members. The command, the phase, where it points, the seconds since it was
+	/// given, the squad's members and the foreign orders since the command. Either bot AI.
+	/// </summary>
+	SquadCommand = 45,
+
+	/// <summary>
+	/// A standing production rule (docs/SQUADS.md §4, §9) was set, changed or removed, or
+	/// queued its unit: who it acts as, the site, the unit, the interval, the squad, and which
+	/// of those happened. Either bot AI.
+	/// </summary>
+	ProductionRule = 46,
 }
 
 /// <summary>
@@ -265,9 +280,15 @@ public struct AgentEvent
 	/// <inheritdoc cref="D"/>
 	public float W;
 
+	/// <summary>
+	/// The ninth slot, added for a <c>squad_command</c> record's <c>foreign</c> (docs/SQUADS.md
+	/// §9) when the eight were all spoken for. Written only for a kind whose schema names nine.
+	/// </summary>
+	public int E;
+
 	public static AgentEvent Make(AgentEventKind kind, uint tick, int a = 0, int b = 0, int c = 0,
-		float x = 0f, float y = 0f, float z = 0f, int d = 0, float w = 0f) =>
-		new() { Kind = kind, Tick = tick, A = a, B = b, C = c, X = x, Y = y, Z = z, D = d, W = w };
+		float x = 0f, float y = 0f, float z = 0f, int d = 0, float w = 0f, int e = 0) =>
+		new() { Kind = kind, Tick = tick, A = a, B = b, C = c, X = x, Y = y, Z = z, D = d, W = w, E = e };
 }
 
 /// <summary>
@@ -293,8 +314,29 @@ public static class AgentEventSchema
 	/// </summary>
 	public const int NoRegion = -1;
 
-	/// <summary>Slots a kind may name: the six every kind has, and the two a <c>damage</c> record added.</summary>
-	public const int MaxSlots = 8;
+	/// <summary>Slots every kind names: <c>A</c>, <c>B</c>, <c>C</c>, <c>X</c>, <c>Y</c>, <c>Z</c>.</summary>
+	public const int BaseSlots = 6;
+
+	/// <summary>Slots a kind names with the two a <c>damage</c> record added, <c>D</c> and <c>W</c>.</summary>
+	public const int WideSlots = 8;
+
+	/// <summary>Slots a kind may name: the eight, and the ninth a <c>squad_command</c> record added, <c>E</c>.</summary>
+	public const int MaxSlots = 9;
+
+	/// <summary>A <c>production_rule</c> record's <c>act</c>: a rule was set where there was none.</summary>
+	public const int ProductionRuleSet = 0;
+
+	/// <summary>A <c>production_rule</c> record's <c>act</c>: a rule there was changed, its interval or its squad.</summary>
+	public const int ProductionRuleChanged = 1;
+
+	/// <summary>
+	/// A <c>production_rule</c> record's <c>act</c>: a rule was removed — asked to, its site
+	/// lost, or its setter gone with nobody to hand it to.
+	/// </summary>
+	public const int ProductionRuleRemoved = 2;
+
+	/// <summary>A <c>production_rule</c> record's <c>act</c>: a rule put its unit on the queue.</summary>
+	public const int ProductionRuleQueued = 3;
 
 	private static readonly string[][] Names =
 	{
@@ -437,6 +479,19 @@ public static class AgentEventSchema
 		// The ground bot; over its life so far the seconds it was suppressed and of those the
 		// seconds it was ducking; the life, the tick it was first counted on.
 		new[] { "peer", "", "", "suppressed_seconds", "ducking_seconds", "life" },               // GroundSuppressed
+		// docs/SQUADS.md §9. The peer whose command it is (the squad's owner); the squad, 1-8 as
+		// on screen; the command by SquadCommandKind's number — 1 move, 2 attack, 3 patrol, 4
+		// defend, 5 stop, 6 take, 7 assault; where it points: a Take's or an Assault's staging
+		// point while it gathers, else its target; the seconds since the command was given; the
+		// phase by RosterPhase's — 0 none (a plain order), 1 gathering, 2 striking, 3 holding,
+		// 4 done; the squad's members; and the orders from anybody else to its attached members
+		// since the command.
+		new[] { "peer", "squad", "command", "x", "z", "seconds", "phase", "members", "foreign" }, // SquadCommand
+		// docs/SQUADS.md §4, §9. The peer the rule acts as; the site, a barracks' index or a
+		// structure's -(slot + 1), as unit_built's barracks; the unit by catalog id; the
+		// interval [s]; the squad its units join, 1-8, 0 for none; and what happened — 0 set,
+		// 1 changed, 2 removed, 3 queued its unit.
+		new[] { "peer", "site", "tier", "interval", "squad", "act" },                           // ProductionRule
 	};
 
 	private static readonly string[] Kinds =
@@ -448,7 +503,8 @@ public static class AgentEventSchema
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill", "ground_suppressed",
+		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill", "ground_suppressed", "squad_command",
+		"production_rule",
 	};
 
 	/// <summary>The highest kind there is. Everything from 0 to this has a name and a slate of fields.</summary>
@@ -458,8 +514,9 @@ public static class AgentEventSchema
 		(byte)kind < Kinds.Length ? Kinds[(byte)kind] : "unknown";
 
 	/// <summary>
-	/// Names for <c>A</c>, <c>B</c>, <c>C</c>, <c>X</c>, <c>Y</c>, <c>Z</c>, and for a kind that
-	/// has them <c>D</c> and <c>W</c>. An empty name means the slot is unused.
+	/// Names for <c>A</c>, <c>B</c>, <c>C</c>, <c>X</c>, <c>Y</c>, <c>Z</c>, for a kind that
+	/// has them <c>D</c> and <c>W</c>, and for one that has it <c>E</c>. An empty name means the
+	/// slot is unused.
 	/// </summary>
 	public static ReadOnlySpan<string> FieldsOf(AgentEventKind kind) =>
 		(byte)kind < Names.Length ? Names[(byte)kind] : Array.Empty<string>();
@@ -545,6 +602,6 @@ public static class AgentEventBus
 	public static AgentEventLog Active { get; set; }
 
 	public static void Emit(AgentEventKind kind, uint tick, int a = 0, int b = 0, int c = 0,
-		float x = 0f, float y = 0f, float z = 0f, int d = 0, float w = 0f) =>
-		Active?.Emit(AgentEvent.Make(kind, tick, a, b, c, x, y, z, d, w));
+		float x = 0f, float y = 0f, float z = 0f, int d = 0, float w = 0f, int e = 0) =>
+		Active?.Emit(AgentEvent.Make(kind, tick, a, b, c, x, y, z, d, w, e));
 }

@@ -1,0 +1,41 @@
+{
+  "name": "six riflemen in squad 1, spread over 80 m, take the middle node two ground players have held for 10 s: they gather, strike within 30 s, and the node is the strategist's",
+  "bot_ai": "htn",
+  "seeds": [1, 2, 3, 4, 5],
+  "duration_ticks": 9000,
+  "warmup_ticks": 60,
+  "roster": { "ground": 2, "strategists": 1 },
+
+  "seats": [
+    { "id": "west", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" },
+    { "id": "east", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 1200, "commands": [] },
+        { "ticks": 7800, "commands": [
+          { "cmd": "squad_order", "squads": [1], "kind": "take", "target": [0, -35] }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "peer": "west", "at": [-3, 1, -38], "look": [0, 0] },
+    { "peer": "east", "at": [3, 1, -38], "look": [0, 0] },
+    { "unit": "infantry", "id": "r1", "team": "strategist", "at": [-40, 0.5, -112], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "r2", "team": "strategist", "at": [-24, 0.5, -112], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "r3", "team": "strategist", "at": [-8, 0.5, -112], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "r4", "team": "strategist", "at": [8, 0.5, -112], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "r5", "team": "strategist", "at": [24, 0.5, -112], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "r6", "team": "strategist", "at": [40, 0.5, -112], "order": "none", "squad": 1 }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.squad_command[command=6,phase=1].count", "op": ">=", "value": 1 },
+    { "metric": "events.squad_command[command=6,phase=1].seconds.first", "op": "==", "value": 0 },
+    { "metric": "events.squad_command[command=6,phase=2].count", "op": ">=", "value": 1 },
+    { "metric": "events.squad_command[command=6,phase=2].seconds.first", "op": "between", "value": [0.1, 30.5] },
+    { "metric": "events.node_captured[owner=1,node=1].count", "op": ">=", "value": 1 },
+    { "metric": "events.node_captured[owner=2,node=1,claimant=1].count", "op": "over_seeds", "cmp": ">=", "value": 1, "fraction": 1.0 }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "a standing rule queues a rifleman every 10 s for 120 s, with points to spare",
+  "bot_ai": "htn",
+  "seeds": [1, 2, 3, 4, 5],
+  "duration_ticks": 7200,
+  "warmup_ticks": 60,
+  "strategist_points": 2000,
+  "roster": { "ground": 1, "strategists": 1 },
+
+  "seats": [
+    { "id": "idle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 7200, "commands": [
+          { "cmd": "production", "barracks": 0, "unit": "rifleman", "every": 10 }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "peer": "idle", "at": [110, 1, 110], "look": [0, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.production_rule[act=0].count", "op": "==", "value": 1 },
+    { "metric": "events.production_rule[act=3].count", "op": "between", "value": [11, 13] },
+    { "metric": "events.unit_built[tier=0,barracks=0].count", "op": "between", "value": [11, 13] }
+  ]
+}
