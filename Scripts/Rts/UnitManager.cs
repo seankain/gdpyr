@@ -432,7 +432,7 @@ public partial class UnitManager : Node
 		for (int i = 0; i < _barracks.Count; i++)
 		{
 			Barracks barracks = _barracks[i];
-			if (!barracks.Queue.Tick(tick, out byte definitionId))
+			if (!barracks.Queue.Tick(tick, out byte definitionId, out byte tag))
 			{
 				continue;
 			}
@@ -449,7 +449,8 @@ public partial class UnitManager : Node
 				continue;
 			}
 
-			// Fresh units walk out of the door rather than standing in it.
+			// Fresh units walk out of the door rather than standing in it; a rule's unit
+			// joins the rule's squad and gets its standing command instead (docs/SQUADS.md §5.3).
 			unit.Order = new UnitOrder
 			{
 				Kind = OrderKind.Move,
@@ -457,6 +458,7 @@ public partial class UnitManager : Node
 				Anchor = unit.GlobalPosition,
 				TargetOwnerId = OwnerId.None,
 			};
+			JoinRuleSquad(unit, tag, tick);
 			UnitsProduced++;
 			if (node != ForwardDeploy.Door)
 			{
@@ -2228,9 +2230,14 @@ public partial class UnitManager : Node
 	/// (docs/VEHICLES.md §5.2). Riders are skipped, so ordering a vehicle never touches
 	/// its passengers; and a vehicle with units still walking to it keeps the order for
 	/// when they are aboard, unless it is a stop.
+	///
+	/// An order to a squad member is a direct order, which detaches it from its squad's
+	/// command until the squad's next one (docs/SQUADS.md §5.1, SQ-D5), unless it is the
+	/// squad's own: <paramref name="squadOrder"/>, a squad command or a reinforcement's
+	/// standing command, given as the squad's owner.
 	/// </summary>
 	private void ApplyOrder(int senderPeerId, ReadOnlySpan<int> unitIds, byte kind, Vector3 target,
-		int targetOwnerId)
+		int targetOwnerId, bool squadOrder = false)
 	{
 		if (unitIds.Length == 0 || !UnitOrder.IsIssuable(kind))
 		{
@@ -2291,7 +2298,10 @@ public partial class UnitManager : Node
 				};
 			unit.OrderIssuer = senderPeerId;
 			unit.OrderTick = tick;
-			CountSquadOrder(unit.UnitId, senderPeerId);
+			if (!squadOrder)
+			{
+				DirectSquadOrder(unit.UnitId, senderPeerId);
+			}
 
 			// "Click the truck, click where to go" while its passengers are still on
 			// their way: it goes when they are aboard (ServerCargo), in a squad of its own.

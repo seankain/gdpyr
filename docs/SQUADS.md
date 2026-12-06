@@ -1,12 +1,16 @@
 # Standing production, squads and squad orders — implementation plan
 
-Status: **SQ0 to SQ4 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
+Status: **SQ0 to SQ5 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
 every 10 s made 12 in 120 s with no rejected order, waited on points and resumed, and a destroyed
 pillbox's rule left both peers' tables. SQ4 run in `--listen` rounds, with the keys sent as input
 events: Ctrl+1 made squad 1 with no unit queued and the camera back at its height; Shift+1 selected
 it, and a second Shift+1 put it in the middle of the screen; a second strategist's bar followed
 the host's Ctrl+2; with a computer strategist in the other chair for 120 s, the `squads` row's
-foreign count stayed 0. SQ0's `htn_*` scenarios are not yet run; SQ5 onwards planned. Decisions
+foreign count stayed 0. SQ5 run in a `--listen` round with a second strategist client: a rule
+naming squad 2 sent each new rifleman to squad 2's Defend point, in one board squad with it; a
+click and a Move on one member detached it until the next squad order; Stop cleared the standing
+command; the client's squad command arrived; `RejectedOrders` stayed 0. SQ0's `htn_*` scenarios
+are not yet run; SQ6 onwards planned. Decisions
 SQ-D1 to SQ-D11 are proposals, open to objection (§13); SQ-D8's keys and the 0.4 s double press
 are built as proposed.** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
 SDK. It builds on the strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad
@@ -239,6 +243,17 @@ to the rally point, each gets the squad's standing command:
 | Take or Assault, striking | The command's order. The unit goes in behind the squad. |
 | Assault, done | The Defend the assault ended with (§6.3). |
 
+Built in SQ5 (`SquadRoster.TryReinforcement`, `UnitManager.JoinRuleSquad`). The unit joins as the
+rule's setter, who becomes the squad's owner if it has none; an aircraft joins no squad and keeps
+the Move. A Patrol reinforcement patrols between where it was ordered, the door, and the squad's
+point, because `ApplyOrder` anchors a patrol where the unit stands.
+
+**A rule that names no squad** (settled in SQ5, #166) keeps today's Move to the rally point with
+issuer 0. Its units are the side's pool: a computer strategist sharing the side orders them at once
+(HTN_BOTS.md §8, D1), as it orders a unit queued by hand. The card's rule row says so: `auto every
+20 s → pool · next 0:07`, and the squad button's tooltip names the pool. The alternative, the setter
+as issuer, would claim the unit for only 30 s.
+
 ---
 
 ## 6. Squad commands
@@ -254,6 +269,13 @@ The order goes, as the owner, to every attached member that is not riding. It go
 `ApplyOrder` call for all the squads the command names, so they form one board squad, as one order
 does today. The order becomes the squad's standing command and is given to reinforcements (§5.3). A
 Stop gives a stop and clears the standing command.
+
+Built in SQ5 (`ClientSquadCommand`, `UnitManager.ApplySquadCommand`, `SquadRoster.Command` over a
+mask). The command makes the sender the owner of every squad it names and re-attaches every member
+before the order is given, so it is never counted as foreign. A squad with no member on the field
+takes the command and keeps it for its reinforcements. Every other order that reaches a member,
+through `ApplyOrder`, boarding, an unload or a builder's assignment, is direct and detaches it.
+Until SQ6, a Take or an Assault is skipped without counting, and the `squads` row counts it.
 
 ### 6.2 Take a control point (SQ-D11)
 
@@ -374,6 +396,13 @@ The plain orders keep their keys: X, C, B, Z and right-click. A selection that i
 squads is one made with Shift+n or from the squad bar, and not changed since. An order to such a
 selection is a squad command (§6.1). An order to any other selection is a direct order, and it
 detaches the squad members in it (SQ-D5).
+
+As built in SQ5: Ctrl+n also leaves the selection as squad n whole, since it is exactly that squad,
+unless an aircraft in it stays out; otherwise the first right-click after forming a squad would
+detach every member. Ctrl+Shift+n leaves it not whole. Dead units and riders dropping out of the
+selection do not change it. An empty selection is never whole squads: a right-click with nothing
+selected still moves the rally point. A strike, boarding, a builder's assignment and a placement
+are direct orders whatever the selection.
 
 Take and Assault given to a selection that is not whole squads first put its units in the lowest
 free squad, taking them out of the squads they were in. If no squad is free, the HUD says so and
@@ -615,6 +644,17 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - a rule naming squad 2 sends each new rifleman to squad 2's Defend point, and the AI debugger
     shows them in one board squad with it;
   - a right-click on part of squad 2 detaches those units until the next squad order.
+- **Result.** `dotnet test` 5031 pass (44 new). Removing the Assault-done route or the whole-squads
+  condition fails named tests. In a `--listen` round on `Test.tscn`, with the keys sent as input
+  events and a second strategist client, 24 host facts and 3 client facts held: F and Ctrl+2 made
+  squad 2 of four riflemen and left it selected whole; B and an order gave all four a Defend as
+  the host, in one board squad; a rule every 10 s to squad 2 sent riflemen that joined with the
+  Defend, in that board squad, and were not counted in the command; a click on one member and a
+  Move detached it, the rest and the next rifleman kept the Defend, and a new Defend to squad 2
+  attached it again; Shift+2 and Z cleared the standing command, and the next rifleman came out on
+  the Move to the rally point with issuer 0; the client's `ClientSquadCommand` made squad 2 the
+  client's, on its Attack, with no foreign order; `RejectedOrders` stayed 0. The board's squad
+  is read on the server's `SquadBoard`, which the AI debugger lists.
 
 ### SQ6 — Take and Assault (2.5 days)
 

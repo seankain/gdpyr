@@ -100,6 +100,14 @@ public partial class StrategistController : Node3D
 
 	private readonly List<Unit> _selected = new();
 
+	/// <summary>
+	/// The squads the selection is exactly, a bit per squad 0–7: made with Shift+n, the bar or
+	/// Ctrl+n, and not changed since but for the dead and riders dropping out of it
+	/// (docs/SQUADS.md §7). An order to it is a squad command; 0 for any other selection,
+	/// whose orders are direct and detach the squad members they reach (SQ-D5).
+	/// </summary>
+	private byte _selectedSquads;
+
 	// The squad keys (docs/SQUADS.md §7, SQ-D8), by squad 0–7, each read with an exact match so
 	// that Ctrl+Shift+1 is not also Ctrl+1, Shift+1 or the 1 that queues a rifleman. Named here
 	// one by one, as every rts_* action is (Tests/StrategistCardTests.cs).
@@ -809,6 +817,7 @@ public partial class StrategistController : Node3D
 	private void FinishSelection(Vector2 from, Vector2 to)
 	{
 		_selected.Clear();
+		_selectedSquads = 0;
 		int barracks = -1;
 		int structure = -1;
 
@@ -910,12 +919,15 @@ public partial class StrategistController : Node3D
 		}
 
 		var ids = new int[_selected.Count];
+		bool aircraft = false;
 		for (int i = 0; i < ids.Length; i++)
 		{
 			ids[i] = _selected[i].UnitId;
+			aircraft |= _selected[i].IsAircraft;
 		}
 
 		units.RequestSquadMembers(squad, key == SquadKey.Set ? RosterMode.Set : RosterMode.Add, ids);
+		_selectedSquads = StrategistCards.SquadsAfterForming(squad, key == SquadKey.Set, aircraft);
 		ShowNotice(key == SquadKey.Set
 			? $"squad {squad + 1}: {ids.Length} unit{(ids.Length == 1 ? string.Empty : "s")}"
 			: $"squad {squad + 1}: {ids.Length} added");
@@ -948,6 +960,8 @@ public partial class StrategistController : Node3D
 			return;
 		}
 
+		PruneSelection();
+		_selectedSquads = StrategistCards.SquadsAfterSelect(_selectedSquads, squad, add, _selected.Count > 0);
 		if (!add)
 		{
 			_selected.Clear();
@@ -987,6 +1001,7 @@ public partial class StrategistController : Node3D
 	private void SelectAll()
 	{
 		_selected.Clear();
+		_selectedSquads = 0;
 		SelectBarracks(-1);
 		SelectStructure(-1);
 
@@ -1090,6 +1105,16 @@ public partial class StrategistController : Node3D
 
 				_hud.Overlay.FlashOrder(point, OrderKind.Move);
 			}
+			return;
+		}
+
+		// Whole squads: the order is their standing command, given to their members on the
+		// server's roster, and to the units a rule sends them (docs/SQUADS.md §6.1, §5.3).
+		if (StrategistCards.IsSquadOrder(_selectedSquads, _selected.Count, kind))
+		{
+			units.RequestSquadCommand(_selectedSquads, (SquadCommandKind)kind, point, targetOwnerId);
+			_hud.Overlay.FlashOrder(point, kind);
+			_pendingOrder = OrderKind.Move;
 			return;
 		}
 
@@ -1501,6 +1526,7 @@ public partial class StrategistController : Node3D
 		// rally point.
 		_selected.Clear();
 		_selected.Add(vehicle);
+		_selectedSquads = 0;
 		_hud.Overlay.SetSelection(_selected);
 		SelectBarracks(-1);
 		SelectStructure(-1);
@@ -1645,6 +1671,7 @@ public partial class StrategistController : Node3D
 		var summary = new StrategistHud.SelectionSummary
 		{
 			Count = _selected.Count,
+			Squads = _selectedSquads,
 			UnitName = _selected.Count == 1 && _selected[0] != null ? UnitCatalog.NameOf(_selected[0].DefinitionId) : null,
 			Notice = Time.GetTicksMsec() < _noticeUntilMs ? _notice : null,
 		};

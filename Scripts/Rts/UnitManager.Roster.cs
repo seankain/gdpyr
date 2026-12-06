@@ -13,6 +13,13 @@ namespace Gdpyr.Rts;
 /// freed. The squads are the side's (<see cref="SquadRoster"/>, engine-free); either strategist
 /// may set, add to, take from or disband any of them (SQ-D6), through the checks an order gets.
 ///
+/// A squad command (§6.1, SQ5) gives one of the five plain orders to every attached member of
+/// the squads it names, in one <see cref="ApplyOrder"/>, as the commanding strategist, who owns
+/// them from then on; it is the squads' standing command. A direct order to a member detaches
+/// it until the squad's next command (SQ-D5). A unit a production rule makes joins the rule's
+/// squad at the door and gets the standing command rather than the Move to the rally point
+/// (§5.3).
+///
 /// A unit in a squad owned by a person or a policy is theirs for as long as it is in it: a
 /// computer strategist sharing the side never orders it (§5.2). A squad's owner who is no
 /// longer a person or a policy in a strategist seat hands it to the other, or, with nobody
@@ -27,6 +34,9 @@ public partial class UnitManager
 {
 	private const int DisbandSquadBytes = 3;
 
+	/// <summary>Bytes counted for a squad command, for the bandwidth HUD (docs/SQUADS.md §8).</summary>
+	private const int SquadCommandBytes = 36;
+
 	/// <summary>The side's squads. Authority only: the HUD reads <see cref="TrySquad"/>.</summary>
 	public SquadRoster Roster { get; } = new();
 
@@ -38,6 +48,13 @@ public partial class UnitManager
 	public int ForeignSquadOrders { get; private set; }
 
 	private readonly RosterUnit[] _rosterUnits = new RosterUnit[SimConfig.MaxUnits];
+
+	// A squad command's members, as the roster lists them and as ApplyOrder takes them.
+	private readonly ushort[] _commandMembers = new ushort[SimConfig.MaxUnits];
+	private readonly int[] _commandIds = new int[SimConfig.MaxUnits];
+
+	/// <summary>Take and Assault commands skipped because this build does not run them yet (SQ6).</summary>
+	public int PlannedSquadCommandsSkipped { get; private set; }
 
 	private readonly Dictionary<int, uint> _squadSent = new();
 	private byte[] _squadPayload;
@@ -201,6 +218,40 @@ public partial class UnitManager
 		ApplyDisbandSquad(net?.LocalPeerId ?? 1, squad);
 	}
 
+	/// <summary>
+	/// Commands the squads named in <paramref name="squads"/> (a bit per squad, 0–7) together
+	/// (docs/SQUADS.md §6.1): the order goes to their attached members and becomes their
+	/// standing command. Applied at once on the authority; a client asks.
+	/// </summary>
+	public void RequestSquadCommand(byte squads, SquadCommandKind kind, Vector3 target, int targetOwnerId,
+		bool staged = false, Vector3 staging = default)
+	{
+		if (squads == 0)
+		{
+			return;
+		}
+
+		NetworkManager net = NetworkManager.Instance;
+		if (net != null && net.IsClient)
+		{
+			RpcId(1, MethodName.ClientSquadCommand, squads, (byte)kind, target, targetOwnerId, staged, staging);
+			net.Stats.RecordSent(SquadCommandBytes);
+			return;
+		}
+
+		ApplySquadCommand(net?.LocalPeerId ?? 1, squads, (byte)kind, target, targetOwnerId, staged, staging);
+	}
+
+	/// <summary>An agent seat's <c>squad_order</c> command (docs/SQUADS.md §9): the checks a person's request gets.</summary>
+	public void ServerSquadCommand(int senderPeerId, byte squads, SquadCommandKind kind, Vector3 target,
+		int targetOwnerId, bool staged = false, Vector3 staging = default)
+	{
+		if (IsAuthority)
+		{
+			ApplySquadCommand(senderPeerId, squads, (byte)kind, target, targetOwnerId, staged, staging);
+		}
+	}
+
 	/// <summary>An agent seat's <c>squad</c> command (docs/SQUADS.md §9): the checks a person's request gets.</summary>
 	public void ServerSquadMembers(int senderPeerId, int squad, RosterMode mode, ReadOnlySpan<int> unitIds)
 	{
@@ -230,6 +281,20 @@ public partial class UnitManager
 
 		NetworkManager.Instance.Stats.RecordReceived(5 + ((unitIds?.Length ?? 0) * 4));
 		ApplySquadMembers(Multiplayer.GetRemoteSenderId(), squad, mode, unitIds);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientSquadCommand(byte squads, byte kind, Vector3 target, int targetOwnerId, bool staged,
+		Vector3 staging)
+	{
+		if (NetworkManager.Instance is not { IsServer: true })
+		{
+			return;
+		}
+
+		NetworkManager.Instance.Stats.RecordReceived(SquadCommandBytes);
+		ApplySquadCommand(Multiplayer.GetRemoteSenderId(), squads, kind, target, targetOwnerId, staged, staging);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
@@ -305,6 +370,94 @@ public partial class UnitManager
 		Roster.Disband(squad);
 	}
 
+	/// <summary>
+	/// Validates and applies a squad command (docs/SQUADS.md §6.1, §8), by
+	/// <see cref="SquadCommandRequest.Check"/>: the sender is a strategist, the command names a
+	/// squad, and the kind is one of the seven. Those count in <see cref="RejectedOrders"/>.
+	///
+	/// A plain order becomes the standing command of every squad named, which the sender owns
+	/// from now (SQ-D6); every member is attached again (SQ-D5), and the attached members get
+	/// the order through one <see cref="ApplyOrder"/>, so that the squads are one board squad,
+	/// as one order's units are. A member riding, dead or freed a moment ago is skipped there
+	/// without counting. A Stop gives a stop and clears the standing command. A squad with no
+	/// member on the field keeps the command for the units a rule sends it (§5.3).
+	///
+	/// Take and Assault are SQ6's: until then they are skipped without counting.
+	/// </summary>
+	private void ApplySquadCommand(int senderPeerId, byte squads, byte kind, Vector3 target, int targetOwnerId,
+		bool staged, Vector3 staging)
+	{
+		bool strategist = (CombatManager.Instance?.TeamOf(senderPeerId) ?? Team.GroundForce) == Team.Strategist;
+		SquadCommandVerdict verdict = SquadCommandRequest.Check(strategist, squads, kind);
+		if (verdict == SquadCommandVerdict.Planned)
+		{
+			PlannedSquadCommandsSkipped++;
+			return;
+		}
+
+		if (verdict != SquadCommandVerdict.Plain)
+		{
+			RejectedOrders += SquadCommandRequest.Counts(verdict) ? 1 : 0;
+			return;
+		}
+
+		var ordered = (OrderKind)kind;
+		var command = new RosterCommand
+		{
+			Kind = (SquadCommandKind)kind,
+			Target = target,
+			TargetOwnerId = UnitOrder.NamesTarget(ordered) ? targetOwnerId : OwnerId.None,
+			StagingPoint = staging,
+			HasStaging = staged,
+		};
+		int count = Roster.Command(squads, command, senderPeerId, NetworkManager.Instance?.Tick ?? 0,
+			_commandMembers);
+		for (int i = 0; i < count; i++)
+		{
+			_commandIds[i] = _commandMembers[i];
+		}
+
+		if (count > 0)
+		{
+			ApplyOrder(senderPeerId, _commandIds.AsSpan(0, count), kind, target, targetOwnerId, squadOrder: true);
+		}
+	}
+
+	/// <summary>
+	/// A unit a production rule made, on the tick it leaves the door (docs/SQUADS.md §5.3): it
+	/// joins the squad the rule names, and gets the squad's standing command, given as the
+	/// squad's owner, in place of the Move to the rally point it came out with. Through
+	/// <see cref="ApplyOrder"/> it merges into the squad's board squad, whose issuer, kind,
+	/// contact and point it shares. A rule naming no squad, an entry queued by hand, an
+	/// aircraft and a squad with no standing command leave it on the Move, as before; the
+	/// Move has no issuer, so a unit in no squad is the side's, a computer strategist's
+	/// included (HTN_BOTS.md §8, D1).
+	/// </summary>
+	private void JoinRuleSquad(Unit unit, byte tag, uint tick)
+	{
+		ProductionRule rule = Production.At(ProductionRules.RuleOf(tag));
+		if (!rule.Active || rule.Squad == 0)
+		{
+			return;
+		}
+
+		int squad = rule.Squad - 1;
+		if (!Roster.Join(squad, new RosterUnit(unit.UnitId, unit.IsAircraft), rule.Setter, tick))
+		{
+			return;
+		}
+
+		RosterSquad joined = Roster.At(squad);
+		if (!SquadRoster.TryReinforcement(joined.Command, out OrderKind kind, out Vector3 target, out int contact)
+			|| CombatManager.Instance is not { } combat || !IsCommandingPeer(combat, joined.Owner))
+		{
+			return;
+		}
+
+		_commandIds[0] = unit.UnitId;
+		ApplyOrder(joined.Owner, _commandIds.AsSpan(0, 1), (byte)kind, target, contact, squadOrder: true);
+	}
+
 	// ---- server: the tick ---------------------------------------------------
 
 	/// <summary>
@@ -338,16 +491,26 @@ public partial class UnitManager
 	}
 
 	/// <summary>
-	/// An order reached a unit: counted as foreign when the unit is in a squad somebody owns
-	/// and the order is not theirs (the <c>squads</c> row).
+	/// A direct order reached a unit: one that is not its squad's command (SQ-D5). A member is
+	/// detached from the squad's command until the squad's next one, and stays a member. The
+	/// order is counted as foreign when the squad is somebody's and the order is not theirs
+	/// (the <c>squads</c> row).
 	/// </summary>
-	private void CountSquadOrder(ushort unitId, int senderPeerId)
+	private void DirectSquadOrder(ushort unitId, int senderPeerId)
 	{
 		int squad = Roster.SquadOf(unitId);
-		if (squad >= 0 && Roster.At(squad).Owner is var owner && owner != 0 && owner != senderPeerId)
+		if (squad < 0)
+		{
+			return;
+		}
+
+		int owner = Roster.At(squad).Owner;
+		if (owner != 0 && owner != senderPeerId)
 		{
 			ForeignSquadOrders++;
 		}
+
+		Roster.Detach(unitId, senderPeerId);
 	}
 
 	/// <summary>A new round: no squads, and every strategist told so.</summary>
@@ -355,6 +518,7 @@ public partial class UnitManager
 	{
 		Roster.Clear();
 		ForeignSquadOrders = 0;
+		PlannedSquadCommandsSkipped = 0;
 		if (!IsAuthority)
 		{
 			_squadViewCount = 0;
@@ -370,16 +534,19 @@ public partial class UnitManager
 	{
 		int squads = 0;
 		int commands = 0;
+		int detached = 0;
 		for (int s = 0; s < SquadRoster.SquadCount; s++)
 		{
 			RosterSquad squad = Roster.At(s);
 			squads += squad.Members > 0 ? 1 : 0;
 			commands += squad.HasCommand ? 1 : 0;
+			detached += squad.Detached;
 		}
 
-		return $"{squads}/{SquadRoster.SquadCount}  {Roster.MemberCount} units  {commands} commanded"
+		return $"{squads}/{SquadRoster.SquadCount}  {Roster.MemberCount} units  {detached} detached  {commands} commanded"
 			+ $"  {ForeignSquadOrders} foreign  board {Squads.Evictions} recycled"
-			+ (Roster.Overflows > 0 ? $"  {Roster.Overflows} dropped" : string.Empty);
+			+ (Roster.Overflows > 0 ? $"  {Roster.Overflows} dropped" : string.Empty)
+			+ (PlannedSquadCommandsSkipped > 0 ? $"  {PlannedSquadCommandsSkipped} take/assault skipped" : string.Empty);
 	}
 
 	// ---- server: state ------------------------------------------------------

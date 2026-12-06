@@ -73,10 +73,12 @@ public static class StrategistCards
 		+ "    RMB an enemy to attack it · RMB a technical (4 seats) or dropship (8) with units selected to board\n"
 		+ "squads: Ctrl+1-8 make a squad of the selection · Ctrl+Shift+1-8 add to it · Shift+1-8 select it,\n"
 		+ "    twice to look at it · the bar over the card: click select, Shift+click add, double-click look\n"
+		+ "    an order to a squad selected whole is its standing order, which the units a rule sends it get;\n"
+		+ "    an order to some of its units takes them off it until the squad's next order\n"
 		+ "barracks: 1 infantry · 2 technical · 3 tank · 4 builder · 8 supply truck · T dropship · Backspace cancel\n"
 		+ "    RMB the ground with nothing selected moves the rally point\n"
 		+ "    under each unit: auto queues one every so often while the points last; - + the interval\n"
-		+ "    (5 s, Shift 1 s), sq the squad its units join (Shift back)\n"
+		+ "    (5 s, Shift 1 s), sq the squad its units join (Shift back); none: the side's pool\n"
 		+ "towers and pillboxes: 9 sniper at a sniper tower · 0 heavy gunner at a pillbox\n"
 		+ "outposts: - scout drone · = operative\n"
 		+ "    scout drones: J then RMB strikes there or the enemy clicked — the drone goes off, once\n"
@@ -234,7 +236,9 @@ public static class StrategistCards
 			return "auto paused";
 		}
 
-		string head = $"auto every {intervalSeconds} s" + (squad > 0 ? $" → squad {squad}" : string.Empty);
+		// A rule naming no squad feeds the side's pool: its units have no issuer, and a
+		// computer strategist sharing the side orders them (docs/SQUADS.md §5.3).
+		string head = $"auto every {intervalSeconds} s → " + (squad > 0 ? $"squad {squad}" : "pool");
 		string tail = status switch
 		{
 			ProductionStatus.WaitingEntry => "waiting: last unit",
@@ -279,6 +283,64 @@ public static class StrategistCards
 			_ => string.Empty,
 		};
 		return command.Length == 0 || stage.Length == 0 ? command : $"{command} · {stage}";
+	}
+
+	/// <summary>
+	/// The squads a selection is exactly, a bit per squad 0–7, after Shift+n or a click on the
+	/// bar selects squad <paramref name="squad"/> (docs/SQUADS.md §7). Selected alone, it is that
+	/// squad. Added (Shift+click) to a selection that was whole squads, or to nothing, it is one
+	/// more of them; added to any other selection, the selection is not whole squads.
+	/// </summary>
+	public static byte SquadsAfterSelect(byte squads, int squad, bool add, bool hadSelection)
+	{
+		byte bit = SquadRoster.MaskOf(squad);
+		if (!add)
+		{
+			return bit;
+		}
+
+		return squads != 0 || !hadSelection ? (byte)(squads | bit) : (byte)0;
+	}
+
+	/// <summary>
+	/// The squads a selection is exactly after Ctrl+n or Ctrl+Shift+n: Ctrl+n makes squad n of
+	/// it, so it is squad n, unless an aircraft in it stays out (§5.1). Ctrl+Shift+n adds it to
+	/// whoever is in squad n already, so it is not whole squads.
+	/// </summary>
+	public static byte SquadsAfterForming(int squad, bool set, bool aircraftSelected) =>
+		set && !aircraftSelected ? SquadRoster.MaskOf(squad) : (byte)0;
+
+	/// <summary>
+	/// Whether an order to the selection is a squad command (docs/SQUADS.md §6.1, §7): the
+	/// selection is whole squads, it has units, and the order is one of the five plain ones.
+	/// Any other order is a direct order, which detaches the squad members it reaches (SQ-D5);
+	/// a strike is the drone's, and goes to the selection as before.
+	/// </summary>
+	public static bool IsSquadOrder(byte squads, int selected, OrderKind kind) =>
+		squads != 0 && selected > 0 && SquadCommandRequest.IsPlain((byte)kind);
+
+	/// <summary>
+	/// The card's title for a selection of whole squads: <c>Squad 2 · 6</c>, <c>Squads 2 + 3 · 11</c>.
+	/// Empty for a selection that is not whole squads.
+	/// </summary>
+	public static string SquadsTitle(byte squads, int selected)
+	{
+		if (squads == 0)
+		{
+			return string.Empty;
+		}
+
+		var text = new System.Text.StringBuilder(24);
+		int named = 0;
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			if (SquadRoster.Names(squads, s))
+			{
+				text.Append(named++ == 0 ? string.Empty : " + ").Append(s + 1);
+			}
+		}
+
+		return $"{(named == 1 ? "Squad" : "Squads")} {text} · {selected}";
 	}
 
 	/// <summary>

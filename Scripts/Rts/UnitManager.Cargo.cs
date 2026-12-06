@@ -306,7 +306,7 @@ public partial class UnitManager
 		vehicle.NextScanTick = 0;
 		ResetPlan(vehicle);
 		Squads.Leave(vehicle.UnitId);
-		CountSquadOrder(vehicle.UnitId, senderPeerId);
+		DirectSquadOrder(vehicle.UnitId, senderPeerId);
 		return true;
 	}
 
@@ -456,7 +456,7 @@ public partial class UnitManager
 		Reordered(vehicle, issuer, tick);
 	}
 
-	/// <summary>What every new order does to a unit, as <see cref="ApplyOrder"/> does it: whose, when, a fresh scan and a fresh plan, and out of its squad.</summary>
+	/// <summary>What every new order does to a unit, as <see cref="ApplyOrder"/> does it: whose, when, a fresh scan and a fresh plan, out of its board squad, and detached from its roster squad's command.</summary>
 	private void Reordered(Unit unit, int issuer, uint tick)
 	{
 		unit.OrderIssuer = issuer;
@@ -465,7 +465,7 @@ public partial class UnitManager
 		ResetPlan(unit);
 		Suppression.Clear(ref unit.LastSeen);
 		Squads.Leave(unit.UnitId);
-		CountSquadOrder(unit.UnitId, issuer);
+		DirectSquadOrder(unit.UnitId, issuer);
 	}
 
 	// ---- server: the tick (docs/VEHICLES.md §5.3) -----------------------------

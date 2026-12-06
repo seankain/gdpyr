@@ -425,6 +425,225 @@ public class SquadRosterTests
 		Assert.NotEqual(v, roster.Version);
 	}
 
+	// ---- squad commands and reinforcement (SQ5) -----------------------------------------
+
+	[Fact]
+	public void ACommandToSeveralSquads_IsEachOnesStandingCommand_AndListsTheirMembersForOneOrder()
+	{
+		var roster = new SquadRoster();
+		roster.Set(1, Units(11, 12), Person, 100);
+		roster.Set(2, Units(21), Person, 100);
+		roster.Set(4, Units(41), Person, 100);
+		var into = new ushort[SimConfig.MaxUnits];
+		var at = new Vector3(5f, 0f, 6f);
+
+		int count = roster.Command((byte)(SquadRoster.MaskOf(1) | SquadRoster.MaskOf(2)),
+			Order(SquadCommandKind.Defend, at), Policy, 110, into);
+
+		Assert.Equal(new ushort[] { 11, 12, 21 }, into.AsSpan(0, count).ToArray());
+		for (int s = 1; s <= 2; s++)
+		{
+			Assert.Equal(SquadCommandKind.Defend, roster.At(s).Command.Kind);
+			Assert.Equal(at, roster.At(s).Command.Target);
+			Assert.Equal(110u, roster.At(s).Command.Tick);
+			Assert.Equal(Policy, roster.At(s).Owner);
+		}
+
+		Assert.False(roster.At(4).HasCommand);
+		Assert.Equal(Person, roster.At(4).Owner);
+	}
+
+	[Fact]
+	public void ASquadCommand_ReattachesEveryMember_AndOrdersThemAll()
+	{
+		var roster = new SquadRoster();
+		roster.Set(0, Units(11, 12, 13), Person, 100);
+		roster.Command(0, Order(SquadCommandKind.Move), Person, 110);
+		roster.Detach(12, Person);
+		var into = new ushort[SimConfig.MaxUnits];
+
+		int count = roster.Command(SquadRoster.MaskOf(0), Order(SquadCommandKind.Attack), Person, 120, into);
+
+		Assert.Equal(new ushort[] { 11, 12, 13 }, into.AsSpan(0, count).ToArray());
+		Assert.False(roster.IsDetached(12));
+		Assert.Equal(0, roster.At(0).Detached);
+	}
+
+	[Fact]
+	public void ADirectOrderBetweenSquadCommands_KeepsTheMemberOutOfTheirOrders()
+	{
+		var roster = new SquadRoster();
+		roster.Set(0, Units(11, 12, 13), Person, 100);
+		roster.Command(0, Order(SquadCommandKind.Defend), Person, 110);
+
+		Assert.True(roster.Detach(12, Person));
+
+		Assert.Equal(new ushort[] { 11, 13 }, Members(roster, 0, RosterFilter.Attached));
+		Assert.Equal(new ushort[] { 11, 12, 13 }, Members(roster, 0));
+		Assert.Equal(SquadCommandKind.Defend, roster.At(0).Command.Kind);
+		Assert.Equal(0, roster.At(0).ForeignOrders);
+	}
+
+	[Fact]
+	public void AStopToSquads_ListsTheirMembers_AndClearsTheStandingCommand()
+	{
+		var roster = new SquadRoster();
+		roster.Set(3, Units(31, 32), Person, 100);
+		roster.Command(3, Order(SquadCommandKind.Patrol), Person, 110);
+		var into = new ushort[SimConfig.MaxUnits];
+
+		int count = roster.Command(SquadRoster.MaskOf(3), Order(SquadCommandKind.Stop), Person, 120, into);
+
+		Assert.Equal(2, count);
+		Assert.False(roster.At(3).HasCommand);
+		Assert.False(SquadRoster.TryReinforcement(roster.At(3).Command, out _, out _, out _));
+	}
+
+	[Fact]
+	public void ACommandToSquads_OfNoKindOrPastAssault_IsRefused_AndChangesNothing()
+	{
+		var roster = new SquadRoster();
+		roster.Set(0, Units(11), Person, 100);
+		uint version = roster.Version;
+		var into = new ushort[SimConfig.MaxUnits];
+
+		Assert.Equal(-1, roster.Command(SquadRoster.MaskOf(0), Order(SquadCommandKind.None), Policy, 110, into));
+		Assert.Equal(-1, roster.Command(SquadRoster.MaskOf(0), Order((SquadCommandKind)8), Policy, 110, into));
+
+		Assert.Equal(version, roster.Version);
+		Assert.Equal(Person, roster.At(0).Owner);
+		Assert.False(roster.At(0).HasCommand);
+	}
+
+	[Fact]
+	public void AnEmptySquad_TakesACommand_AndKeepsItForItsReinforcements()
+	{
+		var roster = new SquadRoster();
+		var into = new ushort[SimConfig.MaxUnits];
+
+		Assert.Equal(0, roster.Command(SquadRoster.MaskOf(5), Order(SquadCommandKind.Defend), Person, 110, into));
+		Assert.Equal(SquadCommandKind.Defend, roster.At(5).Command.Kind);
+
+		Assert.True(roster.Join(5, new RosterUnit(51), Policy, 200));
+		Assert.True(SquadRoster.TryReinforcement(roster.At(5).Command, out OrderKind kind, out Vector3 target, out _));
+		Assert.Equal(OrderKind.Defend, kind);
+		Assert.Equal(Node, target);
+		Assert.Equal(Person, roster.At(5).Owner);
+	}
+
+	[Fact]
+	public void ARulesUnit_JoinsTheSquad_AsTheSetterWhenItHasNoOwner_AndAnAircraftDoesNot()
+	{
+		var roster = new SquadRoster();
+
+		Assert.True(roster.Join(2, new RosterUnit(21), Policy, 100));
+		Assert.Equal(Policy, roster.At(2).Owner);
+		Assert.Equal(2, roster.SquadOf(21));
+
+		Assert.True(roster.Join(2, new RosterUnit(22), Person, 110));
+		Assert.Equal(Policy, roster.At(2).Owner);
+
+		Assert.False(roster.Join(2, new RosterUnit(23, aircraft: true), Person, 120));
+		Assert.Equal(-1, roster.SquadOf(23));
+		Assert.False(roster.Join(SquadRoster.SquadCount, new RosterUnit(24), Person, 120));
+		Assert.False(roster.Join(2, new RosterUnit(21), Person, 130));
+	}
+
+	[Fact]
+	public void AReinforcement_IsNotCountedInTheGatheringOfTheCommandItJoinedAfter()
+	{
+		var roster = new SquadRoster();
+		roster.Set(0, Units(11, 12), Person, 100);
+		roster.Command(0, Order(SquadCommandKind.Take), Person, 110);
+
+		roster.Join(0, new RosterUnit(13), Person, 140);
+
+		Assert.Equal(new ushort[] { 11, 12 }, Members(roster, 0, RosterFilter.Counted));
+		Assert.Equal(new ushort[] { 11, 12, 13 }, Members(roster, 0, RosterFilter.Attached));
+	}
+
+	/// <summary>The routing table of docs/SQUADS.md §5.3: the standing command, and what a unit a rule sends the squad gets.</summary>
+	[Theory]
+	[InlineData(SquadCommandKind.Move, RosterPhase.None, OrderKind.Move, false)]
+	[InlineData(SquadCommandKind.Attack, RosterPhase.None, OrderKind.Attack, true)]
+	[InlineData(SquadCommandKind.Patrol, RosterPhase.None, OrderKind.Patrol, false)]
+	[InlineData(SquadCommandKind.Defend, RosterPhase.None, OrderKind.Defend, false)]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Gathering, OrderKind.Attack, false)]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Striking, OrderKind.Attack, false)]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Holding, OrderKind.Attack, false)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Gathering, OrderKind.Attack, true)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Striking, OrderKind.Attack, true)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Done, OrderKind.Defend, false)]
+	public void AReinforcement_GetsTheStandingCommandsOrder(SquadCommandKind command, RosterPhase phase,
+		OrderKind expected, bool namesContact)
+	{
+		const int contact = 1234;
+		var at = new Vector3(12f, 0f, -7f);
+		var standing = new RosterCommand { Kind = command, Target = at, TargetOwnerId = contact, Phase = phase };
+
+		Assert.True(SquadRoster.TryReinforcement(standing, out OrderKind kind, out Vector3 target, out int owner));
+
+		Assert.Equal(expected, kind);
+		Assert.Equal(at, target);
+		Assert.Equal(namesContact ? contact : OwnerId.None, owner);
+		Assert.True(UnitOrder.IsIssuable((byte)kind));
+	}
+
+	[Theory]
+	[InlineData(SquadCommandKind.None)]
+	[InlineData(SquadCommandKind.Stop)]
+	public void WithNoStandingCommand_AReinforcementKeepsTheMoveToTheRallyPoint(SquadCommandKind command)
+	{
+		var standing = new RosterCommand { Kind = command, Target = Node };
+
+		Assert.False(SquadRoster.TryReinforcement(standing, out OrderKind kind, out _, out _));
+		Assert.Equal(OrderKind.None, kind);
+	}
+
+	[Fact]
+	public void ThePlainCommands_CarryOrderKindsNumbers()
+	{
+		Assert.Equal((byte)OrderKind.Move, (byte)SquadCommandKind.Move);
+		Assert.Equal((byte)OrderKind.Attack, (byte)SquadCommandKind.Attack);
+		Assert.Equal((byte)OrderKind.Patrol, (byte)SquadCommandKind.Patrol);
+		Assert.Equal((byte)OrderKind.Defend, (byte)SquadCommandKind.Defend);
+		Assert.Equal((byte)OrderKind.Stop, (byte)SquadCommandKind.Stop);
+	}
+
+	[Theory]
+	[InlineData(true, 0b0000_0010, 1, SquadCommandVerdict.Plain)]
+	[InlineData(true, 0b1000_0001, 5, SquadCommandVerdict.Plain)]
+	[InlineData(true, 0b0000_0001, 6, SquadCommandVerdict.Planned)]
+	[InlineData(true, 0b0000_0001, 7, SquadCommandVerdict.Planned)]
+	[InlineData(false, 0b0000_0001, 1, SquadCommandVerdict.NotStrategist)]
+	[InlineData(true, 0, 1, SquadCommandVerdict.NoSquad)]
+	[InlineData(true, 0b0000_0001, 0, SquadCommandVerdict.NoKind)]
+	[InlineData(true, 0b0000_0001, 8, SquadCommandVerdict.NoKind)]
+	[InlineData(true, 0b0000_0001, 255, SquadCommandVerdict.NoKind)]
+	public void ASquadCommandRequest_IsChecked_AsAnOrderIs(bool strategist, byte squads, byte kind,
+		SquadCommandVerdict expected)
+	{
+		SquadCommandVerdict verdict = SquadCommandRequest.Check(strategist, squads, kind);
+
+		Assert.Equal(expected, verdict);
+		Assert.Equal(expected is not (SquadCommandVerdict.Plain or SquadCommandVerdict.Planned),
+			SquadCommandRequest.Counts(verdict));
+	}
+
+	[Fact]
+	public void TheMask_NamesEachOfTheEightSquads()
+	{
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			Assert.True(SquadRoster.Names(SquadRoster.MaskOf(s), s));
+			Assert.False(SquadRoster.Names(SquadRoster.MaskOf(s), (s + 1) % SquadRoster.SquadCount));
+		}
+
+		Assert.Equal(0, SquadRoster.MaskOf(SquadRoster.SquadCount));
+		Assert.Equal(0, SquadRoster.MaskOf(-1));
+		Assert.False(SquadRoster.Names(0xFF, SquadRoster.SquadCount));
+	}
+
 	// ---- determinism and allocation ----------------------------------------------------
 
 	/// <summary>
@@ -443,8 +662,12 @@ public class SquadRosterTests
 			switch (t % 7)
 			{
 				case 0:
-				case 1:
 					roster.Add(squad, one, Person, t);
+					break;
+				case 1:
+					// A rule's unit joining, and the order its squad's standing command gives it.
+					roster.Join(squad, one[0], Policy, t);
+					SquadRoster.TryReinforcement(roster.At(squad).Command, out _, out _, out _);
 					break;
 				case 2:
 					roster.Set(squad, one, Policy, t);
@@ -455,9 +678,13 @@ public class SquadRosterTests
 				case 4:
 					roster.Detach(unit, (int)(t % 3));
 					break;
-				case 5:
+				case 5 when t % 2 == 0:
 					roster.Command(squad, Order((SquadCommandKind)(1 + (t % 7)), new Vector3(t % 13, 0f, 0f)),
 						Person, t);
+					break;
+				case 5:
+					// A command to several squads at once, listing their members for one order.
+					roster.Command((byte)((t * 29) & 0xFF), Order((SquadCommandKind)(1 + (t % 5))), Policy, t, scratch);
 					break;
 				default:
 					roster.Remove(squad, one);

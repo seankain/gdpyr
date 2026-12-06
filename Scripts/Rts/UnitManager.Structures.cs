@@ -577,7 +577,7 @@ public partial class UnitManager
 			builder.NextScanTick = 0;
 			ResetPlan(builder);
 			Squads.Leave(builder.UnitId);
-			CountSquadOrder(builder.UnitId, issuer);
+			DirectSquadOrder(builder.UnitId, issuer);
 			_builders[i] = null;
 		}
 	}
