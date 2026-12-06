@@ -1,22 +1,17 @@
 # Standing production, squads and squad orders — implementation plan
 
-Status: **SQ0 to SQ6 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
-every 10 s made 12 in 120 s with no rejected order, waited on points and resumed, and a destroyed
-pillbox's rule left both peers' tables. SQ4 run in `--listen` rounds, with the keys sent as input
-events: Ctrl+1 made squad 1 with no unit queued and the camera back at its height; Shift+1 selected
-it, and a second Shift+1 put it in the middle of the screen; a second strategist's bar followed
-the host's Ctrl+2; with a computer strategist in the other chair for 120 s, the `squads` row's
-foreign count stayed 0. SQ5 run in a `--listen` round with a second strategist client: a rule
-naming squad 2 sent each new rifleman to squad 2's Defend point, in one board squad with it; a
-click and a Move on one member detached it until the next squad order; Stop cleared the standing
-command; the client's squad command arrived; `RejectedOrders` stayed 0. SQ6's tests pass and its
-guards fail named tests when removed; its `--listen` round is written
-(`scripts/squad-take-checks.sh`) and compiles, but has not been run (§11). SQ0's `htn_*` scenarios
-are not yet run; SQ7 onwards planned. Decisions
-SQ-D1 to SQ-D15 are proposals, open to objection (§13); SQ-D8's keys and the 0.4 s double press,
-and SQ-D7 and SQ-D9 to SQ-D11, are built as proposed; SQ-D12 to SQ-D15 record what SQ6 settled.** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
-SDK. It builds on the strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad
-board of [`HTN_BOTS.md`](HTN_BOTS.md) §4.3, the commander's squad domain of HTN_BOTS.md §5.3 and the
+Status: **built: SQ0 to SQ7 and SQ9. SQ8, the optional fire teams for a person's assault, is not
+built (SQ-D18).** Each phase's result in §11 names the commit it ran on and what it ran:
+`dotnet test`, 5,126 tests at SQ7; each guard of §12 failing a named test when removed; `--listen`
+rounds with a second client and the keys sent as input events (SQ2, SQ4, SQ5);
+`scripts/squad-take-checks.sh`, 31 of 31 facts (SQ6); the five `squads_*` scenarios on seeds 1–5,
+headless, and the whole suite (SQ7); the twelve `htn_*` scenarios beside the build before SQ0 (SQ0);
+and the cost, about 0.1 ms a tick and 36 B/s to a strategist peer for eight squads of eight in a
+fight (SQ9). Decisions SQ-D1 to SQ-D19 are in §13, built as written and open to objection. Planned
+from the code at `59ca303`; built and run headless with Godot 4.6 .NET and the .NET 8 SDK on four
+cores of a cloud VM. Nothing has been looked at by a person at a display. It builds on the
+strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad board of
+[`HTN_BOTS.md`](HTN_BOTS.md) §4.3, the commander's squad domain of HTN_BOTS.md §5.3 and the
 take-the-point drill of [`TACTICS.md`](TACTICS.md) §5.5–§5.6.
 
 Scope: three controls for a strategist, whether a person in the chair or a policy on an agent seat:
@@ -623,7 +618,13 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   fails a named test when removed. No eight-wide bit mask, byte field or codec width was found
   beyond the arrays listed: a board slot is a byte in `SquadBoard` and an int in agent events and
   the AI debugger's drill reference, and `AiDebugCodec.MaxSquads` (32) bounds the commander's
-  squads, which stay at 8. Ctrl+1 queued nothing in SQ4's `--listen` round. HTN_SCENARIOS_RESULT
+  squads, which stay at 8. Ctrl+1 queued nothing in SQ4's `--listen` round. The twelve `htn_*`
+  scenarios, headless on the SQ7 build's code (`ade15db`): 9 pass. The other three fail the same way
+  on the build before SQ0 (`86c8a24`): `htn_commander_trains` stops at a spawn (`structure_refused`:
+  no sniper tower at (120, −80), the ground too steep); `htn_strategist_digs_in` lays no sandbags at
+  home on seed 2 (failing at tick 28,922 there and 28,923 here); and in `htn_squad_retreats` an
+  assault squad falls back on 1 of 4 seeds there and on 0 and then 1 of 4 in two runs here, against
+  the 2 its claim needs. So they pass and fail as before.
 
 ### SQ1 — Production rules, engine-free (1 day)
 
@@ -704,7 +705,9 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   and a second Shift+1 put the squad's centroid 0.0 m from the screen's middle; a second strategist
   client's bar went to "1 · 4" and "2 · 2" after the host's Ctrl+2; with a computer strategist in
   the other chair for 125 s, the foreign count stayed 0. That last round ran on the build before
-  the bot stopped taking an idle builder from a person's squad for construction.
+  the bot stopped taking an idle builder from a person's squad for construction. Removing the squad
+  claim (`inSquad` in `StrategistClaims.IsClaimed`) fails
+  `AUnitInAPersonsSquad_IsClaimedForAsLongAsItIsInIt_WhoeverOrderedIt`, checked on `ade15db`.
 
 ### SQ5 — Plain squad orders and reinforcement (1 day)
 
@@ -763,8 +766,14 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   round is `scripts/squad-take-checks.sh` (`tools/EngineChecks/SquadTakeChecks.cs`): six riflemen
   80 m apart, F, Y and a right-click on `Test.tscn`'s far node, then facts on squad 1, the orders,
   the board squad, the gathering, the strike, the node's capture and the AI debugger's Stage and
-  Strike, then N, Shift+right-click and a right-click for an Assault. It compiles against the game;
-  it has not been run, so the last two done-when items are open.
+  Strike, then N, Shift+right-click and a right-click for an Assault. Run headless with Godot 4.6
+  .NET on the SQ7 commit (`ade15db`): **31 of 31 facts hold**. The staging point was computed 60.0 m
+  from the node with the riflemen 80.0 m from it; the squad struck 17.4 s after the command, with 5
+  of 6 within 12 m, and none had gone past the staging point (the nearest 61.8 m from the node); 5
+  of 6 reached the pad together, and the Take held the node 37.7 s after the command; the AI
+  debugger listed squad 1 on Stage, then Strike; Shift+right-click placed the Assault's staging
+  point where it was clicked; `RejectedOrders` stayed 0. The same 31 held, with the same figures,
+  on SQ6 with SQ7's work in progress beside it.
 
 ### SQ7 — Agent API and scenarios (1.5 days)
 
@@ -786,6 +795,48 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - `squads_shared_chair`. A scripted strategist seat holds a squad on Defend for 180 s, with a
     computer strategist in the other seat. Claim: `foreign` is 0 on every `squad_command` record.
 - **Done when:** the scenarios pass on seeds 1–5, headless, and the whole suite passes as before.
+- **Result** (`ade15db`). `dotnet test` 5126 pass (42 new: 21 in `SquadAgentApiTests`, 21 in
+  `ScenarioTests`). The commands, ops and events are §9's, under the names of its as-built
+  paragraph. A scenario's starting balance is a new field, `strategist_points`, which the harness
+  sends with `reset` (the first decision): the balance is not spent down by the script. Headless,
+  `--bot-ai htn`, unit pacing off, **all five pass on seeds 1–5**:
+  - `squads_production_every`: the rule set once, 12 queue records and 12 riflemen in every seed;
+  - `squads_production_points_short`: the round started at 0 points, no node was taken, and 4
+    riflemen were built in every seed;
+  - `squads_assault_gathers`: the striking record 10.95 s after the gathering's, with six
+    `WaitForSquad` tasks between;
+  - `squads_take_node`: the striking record 7.1 s after the gathering's; the strategist took the
+    node in 5 of 5 seeds, 30.5–31.8 s after the strike, and lost no rifleman;
+  - `squads_shared_chair`: `foreign` 0 on every `squad_command` record, beside 31–74 of the
+    commander's own squad tasks a seed.
+
+  The striking claim's bound is 30.5 s, not 30: the executor decides every 10 ticks, so a give-up
+  at 30 s is recorded up to a sixth of a second later. The node in `squads_take_node` is held by two
+  scripted ground seats that stand still on it, not by computer bots, which hold no given node at a
+  given time; they do not fire. In the scenario's first form the riflemen started within 42 m of
+  them, inside a rifleman's 45 m sensor and 40 m range, and killed both before they had held the
+  node the 10 s a capture takes; they now start 74 m or more from them and 77–87 m from the node's
+  middle, 80 m from first to last, and the Take is given 20 s in, when the ground players have held
+  the node 10 s. k: a plain squad Attack from the same start, a calibration run not kept in the
+  suite, took the node in 5 of 5 seeds, 34.2–36.3 s after the order against the Take's 37.6–38.9 s;
+  so k is 5 of 5, an `over_seeds` claim with fraction 1.0. With `--unit-pacing on`,
+  `squads_take_node` passes too (the strike 7.0 s after the gathering, the node taken 37.2–37.8 s
+  after the order in 5 of 5 seeds, no rifleman lost), and so does `squads_assault_gathers` (the
+  strike 10.8 s after the gathering, six `WaitForSquad` tasks).
+
+  The whole suite, the 91 scenarios of `Tests/Scenarios/*.json`, headless on `ade15db` in three
+  groups side by side on four cores (63 min): **84 pass, 5 fail and 2 error**, the five `squads_*`
+  scenarios among the 84. Six of the seven fail or error the same way on the build before SQ0,
+  `86c8a24`'s, with that tree's copy (`htn_strategist_digs_in` run for SQ0's result):
+  `tactics_move_to_node` (no bound, `squad_drill` phase 5, in 0 of 3 seeds),
+  `htn_strategist_digs_in` (seed 2, at tick 28,922), `vehicle_4x4_small_arms` (`vehicle_damaged` 58,
+  against 60), `locker_resupply_under_fire` (the same seven claims) and `operative_covering_fire`
+  (seed 3's `operative` act 1 and its mark alive) fail there with the same values, and
+  `htn_commander_trains` errors there with the same `structure_refused`. The seventh,
+  `pacing_reaction_to_fire`, errored on the harness's own check: the server it reached had pacing
+  off, as the scenario before it in that group did. Run again alone on `ade15db` it passes, with the
+  figures it has on `86c8a24` (`fire_felt` 9, delays 0.233–0.6 s, 7–9 distinct). So the suite passes
+  as before.
 
 ### SQ8 — Fire teams for a person's assault (optional, 1.5 days)
 
@@ -793,6 +844,23 @@ This applies under `--unit-pacing on` with micro-autonomy on. A Take or Assault 
 four units on foot splits into teams, each on its own axis, as `Commander.FormTeams`
 (`Commander.cs:1817`) does ([`ENGAGEMENT.md`](ENGAGEMENT.md) §4.5, E5). Do this only after SQ7's
 scenarios show what a person's squads do without it.
+
+**Decision** (SQ-D18): **not built.** SQ7's scenarios ran with `--unit-pacing` on as well as off
+(`ade15db`, seeds 1–5). `squads_take_node` took the node in 5 of 5 seeds either way, 37.6–38.9 s
+after the order with pacing off and 37.2–37.8 s with it on, losing no rifleman;
+`squads_assault_gathers` struck 10.95 s and 10.8 s after the gathering. Their ground players do not
+fire. SQ9's setup B is a fight: eight squads of eight told to Take the three nodes, against five HTN
+ground bots, 180 s, 2 seeds. With pacing off and on alike every squad gathered, struck and held, and
+the side held all three nodes 17.93 s (off) and 18.25 s (on) after the order, having lost no
+rifleman in seed 1 and one in seed 2. Over the whole round it lost 16 and 12 riflemen with pacing
+off, and 20 and 32 units with it on (48 of them riflemen); all but the one in seed 2 fell after the
+nodes did, while holding them. Its units and structures killed 26 and 33 ground players with pacing
+off, and 23 and 18 with it on. Fire teams change how a squad goes in — its axis and its attack point
+— and the going in cost one rifleman at most in either case, so nothing here is what teams would
+fix; the dearer holding with pacing on comes with pacing, which lets at most two units at a time hit
+one player (ENGAGEMENT.md E2), not with how the squads went in. None of these assaults met players
+already on the node and firing: that is the run to make before building the teams. The issue's
+done-when item that `squads_take_node` passes with `--unit-pacing on` holds without them.
 
 ### SQ9 — Measure and document (1 day)
 
@@ -807,6 +875,48 @@ scenarios show what a person's squads do without it.
   - TACTICS.md §5.5 and §9 (two drill decisions a tick);
   - IMPLEMENTATION_PLAN.md M14;
   - this document's results, recorded per phase as TACTICS.md records them.
+- **Result** (`ade15db`, with a temporary probe that is not committed). Headless, Godot 4.6 .NET on
+  four cores of a cloud VM, `--bot-ai htn`, pacing off, against five HTN ground bots, 2 × 180 s a
+  setup. The probe added timers around the executor (`ServerSquads`, which runs before the timed
+  unit pass and is not in `unit ms`) and around the board's part of the unit pass (`CountSquads` to
+  `AssignHitTokens`, and `RunDrills` within it), counters at the two state messages' sends, and a
+  node that printed them once a second beside `unit ms` (the debug HUD's mean over 60 ticks); every
+  other file is `ade15db`'s. Means in ms a tick over 369 one-second windows, and over the 43 to 76
+  of them with 64 live units; in brackets, the first runs of A and B, made before the board's part
+  was timed:
+
+  | Setup | Live units | `unit ms` | At 64 live units | Executor | Board's part | Drill |
+  |---|---|---|---|---|---|---|
+  | A: 64 riflemen placed, the commander only | 58.5 | 2.02 (2.37) | 1.89 (2.23) | 0.004 (0.005) | 0.058 | 0.019 |
+  | B: the 64 in eight person squads of eight, told to Take the three nodes; the commander in the other seat | 60.2 | 2.82 (2.83) | 2.30 (2.47) | 0.034 (0.037) | 0.081 | 0.038 |
+  | B0: B's units and nodes on plain Attacks, sent again every 25 s; no squads | 61.4 | 2.74 | 2.27 | 0.004 | 0.077 | 0.038 |
+  | C: the board full: eight person squads of four on Take and eight groups of four on plain Attacks, 16 board squads drilling; no computer strategist | 58.1 | 2.92 | 2.19 | 0.026 | 0.078 | 0.042 |
+
+  - **What squads cost.** B against B0, the same units on the same nodes without squads: `unit ms`
+    +0.08 ms (+0.03 at 64 live units) and the executor +0.03 ms, about 0.1 ms a tick. The two runs
+    of A differed by 0.35 ms. B0 is 0.72 ms over A, so most of B's 0.8 ms over A comes with where
+    its units are sent and what they do there, not with the squads.
+  - **The bound** (SQ-D19). The executor and the board's part together averaged 0.06 ms a tick in
+    A, 0.11 in B, 0.08 in B0 and 0.10 in C, and 0.32 ms in B's dearest second. With all 16 slots
+    drilling, so that slots n and n + 10 share a tick for n from 0 to 5, the drill averaged 0.042 ms
+    a tick (C), against 0.038 ms with eight (B). That is under 0.5 ms, so the drill's stagger stays
+    at 10 ticks.
+  - **Bytes.** The harness's seats are not network peers, so the `out` row read 0 in these runs.
+    The probe counted, for one strategist peer, the payloads the server adds to the `out` row
+    (`Stats.RecordSent`), by the server's rule: on the barracks report's 5 Hz tick, when changed.
+    `ServerSquadState` in B: 40 and 41 messages in 360 s, 13,046 B and 13,123 B, 36 B/s on average
+    and 674 B in the busiest second; the largest 337 B, eight squads with staging points and all 64
+    members, as §8 gives (1 + 8 × 26 + 2 × 64). In C: 26 messages, 6,748 B, the largest 273 B.
+    `ServerProductionState`, from a third setup, three rules at the barracks for 120 s from 3,000
+    points (a rifleman every 10 s to squad 1 on Defend, a technical every 30 s, a builder every
+    60 s): 19 messages, 673 B, 5.6 B/s; 17 of them 39 B, the three rules (5 + 4 + 3 × 10), and two
+    the empty table at the round's start. `ServerSquadState` there: 14 messages, 362 B, the largest
+    41 B.
+  - **Documents.** The README's entry, key rows and paragraph; NETCODE.md §6.3 and §7; HTN_BOTS.md
+    D1 in §5.3 and §8; TACTICS.md §5.5's cadence and §9's cost; IMPLEMENTATION_PLAN.md M14; this
+    document's Status, results and decisions. AGENT_API.md §7.4, §7.5 and §8 were written with SQ7
+    (`ade15db`).
+  - **Not checked.** The `out` row with a strategist client connected; `unit ms` on a display.
 
 **Total: about 12.5 days; 14 with SQ8.**
 
@@ -830,7 +940,9 @@ scenarios show what a person's squads do without it.
 
 ## 13. Decisions
 
-All are proposals. SQ-D12 to SQ-D15 were settled while building SQ6.
+All are built as written, and still open to objection: SQ-D1 to SQ-D11 as proposed, SQ-D12 to
+SQ-D15 settled while building SQ6, and SQ-D16 to SQ-D19 the decisions the SQ7 to SQ9 issues asked
+to settle.
 
 | # | Question | Proposed | Why |
 |---|---|---|---|
@@ -849,6 +961,10 @@ All are proposals. SQ-D12 to SQ-D15 were settled while building SQ6.
 | SQ-D13 | What does a reinforcement to a squad on a Take or an Assault do? | It gets the command's order at once (`TryReinforcement`) and is never counted. On the next decision it joins the board squad: while the squad gathers, it waits at the staging point; once the squad strikes, it goes in. | Holding the strike for it would let one late unit stop a squad. A unit that gathered alone after the strike would stand at the staging point with nobody to wait for. |
 | SQ-D14 | How does the AI debugger show a person's squads? | A commander row per peer that owns a running Take or Assault, after the computer strategists' and within their limit of four. Each squad's row carries `AiSquadFlags.Person` and the command as its role (T or A), and inspecting it reads the roster's context. No message changes. | The strategist tab already lists commanders' squads with their plans; a new entity kind would need a codec change for the same table. |
 | SQ-D15 | When does an assault on a contact end? | When the contact is dead or forgotten, in any phase, gathering included. The squad then defends where the contact was last remembered. | The commander drops a target it no longer remembers (`Commander.TryRemembered`). A squad that went on gathering for a contact nobody remembers would wait for nothing. |
+| SQ-D16 | How does a scenario start the strategist at a given balance? | A scenario field, `strategist_points`, that the harness sends with `reset`. The server keeps it for the next round's start and then forgets it, so a later round starts as the game mode says (`CombatManager.NextRoundStrategistPoints`). | No such field existed. Spending the balance down in the script would depend on prices and on when the script's commands land. |
+| SQ-D17 | What is k for `squads_take_node`? | 5 of 5. A plain squad Attack from the same start took the node in 5 of 5 seeds (§11 SQ7). | The plan's rule: at least the plain Attack's count. |
+| SQ-D18 | Build SQ8's fire teams for a person's Take or Assault? | Not now (§11 SQ8): with pacing on as with it off, SQ7's scenarios and SQ9's setup B took their nodes, and lost one rifleman at most going in. | The teams change how a squad goes in. Build them when a person's squads are seen to fail at that, against players on the node who fire. |
+| SQ-D19 | What bound on the added cost? | 0.5 ms a tick for the 16 board slots and the executor together; over it, the drill's stagger widens from 10 to 16 ticks. Measured at 0.11 ms with eight person squads and 0.10 ms with all 16 slots drilling (§11 SQ9), so the stagger stays at 10. | The plan set none. The stagger is what spreads the drill's decisions over ticks; at 16 ticks a squad would decide every 0.27 s instead of every 0.17 s. |
 
 ---
 
@@ -861,7 +977,7 @@ All are proposals. SQ-D12 to SQ-D15 were settled while building SQ6.
 | The bot takes squad units | `foreign` above 0 | The squad claim (§5.2); `squads_shared_chair` |
 | Key conflicts | A chord queues a unit; the camera drops while Ctrl is held | Exact matching on 1–8; `crouch` ignored during a chord; `StrategistCardTests` |
 | Board evictions | `Evictions` above 0 while person squads run | The board at 16 (§10); the `squads` row shows evictions |
-| Drill cost | `unit ms` rises with 16 slots | At most two drill decisions a tick; measured in SQ9; the stagger can widen to 16 ticks if needed |
+| Drill cost | `unit ms` rises with 16 slots | At most two drill decisions a tick: 0.042 ms a tick with all 16 slots drilling (SQ9); the stagger can widen to 16 ticks if needed (SQ-D19) |
 | A gathering never completes | Squads wait the full 30 s every time | The 30 s give-up; units that joined late, riders and detached members are not counted |
 | An assault never ends | A squad strikes at a point for minutes | It is fighting, which is what it was ordered to do; the person's next command ends it; `list_squads` shows the phase |
 | AI debugger limits | The unit domain at 223 of 255 conditions | No unit fact or condition is added; the executor uses the commander's domain as it is |
