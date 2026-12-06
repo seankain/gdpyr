@@ -35,6 +35,10 @@ public partial class StrategistHud : CanvasLayer
 	public struct SelectionSummary
 	{
 		public int Count;
+
+		/// <summary>The squads the selection is exactly, a bit per squad 0–7; 0 when it is not whole squads (docs/SQUADS.md §7).</summary>
+		public byte Squads;
+
 		public int Vehicles;
 		public int Aboard;
 		public int Seats;
@@ -455,9 +459,11 @@ public partial class StrategistHud : CanvasLayer
 	/// </summary>
 	private void RefreshUnits(in SelectionSummary selection)
 	{
-		string who = selection.Count == 1 && selection.UnitName != null
-			? Display(selection.UnitName)
-			: $"{selection.Count} selected";
+		string who = selection.Squads != 0
+			? StrategistCards.SquadsTitle(selection.Squads, selection.Count)
+			: selection.Count == 1 && selection.UnitName != null
+				? Display(selection.UnitName)
+				: $"{selection.Count} selected";
 
 		_cardStatus.Text = (selection.Tactical > 0
 			? $"{who} · tactics {MicroAutonomyNames.Describe(selection.Tactical, selection.Autonomous).ToLowerInvariant()}"
@@ -950,7 +956,8 @@ public partial class StrategistHud : CanvasLayer
 			_rulePlus[i].Pressed += () => StepRule(cell, 1);
 
 			_ruleSquads[i] = NewRuleButton(strip, "sq -", 24f);
-			_ruleSquads[i].TooltipText = "the squad its units join: none or 1-8; Shift goes back";
+			_ruleSquads[i].TooltipText = "the squad its units join, 1-8, and the squad's standing order they get;"
+				+ " none: the side's pool, which a computer strategist on the side may order; Shift goes back";
 			_ruleSquads[i].Pressed += () => CycleRuleSquad(cell);
 
 			_ruleStatus[i] = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };

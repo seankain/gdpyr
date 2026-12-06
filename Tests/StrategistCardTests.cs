@@ -315,6 +315,66 @@ public class StrategistCardTests
 		}
 	}
 
+	// ---- whole squads and squad orders (docs/SQUADS.md §6.1, §7, SQ5) ---------------------
+
+	[Fact]
+	public void SelectingASquad_MakesTheSelectionThatSquad_WhateverItWas()
+	{
+		Assert.Equal(0b0000_0100, StrategistCards.SquadsAfterSelect(0, 2, add: false, hadSelection: true));
+		Assert.Equal(0b0000_0100, StrategistCards.SquadsAfterSelect(0b1000_0001, 2, add: false, hadSelection: true));
+		Assert.Equal(0b1000_0000, StrategistCards.SquadsAfterSelect(0, 7, add: false, hadSelection: false));
+	}
+
+	[Fact]
+	public void AddingASquad_ToWholeSquadsOrToNothing_IsWholeSquads_AndToAnythingElseIsNot()
+	{
+		Assert.Equal(0b0000_0110, StrategistCards.SquadsAfterSelect(0b0000_0010, 2, add: true, hadSelection: true));
+		Assert.Equal(0b0000_0100, StrategistCards.SquadsAfterSelect(0, 2, add: true, hadSelection: false));
+		Assert.Equal(0, StrategistCards.SquadsAfterSelect(0, 2, add: true, hadSelection: true));
+		Assert.Equal(0b0000_0010, StrategistCards.SquadsAfterSelect(0b0000_0010, 1, add: true, hadSelection: true));
+	}
+
+	[Fact]
+	public void MakingASquadOfTheSelection_MakesItThatSquad_AndAddingToOneDoesNot()
+	{
+		Assert.Equal(0b0000_1000, StrategistCards.SquadsAfterForming(3, set: true, aircraftSelected: false));
+		Assert.Equal(0, StrategistCards.SquadsAfterForming(3, set: true, aircraftSelected: true));
+		Assert.Equal(0, StrategistCards.SquadsAfterForming(3, set: false, aircraftSelected: false));
+	}
+
+	[Theory]
+	[InlineData(OrderKind.Move, true)]
+	[InlineData(OrderKind.Attack, true)]
+	[InlineData(OrderKind.Patrol, true)]
+	[InlineData(OrderKind.Defend, true)]
+	[InlineData(OrderKind.Stop, true)]
+	[InlineData(OrderKind.Strike, false)]
+	[InlineData(OrderKind.Embark, false)]
+	[InlineData(OrderKind.Build, false)]
+	public void AnOrderToWholeSquads_IsASquadCommand_WhenItIsOneOfTheFivePlainOrders(OrderKind kind, bool squad)
+	{
+		Assert.Equal(squad, StrategistCards.IsSquadOrder(0b0000_0010, 6, kind));
+		Assert.False(StrategistCards.IsSquadOrder(0, 6, kind));
+		Assert.False(StrategistCards.IsSquadOrder(0b0000_0010, 0, kind));
+	}
+
+	[Fact]
+	public void TheCard_NamesTheWholeSquadsSelected()
+	{
+		Assert.Equal("Squad 2 · 6", StrategistCards.SquadsTitle(0b0000_0010, 6));
+		Assert.Equal("Squads 2 + 3 · 11", StrategistCards.SquadsTitle(0b0000_0110, 11));
+		Assert.Equal("Squads 1 + 8 · 3", StrategistCards.SquadsTitle(0b1000_0001, 3));
+		Assert.Equal(string.Empty, StrategistCards.SquadsTitle(0, 4));
+	}
+
+	[Fact]
+	public void TheKeyList_SaysWhatAnOrderToASquadDoes_AndWhereARuleWithNoSquadSendsItsUnits()
+	{
+		Assert.Contains("an order to a squad selected whole is its standing order", StrategistCards.KeyList);
+		Assert.Contains("an order to some of its units takes them off it", StrategistCards.KeyList);
+		Assert.Contains("none: the side's pool", StrategistCards.KeyList);
+	}
+
 	/// <summary>Each <c>rts_*</c> action's first key, with whether it wants Shift and Ctrl.</summary>
 	private static Dictionary<string, (int key, bool shift, bool ctrl)> Chords()
 	{
@@ -362,13 +422,13 @@ public class StrategistCardTests
 
 	[Theory]
 	[InlineData(20, 2, ProductionStatus.Queued, false, 7, "auto every 20 s → squad 2 · next 0:07")]
-	[InlineData(90, 0, ProductionStatus.Queued, false, 75, "auto every 90 s · next 1:15")]
-	[InlineData(20, 0, ProductionStatus.Pending, false, -3, "auto every 20 s · next 0:00")]
-	[InlineData(20, 0, ProductionStatus.WaitingQueue, false, 0, "auto every 20 s · waiting: queue full")]
-	[InlineData(20, 0, ProductionStatus.WaitingField, false, 0, "auto every 20 s · waiting: field full")]
-	[InlineData(20, 0, ProductionStatus.WaitingEntry, false, 0, "auto every 20 s · waiting: last unit")]
-	[InlineData(20, 0, ProductionStatus.HeldBack, false, 0, "auto every 20 s · waiting: another rule")]
-	[InlineData(20, 0, ProductionStatus.Refused, false, 0, "auto every 20 s · refused")]
+	[InlineData(90, 0, ProductionStatus.Queued, false, 75, "auto every 90 s → pool · next 1:15")]
+	[InlineData(20, 0, ProductionStatus.Pending, false, -3, "auto every 20 s → pool · next 0:00")]
+	[InlineData(20, 0, ProductionStatus.WaitingQueue, false, 0, "auto every 20 s → pool · waiting: queue full")]
+	[InlineData(20, 0, ProductionStatus.WaitingField, false, 0, "auto every 20 s → pool · waiting: field full")]
+	[InlineData(20, 0, ProductionStatus.WaitingEntry, false, 0, "auto every 20 s → pool · waiting: last unit")]
+	[InlineData(20, 0, ProductionStatus.HeldBack, false, 0, "auto every 20 s → pool · waiting: another rule")]
+	[InlineData(20, 0, ProductionStatus.Refused, false, 0, "auto every 20 s → pool · refused")]
 	[InlineData(20, 3, ProductionStatus.Queued, true, 4, "auto paused")]
 	[InlineData(20, 3, ProductionStatus.Paused, false, 4, "auto paused")]
 	public void ARulesRow_SaysWhatItDoesAndWhatItWaitsFor(int seconds, byte squad, ProductionStatus status, bool paused,
@@ -380,9 +440,9 @@ public class StrategistCardTests
 	[Fact]
 	public void ARuleShortOfPoints_SaysWhatItNeedsAndWhatThereIs()
 	{
-		Assert.Equal("auto every 20 s · waiting: points (400, have 230)",
+		Assert.Equal("auto every 20 s → pool · waiting: points (400, have 230)",
 			StrategistCards.RuleStatus(20, 0, ProductionStatus.WaitingPoints, false, 0, 400, 0, 230));
-		Assert.Equal("auto every 20 s · waiting: points (400 + 100 kept, have 230)",
+		Assert.Equal("auto every 20 s → pool · waiting: points (400 + 100 kept, have 230)",
 			StrategistCards.RuleStatus(20, 0, ProductionStatus.WaitingPoints, false, 0, 400, 100, 230));
 	}
 

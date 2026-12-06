@@ -239,6 +239,17 @@ to the rally point, each gets the squad's standing command:
 | Take or Assault, striking | The command's order. The unit goes in behind the squad. |
 | Assault, done | The Defend the assault ended with (§6.3). |
 
+Built in SQ5 (`SquadRoster.TryReinforcement`, `UnitManager.JoinRuleSquad`). The unit joins as the
+rule's setter, who becomes the squad's owner if it has none; an aircraft joins no squad and keeps
+the Move. A Patrol reinforcement patrols between where it was ordered, the door, and the squad's
+point, because `ApplyOrder` anchors a patrol where the unit stands.
+
+**A rule that names no squad** (settled in SQ5, #166) keeps today's Move to the rally point with
+issuer 0. Its units are the side's pool: a computer strategist sharing the side orders them at once
+(HTN_BOTS.md §8, D1), as it orders a unit queued by hand. The card's rule row says so: `auto every
+20 s → pool · next 0:07`, and the squad button's tooltip names the pool. The alternative, the setter
+as issuer, would claim the unit for only 30 s.
+
 ---
 
 ## 6. Squad commands
@@ -254,6 +265,13 @@ The order goes, as the owner, to every attached member that is not riding. It go
 `ApplyOrder` call for all the squads the command names, so they form one board squad, as one order
 does today. The order becomes the squad's standing command and is given to reinforcements (§5.3). A
 Stop gives a stop and clears the standing command.
+
+Built in SQ5 (`ClientSquadCommand`, `UnitManager.ApplySquadCommand`, `SquadRoster.Command` over a
+mask). The command makes the sender the owner of every squad it names and re-attaches every member
+before the order is given, so it is never counted as foreign. A squad with no member on the field
+takes the command and keeps it for its reinforcements. Every other order that reaches a member,
+through `ApplyOrder`, boarding, an unload or a builder's assignment, is direct and detaches it.
+Until SQ6, a Take or an Assault is skipped without counting, and the `squads` row counts it.
 
 ### 6.2 Take a control point (SQ-D11)
 
@@ -374,6 +392,13 @@ The plain orders keep their keys: X, C, B, Z and right-click. A selection that i
 squads is one made with Shift+n or from the squad bar, and not changed since. An order to such a
 selection is a squad command (§6.1). An order to any other selection is a direct order, and it
 detaches the squad members in it (SQ-D5).
+
+As built in SQ5: Ctrl+n also leaves the selection as squad n whole, since it is exactly that squad,
+unless an aircraft in it stays out; otherwise the first right-click after forming a squad would
+detach every member. Ctrl+Shift+n leaves it not whole. Dead units and riders dropping out of the
+selection do not change it. An empty selection is never whole squads: a right-click with nothing
+selected still moves the rally point. A strike, boarding, a builder's assignment and a placement
+are direct orders whatever the selection.
 
 Take and Assault given to a selection that is not whole squads first put its units in the lowest
 free squad, taking them out of the squads they were in. If no squad is free, the HUD says so and

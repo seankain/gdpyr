@@ -488,6 +488,88 @@ public sealed class SquadRoster
 		return true;
 	}
 
+	/// <summary>
+	/// Gives every squad named in <paramref name="squads"/> (a bit per squad, 0–7) the same
+	/// command, as <paramref name="owner"/> (§6.1, §6.5), and writes their members, every one
+	/// attached by it, into <paramref name="into"/>, as many as fit: the units of the one
+	/// <c>ApplyOrder</c> the engine half gives. Returns how many, or -1 for a kind
+	/// <see cref="Command(int, RosterCommand, int, uint)"/> refuses.
+	/// </summary>
+	public int Command(byte squads, RosterCommand command, int owner, uint tick, Span<ushort> into)
+	{
+		if (command.Kind is SquadCommandKind.None or > SquadCommandKind.Assault)
+		{
+			return -1;
+		}
+
+		int count = 0;
+		for (int s = 0; s < SquadCount; s++)
+		{
+			if (Names(squads, s) && Command(s, command, owner, tick))
+			{
+				count += MembersOf(s, into[count..], RosterFilter.Attached);
+			}
+		}
+
+		return count;
+	}
+
+	/// <summary>
+	/// A unit a production rule made joins the rule's squad as it leaves the door (§5.3),
+	/// as <paramref name="peer"/>, the rule's setter: the squad's owner when it has none.
+	/// False for an aircraft, a squad that does not exist, and a full table.
+	/// </summary>
+	public bool Join(int squad, RosterUnit unit, int peer, uint tick) =>
+		Add(squad, new ReadOnlySpan<RosterUnit>(in unit), peer, tick) > 0;
+
+	/// <summary>Whether <paramref name="squads"/>, a bit per squad 0–7, names <paramref name="squad"/>.</summary>
+	public static bool Names(byte squads, int squad) => IsSquad(squad) && (squads & (1 << squad)) != 0;
+
+	/// <summary>The bit that names <paramref name="squad"/> (0–7), or 0 for one that does not exist.</summary>
+	public static byte MaskOf(int squad) => IsSquad(squad) ? (byte)(1 << squad) : (byte)0;
+
+	/// <summary>
+	/// The order a squad's standing command gives a unit that joins it from a rule
+	/// (docs/SQUADS.md §5.3), given as the squad's owner. False for no command: the unit
+	/// keeps the Move to the rally point it came out with.
+	///
+	/// A plain order is the same order. A Take is the Attack on its node that names no
+	/// contact (SQ-D11), gathering or striking; the newcomer walks to the staging point and is
+	/// not counted, because it joined after the command. An Assault is the Attack on its point
+	/// or its contact, and once done the Defend where it ended.
+	/// </summary>
+	public static bool TryReinforcement(in RosterCommand command, out OrderKind kind, out Vector3 target,
+		out int targetOwnerId)
+	{
+		target = command.Target;
+		targetOwnerId = OwnerId.None;
+		switch (command.Kind)
+		{
+			case SquadCommandKind.Move:
+			case SquadCommandKind.Patrol:
+			case SquadCommandKind.Defend:
+				kind = (OrderKind)command.Kind;
+				return true;
+			case SquadCommandKind.Attack:
+				kind = OrderKind.Attack;
+				targetOwnerId = command.TargetOwnerId;
+				return true;
+			case SquadCommandKind.Take:
+				kind = OrderKind.Attack;
+				return true;
+			case SquadCommandKind.Assault when command.Phase == RosterPhase.Done:
+				kind = OrderKind.Defend;
+				return true;
+			case SquadCommandKind.Assault:
+				kind = OrderKind.Attack;
+				targetOwnerId = command.TargetOwnerId;
+				return true;
+			default:
+				kind = OrderKind.None;
+				return false;
+		}
+	}
+
 	/// <summary>Moves a Take or an Assault to another phase. False for a squad without one.</summary>
 	public bool SetPhase(int squad, RosterPhase phase)
 	{
@@ -605,5 +687,63 @@ public sealed class SquadRoster
 		}
 
 		MemberCount--;
+	}
+}
+
+/// <summary>What the server makes of a strategist's squad command (docs/SQUADS.md §8).</summary>
+public enum SquadCommandVerdict : byte
+{
+	/// <summary>One of the five plain orders: given at once to the squads' attached members (§6.1).</summary>
+	Plain = 0,
+
+	/// <summary>A Take or an Assault, which carry a plan (§6.2–§6.3).</summary>
+	Planned = 1,
+
+	/// <summary>The sender is not a strategist. Counted.</summary>
+	NotStrategist = 2,
+
+	/// <summary>The command names no squad. Counted.</summary>
+	NoSquad = 3,
+
+	/// <summary>A kind that is not one of the seven. Counted.</summary>
+	NoKind = 4,
+}
+
+/// <summary>
+/// The checks a squad command gets (docs/SQUADS.md §8), in the order <c>ClientIssueOrder</c>
+/// makes them: the sender, then the squads and the kind, each a number a client chose. A
+/// squad's members that died, got into a vehicle or were freed a moment ago are the engine
+/// half's to skip without counting, as <c>ApplyOrder</c> skips them.
+/// </summary>
+public static class SquadCommandRequest
+{
+	/// <summary>Whether a refusal counts in <c>RejectedOrders</c>: something an honest client never sends.</summary>
+	public static bool Counts(SquadCommandVerdict verdict) => verdict is SquadCommandVerdict.NotStrategist
+		or SquadCommandVerdict.NoSquad or SquadCommandVerdict.NoKind;
+
+	/// <summary>A kind off the wire that is one of the five plain orders, which share <see cref="OrderKind"/>'s numbers.</summary>
+	public static bool IsPlain(byte kind) => kind >= (byte)SquadCommandKind.Move && kind <= (byte)SquadCommandKind.Stop;
+
+	/// <param name="squads">A bit per squad 0–7; every bit names one, and 0 names none.</param>
+	public static SquadCommandVerdict Check(bool strategist, byte squads, byte kind)
+	{
+		if (!strategist)
+		{
+			return SquadCommandVerdict.NotStrategist;
+		}
+
+		if (squads == 0)
+		{
+			return SquadCommandVerdict.NoSquad;
+		}
+
+		if (IsPlain(kind))
+		{
+			return SquadCommandVerdict.Plain;
+		}
+
+		return kind is (byte)SquadCommandKind.Take or (byte)SquadCommandKind.Assault
+			? SquadCommandVerdict.Planned
+			: SquadCommandVerdict.NoKind;
 	}
 }

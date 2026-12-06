@@ -229,7 +229,7 @@ public partial class UnitManager
 	/// </summary>
 	private void ServerTraining(Structure structure, uint tick)
 	{
-		if (!structure.Trains || !structure.Queue.Tick(tick, out byte definitionId))
+		if (!structure.Trains || !structure.Queue.Tick(tick, out byte definitionId, out byte tag))
 		{
 			return;
 		}
@@ -254,6 +254,7 @@ public partial class UnitManager
 			Anchor = unit.GlobalPosition,
 			TargetOwnerId = OwnerId.None,
 		};
+		JoinRuleSquad(unit, tag, tick);
 		UnitsProduced++;
 
 		// The event's barracks slot names a structure as -(slot + 1), so a reader that
