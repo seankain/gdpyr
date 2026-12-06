@@ -90,10 +90,13 @@ public sealed class GdpyrKit
 /// <summary>One command for a strategist seat (docs/AGENT_API.md §7.4).</summary>
 public sealed class GdpyrCommand
 {
-	/// <summary>One of order, build, cancel, rally, construct, embark, unload, noop.</summary>
+	/// <summary>
+	/// One of order, build, cancel, rally, construct, embark, unload, autonomy, autonomy_default,
+	/// production, production_paused, production_reserve, squad, disband, squad_order, noop.
+	/// </summary>
 	public string Cmd = "noop";
 
-	/// <summary>For an order: move, attack, patrol, defend, stop.</summary>
+	/// <summary>For an order: move, attack, patrol, defend, stop, strike; for a squad_order, move, attack, patrol, defend, stop, take, assault.</summary>
 	public string Kind;
 
 	public int[] Units;
@@ -120,6 +123,27 @@ public sealed class GdpyrCommand
 
 	/// <summary>For a construct: the way the structure's front faces, in radians.</summary>
 	public float Yaw;
+
+	/// <summary>For a <c>production</c> rule: a unit every so many seconds; 0 removes the rule; -1 leaves it out (docs/SQUADS.md §9).</summary>
+	public int Every = -1;
+
+	/// <summary>
+	/// For a <c>production</c> rule, the squad its units join, 1–8, 0 for none; for a
+	/// <c>squad</c> or a <c>disband</c>, the squad, 1–8 (docs/SQUADS.md §9). 0 leaves it out.
+	/// </summary>
+	public int Squad;
+
+	/// <summary>For a <c>squad_order</c>: the squads, 1–8.</summary>
+	public int[] Squads;
+
+	/// <summary>For a <c>squad_order</c>: where a Take or an Assault gathers, <c>[x, z]</c>; null for the server to choose.</summary>
+	public float[] Staging;
+
+	/// <summary>For <c>production_paused</c>: pause, or resume.</summary>
+	public bool? Paused;
+
+	/// <summary>For <c>production_reserve</c>: the balance below which rules may not spend; -1 leaves it out.</summary>
+	public int Points = -1;
 
 	public static GdpyrCommand Build(int barracks, int tier) =>
 		new() { Cmd = "build", Barracks = barracks, Tier = tier };
@@ -150,6 +174,45 @@ public sealed class GdpyrCommand
 	/// <summary><paramref name="builders"/> go and put <paramref name="structure"/> up at <c>[x, z]</c>, its front facing <paramref name="yaw"/> (docs/NETCODE.md §10.5).</summary>
 	public static GdpyrCommand Construct(int[] builders, string structure, float x, float z, float yaw) =>
 		new() { Cmd = "construct", Units = builders, Structure = structure, Target = new[] { x, z }, Yaw = yaw };
+
+	/// <summary>
+	/// A standing rule at a barracks (docs/SQUADS.md §4, §9): a <paramref name="tier"/> every
+	/// <paramref name="every"/> seconds, 0 removing the rule, its units to squad
+	/// <paramref name="squad"/> (1–8, 0 for none).
+	/// </summary>
+	public static GdpyrCommand Production(int barracks, int tier, int every, int squad = 0) =>
+		new() { Cmd = "production", Barracks = barracks, Tier = tier, Every = every, Squad = squad };
+
+	/// <summary>A standing rule at the training structure in <paramref name="slot"/>.</summary>
+	public static GdpyrCommand ProductionAt(int slot, int tier, int every, int squad = 0) =>
+		new() { Cmd = "production", Slot = slot, Tier = tier, Every = every, Squad = squad };
+
+	/// <summary>Every rule stops, keeping its settings, or starts again.</summary>
+	public static GdpyrCommand ProductionPaused(bool paused) => new() { Cmd = "production_paused", Paused = paused };
+
+	/// <summary>The balance below which rules may not spend.</summary>
+	public static GdpyrCommand ProductionReserve(int points) => new() { Cmd = "production_reserve", Points = points };
+
+	/// <summary>Squad <paramref name="squad"/> (1–8) is set to <paramref name="units"/>, or they are added or taken out: <c>set</c>, <c>add</c>, <c>remove</c>.</summary>
+	public static GdpyrCommand SquadMembers(int squad, string mode, int[] units) =>
+		new() { Cmd = "squad", Squad = squad, Mode = mode, Units = units };
+
+	/// <summary>Squad <paramref name="squad"/> (1–8) is emptied and its command dropped.</summary>
+	public static GdpyrCommand Disband(int squad) => new() { Cmd = "disband", Squad = squad };
+
+	/// <summary>
+	/// A command for <paramref name="squads"/> (1–8): <c>move</c>, <c>attack</c>, <c>patrol</c>,
+	/// <c>defend</c>, <c>stop</c>, <c>take</c> or <c>assault</c> at <c>[x, z]</c>, with the contact
+	/// an attack or an assault names, and where a Take or an Assault gathers, if placed
+	/// (docs/SQUADS.md §6, §9).
+	/// </summary>
+	public static GdpyrCommand SquadOrder(int[] squads, string kind, float x, float z, int targetOwner = 0,
+		float[] staging = null) =>
+		new()
+		{
+			Cmd = "squad_order", Squads = squads, Kind = kind, Target = new[] { x, z }, TargetOwner = targetOwner,
+			Staging = staging,
+		};
 }
 
 /// <summary>
@@ -193,7 +256,85 @@ public sealed class GdpyrUnit
 	/// <summary>Height above the map's origin: an aircraft's altitude, and a unit on a roof's.</summary>
 	public float Y;
 
+	/// <summary>The squad it is in, 1–8 as on screen; 0 for none, and from a server that predates squads (docs/SQUADS.md §9).</summary>
+	public int Squad;
+
 	public bool IsRiding => RidingIn != 0;
+}
+
+/// <summary>One of the side's eight squads as <c>list_squads</c> reports it (docs/SQUADS.md §9).</summary>
+public sealed class GdpyrSquad
+{
+	/// <summary>1–8, as on screen and as every command names it.</summary>
+	public int Number;
+
+	/// <summary>The peer whose squad it is; 0 for nobody.</summary>
+	public int Owner;
+
+	public int[] Members = Array.Empty<int>();
+
+	/// <summary>The members a direct order has detached from the squad's command since it was given.</summary>
+	public int[] Detached = Array.Empty<int>();
+
+	/// <summary>The standing command: <c>none</c>, <c>move</c>, <c>attack</c>, <c>patrol</c>, <c>defend</c>, <c>take</c> or <c>assault</c>.</summary>
+	public string Command = "none";
+
+	/// <summary>A Take's or an Assault's phase: <c>gathering</c>, <c>striking</c>, <c>holding</c>, <c>done</c>; <c>none</c> otherwise.</summary>
+	public string Phase = "none";
+
+	/// <summary>Seconds since the command was given.</summary>
+	public float Seconds;
+
+	/// <summary>Where a Take or an Assault gathers, <c>[x, z]</c>; null without one.</summary>
+	public float[] Staging;
+
+	/// <summary>Where the command points, <c>[x, z]</c>; null without one.</summary>
+	public float[] Target;
+
+	public int TargetOwner;
+
+	/// <summary>Orders from anybody but the owner to its attached members since the command.</summary>
+	public int Foreign;
+}
+
+/// <summary>One standing production rule as <c>list_production</c> reports it (docs/SQUADS.md §4, §9).</summary>
+public sealed class GdpyrProductionRule
+{
+	public int Rule;
+
+	/// <summary>The barracks it queues at; -1 for a training structure.</summary>
+	public int Barracks = -1;
+
+	/// <summary>The training structure's slot; -1 for a barracks.</summary>
+	public int Slot = -1;
+
+	public int Tier;
+
+	/// <summary>Its interval [s].</summary>
+	public int Every;
+
+	/// <summary>The squad its units join, 1–8; 0 for none.</summary>
+	public int Squad;
+
+	/// <summary>What it is doing: <c>queued</c>, <c>waiting_points</c>, <c>paused</c> and so on.</summary>
+	public string Status = "pending";
+
+	public uint NextTick;
+
+	public float NextSeconds;
+
+	/// <summary>The peer it acts as.</summary>
+	public int Setter;
+}
+
+/// <summary>The side's standing production as <c>list_production</c> reports it.</summary>
+public sealed class GdpyrProduction
+{
+	public bool Paused;
+
+	public int Reserve;
+
+	public List<GdpyrProductionRule> Rules = new();
 }
 
 /// <summary>
@@ -818,6 +959,49 @@ public sealed class GdpyrConnection : IDisposable
 			writer.WriteNumber("slot", command.Slot);
 		}
 
+		// Standing production and the side's squads (docs/SQUADS.md §9).
+		if (command.Every >= 0)
+		{
+			writer.WriteNumber("every", command.Every);
+		}
+
+		if (command.Squad != 0)
+		{
+			writer.WriteNumber("squad", command.Squad);
+		}
+
+		if (command.Squads != null)
+		{
+			writer.WriteStartArray("squads");
+			foreach (int squad in command.Squads)
+			{
+				writer.WriteNumberValue(squad);
+			}
+
+			writer.WriteEndArray();
+		}
+
+		if (command.Staging != null)
+		{
+			writer.WriteStartArray("staging");
+			foreach (float value in command.Staging)
+			{
+				writer.WriteNumberValue(value);
+			}
+
+			writer.WriteEndArray();
+		}
+
+		if (command.Paused is { } paused)
+		{
+			writer.WriteBoolean("paused", paused);
+		}
+
+		if (command.Points >= 0)
+		{
+			writer.WriteNumber("points", command.Points);
+		}
+
 		writer.WriteNumber("barracks", command.Barracks);
 		writer.WriteNumber("tier", command.Tier);
 		writer.WriteEndObject();
@@ -865,10 +1049,129 @@ public sealed class GdpyrConnection : IDisposable
 				Seats = Whole(element, "seats"),
 				Aboard = Whole(element, "aboard"),
 				Y = Real(element, "y"),
+				Squad = Whole(element, "squad"),
 			});
 		}
 
 		return units;
+	}
+
+	/// <summary>
+	/// The side's eight squads (docs/SQUADS.md §9), numbered 1–8: their owners, members,
+	/// standing commands and phases. Control-plane state, read as <c>list_units</c> is.
+	/// </summary>
+	public async Task<List<GdpyrSquad>> ListSquadsAsync(int seat, CancellationToken cancel = default)
+	{
+		JsonElement response = await RequestAsync(writer =>
+		{
+			writer.WriteString("op", "list_squads");
+			writer.WriteNumber("seat", seat);
+		}, cancel).ConfigureAwait(false);
+
+		var squads = new List<GdpyrSquad>();
+		if (!response.TryGetProperty("squads", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+		{
+			return squads;
+		}
+
+		foreach (JsonElement element in array.EnumerateArray())
+		{
+			squads.Add(new GdpyrSquad
+			{
+				Number = Whole(element, "squad"),
+				Owner = Whole(element, "owner"),
+				Members = Wholes(element, "members"),
+				Detached = Wholes(element, "detached"),
+				Command = element.TryGetProperty("command", out JsonElement command)
+					&& command.ValueKind == JsonValueKind.String ? command.GetString() : "none",
+				Phase = element.TryGetProperty("phase", out JsonElement phase)
+					&& phase.ValueKind == JsonValueKind.String ? phase.GetString() : "none",
+				Seconds = Real(element, "seconds"),
+				Staging = Reals(element, "staging"),
+				Target = Reals(element, "target"),
+				TargetOwner = Whole(element, "target_owner"),
+				Foreign = Whole(element, "foreign"),
+			});
+		}
+
+		return squads;
+	}
+
+	/// <summary>The side's standing production (docs/SQUADS.md §4, §9): the pause, the reserve and each rule.</summary>
+	public async Task<GdpyrProduction> ListProductionAsync(int seat, CancellationToken cancel = default)
+	{
+		JsonElement response = await RequestAsync(writer =>
+		{
+			writer.WriteString("op", "list_production");
+			writer.WriteNumber("seat", seat);
+		}, cancel).ConfigureAwait(false);
+
+		var production = new GdpyrProduction
+		{
+			Paused = response.TryGetProperty("paused", out JsonElement paused) && paused.ValueKind == JsonValueKind.True,
+			Reserve = Whole(response, "reserve"),
+		};
+		if (!response.TryGetProperty("rules", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+		{
+			return production;
+		}
+
+		foreach (JsonElement element in array.EnumerateArray())
+		{
+			production.Rules.Add(new GdpyrProductionRule
+			{
+				Rule = Whole(element, "rule"),
+				Barracks = element.TryGetProperty("barracks", out _) ? Whole(element, "barracks") : -1,
+				Slot = element.TryGetProperty("slot", out _) ? Whole(element, "slot") : -1,
+				Tier = Whole(element, "tier"),
+				Every = Whole(element, "every"),
+				Squad = Whole(element, "squad"),
+				Status = element.TryGetProperty("status", out JsonElement status)
+					&& status.ValueKind == JsonValueKind.String ? status.GetString() : "pending",
+				NextTick = element.TryGetProperty("next_tick", out JsonElement next) && next.TryGetUInt32(out uint at)
+					? at
+					: 0,
+				NextSeconds = Real(element, "next_seconds"),
+				Setter = Whole(element, "setter"),
+			});
+		}
+
+		return production;
+	}
+
+	private static int[] Wholes(JsonElement element, string name)
+	{
+		if (!element.TryGetProperty(name, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+		{
+			return Array.Empty<int>();
+		}
+
+		var values = new int[array.GetArrayLength()];
+		int i = 0;
+		foreach (JsonElement value in array.EnumerateArray())
+		{
+			values[i++] = value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
+		}
+
+		return values;
+	}
+
+	/// <summary>A number array, or null where the field is null or missing.</summary>
+	private static float[] Reals(JsonElement element, string name)
+	{
+		if (!element.TryGetProperty(name, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+		{
+			return null;
+		}
+
+		var values = new float[array.GetArrayLength()];
+		int i = 0;
+		foreach (JsonElement value in array.EnumerateArray())
+		{
+			values[i++] = value.ValueKind == JsonValueKind.Number ? value.GetSingle() : 0f;
+		}
+
+		return values;
 	}
 
 	private static int Whole(JsonElement element, string name) =>
@@ -1103,8 +1406,10 @@ public sealed class GdpyrConnection : IDisposable
 	}
 
 	/// <summary>Puts a unit on the field for a scenario. Returns its unit id.</summary>
+	/// <param name="squad">The squad, 1–8, it starts in (docs/SQUADS.md §9); 0 for none.</param>
+	/// <param name="squadSeat">For a squad: the strategist seat this session holds that it joins as, the squad's owner if it had none.</param>
 	public async Task<int> SpawnUnitAsync(string unit, string team, float[] at, string order = "none",
-		CancellationToken cancel = default, string autonomy = null)
+		CancellationToken cancel = default, string autonomy = null, int squad = 0, int squadSeat = 0)
 	{
 		JsonElement response = await RequestAsync(writer =>
 		{
@@ -1118,6 +1423,12 @@ public sealed class GdpyrConnection : IDisposable
 			if (autonomy != null)
 			{
 				writer.WriteString("autonomy", autonomy);
+			}
+
+			if (squad != 0)
+			{
+				writer.WriteNumber("squad", squad);
+				writer.WriteNumber("seat", squadSeat);
 			}
 		}, cancel).ConfigureAwait(false);
 
@@ -1237,13 +1548,21 @@ public sealed class GdpyrConnection : IDisposable
 		return response.TryGetProperty("truncated", out JsonElement truncated) && truncated.GetBoolean();
 	}
 
-	/// <summary>Ends the round now and starts a fresh one (docs/AGENT_API.md §7.1).</summary>
-	public async Task ResetAsync(int seed = 0, CancellationToken cancel = default)
+	/// <summary>
+	/// Ends the round now and starts a fresh one (docs/AGENT_API.md §7.1), the strategist's
+	/// balance at <paramref name="strategistPoints"/> when it is 0 or more, else the game mode's
+	/// (§9.1). Scenario plumbing, the balance: a policy's episodes start as rounds do.
+	/// </summary>
+	public async Task ResetAsync(int seed = 0, CancellationToken cancel = default, int strategistPoints = -1)
 	{
 		JsonElement response = await RequestAsync(writer =>
 		{
 			writer.WriteString("op", "reset");
 			writer.WriteNumber("seed", seed);
+			if (strategistPoints >= 0)
+			{
+				writer.WriteNumber("strategist_points", strategistPoints);
+			}
 		}, cancel).ConfigureAwait(false);
 
 		_observations.Clear();

@@ -53,6 +53,9 @@ public sealed partial class AgentServer : IDisposable
 	/// <summary>Unit ids read out of one order before they are copied into a seat's command list.</summary>
 	private readonly int[] _unitIdScratch = new int[SimConfig.MaxUnits];
 
+	// One squad's members while list_squads writes them (docs/SQUADS.md §9).
+	private readonly ushort[] _squadScratch = new ushort[SimConfig.MaxUnits];
+
 	/// <summary>One buffer per observation space, reused: an observation a tick is not an allocation a tick.</summary>
 	private readonly float[] _groundObservation = new float[AgentObservation.Floats];
 
@@ -452,6 +455,38 @@ public sealed partial class AgentServer : IDisposable
 					units.ServerAutonomyDefault(seat.PeerId, command.Autonomy);
 					break;
 
+				// Standing production and the side's squads (docs/SQUADS.md §9): the checks a
+				// person's card and keys get. A number past a byte is passed as one that names
+				// nothing, which those checks refuse and count, rather than wrapped onto another.
+				case AgentCommandKind.Production:
+					units.ServerSetProduction(seat.PeerId,
+						command.AtStructure
+							? ProductionSite.Structure(ByteOrNone(command.Slot))
+							: ProductionSite.Barracks(ByteOrNone(command.Barracks)),
+						command.Tier, command.Seconds, ByteOrNone(command.Squad));
+					break;
+
+				case AgentCommandKind.ProductionPaused:
+					units.ServerProductionPaused(seat.PeerId, command.Paused);
+					break;
+
+				case AgentCommandKind.ProductionReserve:
+					units.ServerProductionReserve(seat.PeerId, command.Points);
+					break;
+
+				case AgentCommandKind.Squad:
+					units.ServerSquadMembers(seat.PeerId, command.Squad, command.Mode, list.UnitsOf(command));
+					break;
+
+				case AgentCommandKind.Disband:
+					units.ServerDisbandSquad(seat.PeerId, command.Squad);
+					break;
+
+				case AgentCommandKind.SquadOrder:
+					units.ServerSquadCommand(seat.PeerId, command.Squads, command.SquadOrder, at, command.TargetOwnerId,
+						command.Staged, new Vector3(command.StagingX, 0f, command.StagingZ));
+					break;
+
 				case AgentCommandKind.Noop:
 				default:
 					break;
@@ -460,6 +495,9 @@ public sealed partial class AgentServer : IDisposable
 
 		return ran;
 	}
+
+	/// <summary>A number from a command as a byte, or 255, which names no site and no squad, when it does not fit.</summary>
+	private static byte ByteOrNone(int value) => value is >= 0 and <= byte.MaxValue ? (byte)value : byte.MaxValue;
 
 	/// <summary>
 	/// Gives a seat back to its bot. Called when a session closes, when a policy

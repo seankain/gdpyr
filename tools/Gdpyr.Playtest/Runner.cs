@@ -221,7 +221,9 @@ public sealed class Runner
 			writer.WriteString("unit_pacing", _connection.UnitPacing);
 		});
 
-		await _connection.ResetAsync(seed, cancel).ConfigureAwait(false);
+		// A scenario that sets the strategist's starting balance sends it with the reset, so the
+		// round it starts begins from it (docs/AGENT_API.md §9.1).
+		await _connection.ResetAsync(seed, cancel, scenario.StrategistPoints).ConfigureAwait(false);
 		_loadoutsApplied = 0;
 		_loadoutsRefused.Clear();
 		_vehiclesTaken = 0;
@@ -497,6 +499,16 @@ public sealed class Runner
 					command.Target[1], command.Yaw),
 				"train" => GdpyrCommand.Train(command.Slot,
 					ScriptCommand.TrainedIds[Array.IndexOf(ScriptCommand.Trained, command.Unit)]),
+				"production" => command.Slot >= 0
+					? GdpyrCommand.ProductionAt(command.Slot, ScriptCommand.ProducedTier(command.Unit), command.Every,
+						command.Squad)
+					: GdpyrCommand.Production(command.Barracks, ScriptCommand.ProducedTier(command.Unit), command.Every,
+						command.Squad),
+				"squad" => GdpyrCommand.SquadMembers(command.Squad, command.Mode, Ids(command.Units)),
+				"squad_order" => GdpyrCommand.SquadOrder(command.Squads, command.Kind,
+					command.Target.Length > 0 ? command.Target[0] : 0f,
+					command.Target.Length > 1 ? command.Target[1] : 0f,
+					staging: command.Staging.Length == 2 ? command.Staging : null),
 				_ => GdpyrCommand.Order(command.Kind, Ids(command.Units),
 					command.Target.Length > 0 ? command.Target[0] : 0f,
 					command.Target.Length > 1 ? command.Target[1] : 0f),
@@ -533,6 +545,27 @@ public sealed class Runner
 				if (command.Structure != null)
 				{
 					writer.WriteString("structure", command.Structure);
+				}
+
+				if (command.Squad != 0)
+				{
+					writer.WriteNumber("squad", command.Squad);
+				}
+
+				if (command.Squads != null)
+				{
+					writer.WriteStartArray("squads");
+					foreach (int squad in command.Squads)
+					{
+						writer.WriteNumberValue(squad);
+					}
+
+					writer.WriteEndArray();
+				}
+
+				if (command.Every >= 0)
+				{
+					writer.WriteNumber("every", command.Every);
 				}
 
 				writer.WriteEndObject();
@@ -762,13 +795,15 @@ public sealed class Runner
 			{
 				// Aboard an earlier spawn: placed in it by the server, loaded by the strategist
 				// seat the parser found for it (docs/VEHICLES.md §11).
+				// A spawn into a squad joins it as the strategist seat the parser found for it,
+				// who owns the squad from then (docs/SQUADS.md §9).
 				int vehicle = spawn.Aboard != null ? Id(spawn.Aboard) : 0;
-				int loader = spawn.Aboard != null ? Scenario.LoaderOf(scenario, spawn)?.PeerId ?? 0 : 0;
+				int loader = spawn.Aboard != null || spawn.Squad != 0 ? Scenario.LoaderOf(scenario, spawn)?.PeerId ?? 0 : 0;
 				int unit = spawn.Aboard != null
 					? await _connection.SpawnAboardAsync(spawn.Unit, spawn.Team, vehicle, loader, cancel, spawn.Autonomy)
 						.ConfigureAwait(false)
 					: await _connection.SpawnUnitAsync(spawn.Unit, spawn.Team, spawn.At, spawn.Order, cancel,
-						spawn.Autonomy).ConfigureAwait(false);
+						spawn.Autonomy, spawn.Squad, loader).ConfigureAwait(false);
 
 				if (spawn.Id != null)
 				{

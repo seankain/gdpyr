@@ -489,18 +489,18 @@ A dead, riding or freed unit is skipped without counting.
 
 | Message | Direction | Transfer | Rate | ~Size |
 |---|---|---|---|---|
-| `ClientSetProduction(byte site, byte index, byte kind, ushort seconds, byte squad)`; seconds 0 removes the rule | C→S | Reliable | per click | ~8 B |
+| `ClientSetProduction(byte site, byte index, byte kind, int seconds, byte squad)`; seconds 0 removes the rule | C→S | Reliable | per click | ~8 B |
 | `ClientProductionPaused(bool)` / `ClientProductionReserve(int)` | C→S | Reliable | per click | ~3 B / ~6 B |
 | `ClientSquadMembers(byte squad, byte mode, int[] unitIds)`; mode is set, add or remove | C→S | Reliable | per key | ~5 B + 4 B/unit |
 | `ClientDisbandSquad(byte squad)` | C→S | Reliable | per click | ~3 B |
 | `ClientSquadCommand(byte squads, byte kind, Vector3 target, int targetOwnerId, bool staged, Vector3 staging)`; squads is a bit mask | C→S | Reliable | per click | ~36 B |
-| `ServerProductionState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 4 B + 10 B/rule |
-| `ServerSquadState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 1 B + ~20 B/squad + 2 B/member |
+| `ServerProductionState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 4 B + 10 B/rule, and 1 B + 4 B per distinct setter |
+| `ServerSquadState` (strategist peers only) | S→C | Reliable | ≤ 5 Hz, on change | 1 B + 18 B/squad (26 B with a staging point) + 2 B/member |
 
 Both state messages go whole to a peer that has just taken the chair, as `ServerAutonomyState` does
 (NETCODE.md §6.3). A rule's next tick is sent as a tick, so its countdown costs nothing on the wire.
-Eight squads holding all 64 units are about 290 B. Neither message is in the unit snapshot or in a
-demo.
+Eight squads holding all 64 units are 273 B, and 337 B with a staging point each. Neither message is
+in the unit snapshot or in a demo.
 
 ---
 
@@ -534,20 +534,34 @@ New ops:
 - `list_production`: the pause, the reserve, and the rules with their status and next tick.
 
 `list_units` records gain `squad` (0 for none). `welcome`'s `strategist_action` names the squad
-command kinds.
+command kinds (`squad_orders`), the modes (`squad_modes`) and the phases (`squad_phases`).
+
+`reset` takes `strategist_points`, the balance the next round starts with, and a scenario sets it
+with a root field of the same name (SQ7's decision: a scenario field, not a script that spends the
+balance down).
 
 New events, appended after `GroundSuppressed` (44):
 
 | # | Name | When | Fields |
 |---|---|---|---|
-| 45 | `squad_command` | A squad command is given, and each time its phase changes | peer, squad, kind, phase, x, z, members, foreign (orders from anyone else to its attached members since the command) |
-| 46 | `production_rule` | A rule is set, changed or removed, and each time it queues | peer, site, kind, interval, squad, and which of those happened |
+| 45 | `squad_command` | A squad command is given, each time its phase changes, and each time an order from anyone else reaches an attached member | peer, squad, command, x, z, seconds, phase, members, foreign (orders from anyone else to its attached members since the command) |
+| 46 | `production_rule` | A rule is set, changed or removed, and each time it queues | peer, site, tier, interval, squad, act (0 set, 1 changed, 2 removed, 3 queued) |
+
+As built (SQ7), two fields have other names than this table first gave them, and one was added. A
+record's own `kind` is every record's event name, so no field may be called that: the squad
+command's kind is `command` and the rule's unit is `tier`, as `unit_built` names it. `seconds`, the
+time since the command was given, was added so that "the striking record no more than 30 s after the
+gathering's" is a claim on one record. `squad_command` needs nine slots, one more than `damage`'s
+eight, so `AgentEvent` gained a ninth, `E`, written only for a kind whose schema names it
+(AGENT_API.md §8).
 
 The observation and the reference action space do not change. Rules and squads are control-plane
 state, which an agent reads with the two ops, as it reads `list_units`.
 
 The scenario harness gains the script commands `production`, `squad` and `squad_order` beside
-`ScriptCommand.Names` (`tools/Gdpyr.Playtest/Scenario.cs:76`), and a spawn field, `"squad"`.
+`ScriptCommand.Names` (`tools/Gdpyr.Playtest/Scenario.cs:76`), and a spawn field, `"squad"`, which
+joins a strategist unit to a squad as a strategist seat the session holds, through the `spawn` op's
+`squad` and `seat`.
 
 ---
 
@@ -604,6 +618,12 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - `dotnet test` passes, with only the changes named here;
   - the `htn_*` scenarios pass as before on this build;
   - Ctrl+1 in a `--listen` round queues nothing.
+- **Result** (`c24d1bc`). `dotnet test` 4828 pass: `SquadIntentsTests`, `StagingRulesTests`, the
+  source test that the eight digit actions match exactly, and a board-capacity test; each new guard
+  fails a named test when removed. No eight-wide bit mask, byte field or codec width was found
+  beyond the arrays listed: a board slot is a byte in `SquadBoard` and an int in agent events and
+  the AI debugger's drill reference, and `AiDebugCodec.MaxSquads` (32) bounds the commander's
+  squads, which stay at 8. Ctrl+1 queued nothing in SQ4's `--listen` round. HTN_SCENARIOS_RESULT
 
 ### SQ1 — Production rules, engine-free (1 day)
 
@@ -625,6 +645,14 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - two runs are equal.
 - **Done when:** the tests pass, and a named test fails when each of the one-entry cap, the
   hold-back and the reserve is removed in turn.
+- **Result** (`ffa8196`). `ProductionRulesTests` (37) over real queues and a real ledger: 12
+  riflemen in 120 s at 10 s; 4 in 120 s from 0 points on the baseline income; 0 B over 32 rules ×
+  36,000 ticks beside a run that allocates; two runs equal. `BuildQueueTests` for the tag. Removing
+  the one-entry cap, the hold-back or the reserve fails
+  `OneEntryPerRule_ARuleNeverStacksBehindABusyQueue`,
+  `ARuleShortOfPoints_HoldsBackTheRulesDueAfterIt` and `TheReserve_IsLeftOnTheLedger` in turn. As
+  built: a new rule is due at once, a changed one an interval after it last queued, and a request
+  the server refuses is counted (`Refusals`) and asked again an interval later.
 
 ### SQ2 — Production on the server, the wire and the card (1.5 days)
 
@@ -639,6 +667,9 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
     arrives;
   - a second strategist client sees the rule and its countdown;
   - a rule at a destroyed structure is gone from both cards.
+- **Result** (`29cd548`). In a `--listen` round with a second strategist client: a rifleman rule
+  every 10 s made 12 in 120 s with `RejectedOrders` at 0, waited on points and resumed, and a
+  destroyed pillbox's rule left both peers' tables. The requests are 8 B, 3 B and 6 B.
 
 ### SQ3 — The roster, engine-free (1 day)
 
@@ -649,6 +680,11 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   leaves; two runs are equal.
 - **Done when:** the tests pass, and a named test fails when each of the one-squad rule, the detach
   and the joined-after exclusion is removed.
+- **Result** (`a8e0575`). `SquadRosterTests` (32). Removing the one-squad rule, the detach or the
+  joined-after exclusion fails `AUnitIsInOneSquadAtMost_SettingOrAddingItElsewhereMovesIt`,
+  `ADirectOrder_DetachesTheMember_UntilTheSquadsNextCommand` and
+  `AMemberThatJoinsAfterTheCommand_IsNotCountedInItsGathering` in turn. 0 B over 64 units × 36,000
+  ticks beside a run that allocates; two runs equal.
 
 ### SQ4 — Squads on the server, the keys and the HUD (2 days)
 
@@ -663,6 +699,12 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - a second client in the other chair sees the bar change;
   - with a computer strategist in the other chair for two minutes, the bot gives no order to any
     member of a person's squad: the `squads` row's foreign count stays 0.
+- **Result** (`1db2282`). In `--listen` rounds with the keys sent as input events: Ctrl+1 made
+  squad 1 (6 units) with nothing queued and the camera back at 45.55 m; Shift+1 selected 6 of 6,
+  and a second Shift+1 put the squad's centroid 0.0 m from the screen's middle; a second strategist
+  client's bar went to "1 · 4" and "2 · 2" after the host's Ctrl+2; with a computer strategist in
+  the other chair for 125 s, the foreign count stayed 0. That last round ran on the build before
+  the bot stopped taking an idle builder from a person's squad for construction.
 
 ### SQ5 — Plain squad orders and reinforcement (1 day)
 
@@ -675,7 +717,7 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - a rule naming squad 2 sends each new rifleman to squad 2's Defend point, and the AI debugger
     shows them in one board squad with it;
   - a right-click on part of squad 2 detaches those units until the next squad order.
-- **Result.** `dotnet test` 5031 pass (44 new). Removing the Assault-done route or the whole-squads
+- **Result** (`34b9fda`). `dotnet test` 5031 pass (44 new). Removing the Assault-done route or the whole-squads
   condition fails named tests. In a `--listen` round on `Test.tscn`, with the keys sent as input
   events and a second strategist client, 24 host facts and 3 client facts held: F and Ctrl+2 made
   squad 2 of four riflemen and left it selected whole; B and an order gave all four a Defend as
@@ -711,7 +753,7 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - in a `--listen` round, six riflemen spread over 80 m and given Take on a node gather at the
     staging point and then go in together;
   - the AI debugger shows the squad's Stage, pause and Strike.
-- **Result.** `dotnet test` 5084 pass (53 new: 29 in `SquadCommandTests`, 7 in
+- **Result** (`343f41c`). `dotnet test` 5084 pass (53 new: 29 in `SquadCommandTests`, 7 in
   `AiRosterSquadsTests`, 16 in `StrategistCardTests`, 1 in `SquadStateCodecTests`). The 0 B run is
   8 squads × 36,000 ticks beside a run that allocates. Removing the joined-after exclusion fails
   `MembersThatJoinedAfterTheCommand_AreNotCounted`; replacing the 80 % with one member fails

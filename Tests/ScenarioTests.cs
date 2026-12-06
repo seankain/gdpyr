@@ -1429,4 +1429,135 @@ public class ScenarioTests
 		Assert.Equal(codes, ScenarioKit.Refusals);
 		Assert.Equal(new[] { "locker", "spawn" }, ScenarioKit.Whens);
 	}
+	// ---- squads and standing production (docs/SQUADS.md §9) --------------------------------
+
+	[Fact]
+	public void AStrategistScript_MaySetProduction_FormASquad_AndOrderIt()
+	{
+		Scenario scenario = Scenario.Parse(Scripted("""
+			{ "ticks": 1, "commands": [
+			    { "cmd": "production", "barracks": 1, "unit": "rifleman", "every": 10, "squad": 2 },
+			    { "cmd": "production", "slot": 0, "unit": "sniper", "every": 0 },
+			    { "cmd": "squad", "squad": 1, "mode": "set", "units": ["r1", "r2"] },
+			    { "cmd": "squad_order", "squads": [1, 2], "kind": "take", "target": [40, 10], "staging": [20, 5] },
+			    { "cmd": "squad_order", "squads": [2], "kind": "stop" } ] }
+			"""));
+
+		Assert.True(scenario.Seats[0].Script.TryEnter(0, out ScriptStep step));
+		ScriptCommand production = step.Commands[0];
+		Assert.Equal("production", production.Cmd);
+		Assert.Equal(1, production.Barracks);
+		Assert.Equal(-1, production.Slot);
+		Assert.Equal(0, ScriptCommand.ProducedTier(production.Unit));
+		Assert.Equal(10, production.Every);
+		Assert.Equal(2, production.Squad);
+		Assert.Empty(production.Units);
+
+		ScriptCommand atStructure = step.Commands[1];
+		Assert.Equal(0, atStructure.Slot);
+		Assert.Equal(5, ScriptCommand.ProducedTier(atStructure.Unit));
+		Assert.Equal(0, atStructure.Every);
+
+		ScriptCommand squad = step.Commands[2];
+		Assert.Equal("squad", squad.Cmd);
+		Assert.Equal(1, squad.Squad);
+		Assert.Equal("set", squad.Mode);
+		Assert.Equal(new[] { "r1", "r2" }, squad.Units);
+
+		ScriptCommand take = step.Commands[3];
+		Assert.Equal("squad_order", take.Cmd);
+		Assert.Equal(new[] { 1, 2 }, take.Squads);
+		Assert.Equal("take", take.Kind);
+		Assert.Equal(new[] { 40f, 10f }, take.Target);
+		Assert.Equal(new[] { 20f, 5f }, take.Staging);
+
+		Assert.Equal("stop", step.Commands[4].Kind);
+		Assert.Empty(step.Commands[4].Target);
+	}
+
+	[Fact]
+	public void AProducedUnitIsNamedAsASpawnNamesIt_ByTheServersCatalogIds()
+	{
+		// The server's UnitTier: infantry (or rifleman) 0, technical 1, tank 2, builder 3,
+		// supply_truck 4, sniper 5, heavy_gunner 6, dropship 7, scout_drone 8, operative 9.
+		Assert.Equal(0, ScriptCommand.ProducedTier("infantry"));
+		Assert.Equal(0, ScriptCommand.ProducedTier("rifleman"));
+		Assert.Equal(2, ScriptCommand.ProducedTier("tank"));
+		Assert.Equal(9, ScriptCommand.ProducedTier("operative"));
+		Assert.Equal(-1, ScriptCommand.ProducedTier("grenadier"));
+		Assert.Equal(-1, ScriptCommand.ProducedTier(null));
+	}
+
+	[Theory]
+	[InlineData("""{ "cmd": "production", "unit": "grenadier", "every": 10 }""", "a 'production' command names a 'unit'")]
+	[InlineData("""{ "cmd": "production", "unit": "rifleman" }""", "a 'production' command names a 'unit'")]
+	[InlineData("""{ "cmd": "production", "unit": "rifleman", "every": 10, "squad": 9 }""",
+		"a 'production' command names a 'unit'")]
+	[InlineData("""{ "cmd": "production", "unit": "rifleman", "every": 10, "units": ["r1"] }""", "names no 'units'")]
+	[InlineData("""{ "cmd": "squad", "squad": 0, "mode": "set", "units": ["r1"] }""", "a 'squad' command names its 'squad'")]
+	[InlineData("""{ "cmd": "squad", "squad": 1, "mode": "merge", "units": ["r1"] }""",
+		"a 'squad' command names its 'squad'")]
+	[InlineData("""{ "cmd": "squad", "squad": 1, "mode": "set", "units": [] }""", "names its units by spawn label")]
+	[InlineData("""{ "cmd": "squad_order", "kind": "take", "target": [1, 2] }""", "a 'squad_order' names its 'squads'")]
+	[InlineData("""{ "cmd": "squad_order", "squads": [1], "kind": "flank", "target": [1, 2] }""",
+		"a 'squad_order' names its 'squads'")]
+	[InlineData("""{ "cmd": "squad_order", "squads": [1], "kind": "take" }""", "a 'squad_order' names its 'squads'")]
+	[InlineData("""{ "cmd": "squad_order", "squads": [1], "kind": "take", "target": [1, 2], "staging": [3] }""",
+		"a 'squad_order' names its 'squads'")]
+	[InlineData("""{ "cmd": "squad_order", "squads": [9], "kind": "take", "target": [1, 2] }""",
+		"'squads' are numbers 1-8")]
+	public void ASquadOrProductionCommandThatCannotBeSent_IsASentence(string command, string expected)
+	{
+		ScenarioException error = Assert.Throws<ScenarioException>(() =>
+			Scenario.Parse(Scripted($$"""{ "ticks": 1, "commands": [ {{command}} ] }""")));
+		Assert.Contains(expected, error.Message);
+	}
+
+	[Fact]
+	public void AStrategistUnitSpawn_MayStartInASquad_JoinedAsTheOnlyStrategistSeat()
+	{
+		Scenario scenario = Scenario.Parse(WithTruck("""
+			{ "unit": "infantry", "id": "r1", "at": [3, 1, 0], "squad": 2 },
+			{ "unit": "infantry", "id": "r2", "at": [4, 1, 0], "squad": 2, "seat": "chair" }
+			"""));
+
+		Assert.Equal(2, scenario.Spawns[1].Squad);
+		Assert.Equal("chair", Scenario.LoaderOf(scenario, scenario.Spawns[1]).Id);
+		Assert.Equal("chair", Scenario.LoaderOf(scenario, scenario.Spawns[2]).Id);
+		Assert.Equal(0, scenario.Spawns[0].Squad);
+	}
+
+	[Theory]
+	[InlineData("""{ "unit": "infantry", "at": [3, 1, 0], "squad": 9 }""", "a strategist unit's, 1-8")]
+	[InlineData("""{ "unit": "infantry", "team": "ground", "at": [3, 1, 0], "squad": 1 }""", "a strategist unit's, 1-8")]
+	[InlineData("""{ "unit": "infantry", "at": [3, 1, 0], "squad": 1, "seat": "nobody" }""", "no strategist seat has that id")]
+	[InlineData("""{ "unit": "infantry", "at": [3, 1, 0], "seat": "chair" }""", "aboard nothing and in no squad")]
+	public void ASquadSpawnThatCannotBeJoined_IsASentence(string spawn, string expected)
+	{
+		ScenarioException error = Assert.Throws<ScenarioException>(() => Scenario.Parse(WithTruck(spawn)));
+		Assert.Contains(expected, error.Message);
+	}
+
+	[Fact]
+	public void ASquadSpawn_WithNoStrategistSeatToJoinAs_IsASentence()
+	{
+		ScenarioException error = Assert.Throws<ScenarioException>(() => Scenario.Parse(WithTruck(
+			"""{ "unit": "infantry", "at": [3, 1, 0], "squad": 1 }""",
+			"""{ "id": "eyes", "team": "ground", "policy": "ground" }""")));
+		Assert.Contains("not exactly one strategist seat", error.Message);
+	}
+
+	[Fact]
+	public void AScenarioMaySetTheStrategistsStartingBalance_AndOtherwiseLeavesTheGameModes()
+	{
+		Assert.Equal(-1, Scenario.Parse(Minimal).StrategistPoints);
+		Assert.Equal(0, Scenario.Parse(Minimal.Replace("\"seed\": 7,", "\"seed\": 7, \"strategist_points\": 0,"))
+			.StrategistPoints);
+		Assert.Equal(1000, Scenario.Parse(Minimal.Replace("\"seed\": 7,", "\"seed\": 7, \"strategist_points\": 1000,"))
+			.StrategistPoints);
+
+		ScenarioException error = Assert.Throws<ScenarioException>(() =>
+			Scenario.Parse(Minimal.Replace("\"seed\": 7,", "\"seed\": 7, \"strategist_points\": -5,")));
+		Assert.Contains("'strategist_points' is the strategist's starting balance", error.Message);
+	}
 }

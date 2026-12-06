@@ -197,6 +197,8 @@ public sealed class EpisodeMetrics
 		"unit_dry" => "rounds_fired",
 		"squad_refill" => "dry",
 		"ground_suppressed" => "suppressed_seconds",
+		"squad_command" => "phase",
+		"production_rule" => "act",
 		_ => null,
 	};
 
@@ -628,7 +630,8 @@ public sealed class EpisodeMetrics
 		"vehicle_requested", "vehicle_spawned", "vehicle_entered", "vehicle_exited", "vehicle_damaged",
 		"vehicle_destroyed", "vehicle_rammed", "unit_strike", "operative", "covering_fire",
 		"fire_taken", "grenade_volley", "squad_spacing", "unit_fire", "ammo_trip", "fire_felt", "hit_token",
-		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill", "ground_suppressed",
+		"drill_cover", "cover_rhythm", "unit_dry", "squad_refill", "ground_suppressed", "squad_command",
+		"production_rule",
 	};
 
 	/// <summary>
@@ -688,6 +691,8 @@ public sealed class EpisodeMetrics
 		["unit_dry"] = new[] { "unit", "tier", "full", "rounds_fired", "x", "z" },
 		["squad_refill"] = new[] { "strategist", "squad", "members", "dry", "share" },
 		["ground_suppressed"] = new[] { "peer", "suppressed_seconds", "ducking_seconds", "life" },
+		["squad_command"] = new[] { "peer", "squad", "command", "x", "z", "seconds", "phase", "members", "foreign" },
+		["production_rule"] = new[] { "peer", "site", "tier", "interval", "squad", "act" },
 	};
 
 	/// <summary>

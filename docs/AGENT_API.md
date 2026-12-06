@@ -562,13 +562,15 @@ obtained by cheating is not a result about this game.
 | `config` | → | `mode` (realtime/stepped), `step_timeout_ms`, feature planes on/off |
 | `list_seats` | → ← | every roster slot: peer id, team, controller (human/bot/agent), alive |
 | `list_units` | → ← | a strategist seat's army, in the order its observation carries it, **with the ids an order names** (§7.5) |
+| `list_squads` | → ← | the side's eight squads for a strategist seat this session holds ([`SQUADS.md`](SQUADS.md) §9, SQ7): per squad, `squad` (1–8), `owner` (its peer, 0 for nobody), `members` and `detached` (unit ids), `command` (`none`, `move`, `attack`, `patrol`, `defend`, `take` or `assault`), `phase` (`none`, `gathering`, `striking`, `holding`, `done`), `seconds` since the command, `staging` and `target` (`[x, z]`, `null` without one), `target_owner`, and `foreign`, the orders from anybody but the owner to its attached members since the command. Answered as `op` `squads`; a ground seat is refused (`wrong_policy`) |
+| `list_production` | → ← | the side's standing production for a strategist seat this session holds ([`SQUADS.md`](SQUADS.md) §4, §9): `paused`, `reserve`, and each rule — `rule`, its site as a command names it (`barracks`, or `slot` for a training structure), `tier`, `every` [s], `squad` (1–8, 0 for none), `status` (`pending`, `queued`, `waiting_entry`, `waiting_queue`, `waiting_field`, `waiting_points`, `held_back`, `paused`, `refused`), `next_tick`, `next_seconds` and `setter`. Answered as `op` `production` |
 | `attach` | → ← | claim a seat by team + policy kind (+ optional `peer_id`, `step_mul`, and for a ground seat a `kit` it is equipped with and starts every episode in, [`LOADOUT.md`](LOADOUT.md) §9). `policy: "strategist"` implies the team |
 | `detach` | → | release a seat back to its bot |
 | `act` | → | one action for one seat, for one tick |
 | `observe` | → ← | the current observation for one seat |
 | `step` | → ← | stepped mode: advance N ticks, return each attached seat's observation |
-| `reset` | → ← | end the round now and start a fresh one. The `seed` labels the episode and is echoed on `round_start`; it does not determine it (§3.1). Every attached ground seat respawns in the kit it was attached with (§2). Scenarios are M7 |
-| `spawn` | → ← | place one of this session's seats, or a unit, where a scenario asked for it (§9.1). M7. A crew vehicle too, free and outside the kiosk's cap — `{"op":"spawn","vehicle":"4x4","at":[x,y,z],"yaw":0,"health":600}`, answered with its slot — and a seat placement may sit in one, `"vehicle_seat":{"vehicle":0,"role":"gunner"}`, seated by the server directly ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
+| `reset` | → ← | end the round now and start a fresh one. The `seed` labels the episode and is echoed on `round_start`; it does not determine it (§3.1). Every attached ground seat respawns in the kit it was attached with (§2). `strategist_points`, 0 or more, is the strategist's balance when the round it starts begins, in place of the game mode's, and is echoed; the next round without one starts as the game mode says ([`SQUADS.md`](SQUADS.md) SQ7; a scenario's `strategist_points`, §9.1). Scenarios are M7 |
+| `spawn` | → ← | place one of this session's seats, or a unit, where a scenario asked for it (§9.1). M7. A strategist unit may start in a squad, `"squad": 1`–`8`, joined as `"seat"`, a strategist seat this session holds, who owns the squad from then unless somebody already did; refused `not_attached` for any other seat and `not_joined` for a unit that cannot be in one, an aircraft ([`SQUADS.md`](SQUADS.md) §9). A crew vehicle too, free and outside the kiosk's cap — `{"op":"spawn","vehicle":"4x4","at":[x,y,z],"yaw":0,"health":600}`, answered with its slot — and a seat placement may sit in one, `"vehicle_seat":{"vehicle":0,"role":"gunner"}`, seated by the server directly ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
 | `loadout` | → ← | a kit for one of this session's ground seats: `{"op":"loadout","seat":3,"kit":{"primary":"launcher","magazines":3,"grenades":2,"armour":"medium"},"when":"locker"}`. `locker` (the default) takes it at the weapon locker the seat stands at, through the one validator a person's request and a bot's go through; `spawn` keeps it for the next spawn. The answer is `"applied": true`, or `false` with `refusal` — `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`, `too_soon` ([`LOADOUT.md`](LOADOUT.md) §5.3, §6.2) — which is an answer, not an error; a kit of the wrong shape is `bad_request`, one that breaks a loadout rule `invalid`, as for `spawn`. **The kit's v2 form** ([`LOADOUT_V2.md`](LOADOUT_V2.md) §9, since LR3) is accepted beside the old one: `"kit":{"build":{"platform":"rifle","receiver":"308","barrel":"marksman","stock":"standard","optic":"sniper","magazine":"standard","mode":"semi"},"armour":{"helmet":"standard","vest":"medium","modules":["neck"]},"rig":["primary","primary","primary","primary","pistol","pistol","grenade",null,null,null]}` — a pump takes `tube` for `optic` and `magazine`; what is left out is the default kit's. A v2 kit that breaks a rule is refused with the validator's own code, `bad_build`, `rig_full` or `invalid` (LR-D21), at the locker as an answer and elsewhere as the error. The old form is worn as the builds its primaries' jobs went to: the rifle the default build, `dmr` the marksman build, `launcher` the HESH pump, with the default kit's standard helmet and two pistol magazines. Every answer that echoes a kit gives `kit` in the old form and, additively, `kit_v2` in the new |
 | `vehicle` | → ← | a crew vehicle asked for at the vehicle kiosk by one of this session's ground seats: `{"op":"vehicle","seat":3,"kind":"4x4"}`, through the validator a person's panel goes through (`KioskRules.Check`), paced the same way, and a `vehicle_requested` event either way. The answer's `taken` says whether it went on its pad — then `vehicle` is its slot — and `answer` is `taken` or the refusal's code (`not_at_kiosk`, `out`, `not_ready`, …): an answer, not an error ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
 | `list_vehicles` | → ← | every crew vehicle — `slot`, `type`, `x`, `y`, `z`, `yaw`, `health`, `speed`, `destroyed`, `airborne`, `from_kiosk`, and its `seats`' `role` and `peer` — as the vehicle record carries them, and each kind's line at the kiosk (`ready`, `out`, `counting` with `seconds_left`, `disabled`). Named for a strategist seat this session holds, only what its side sees, unless the server is omniscient; with no seat, every one, the control plane's view as `state_hash`'s is (GV7) |
@@ -718,6 +720,44 @@ nothing. A new round starts from the server's default again (`--unit-autonomy`, 
 mode's — on since TACTICS.md T8), whatever the last round set. The strategist observation carries
 each unit's mode from `gdpyr-agent-obs-3`: the last float of its record, `autonomy` (§6.2).
 
+**Standing production and squads** ([`SQUADS.md`](SQUADS.md) §4–§6, §9; SQ7) are six more commands,
+appended, each landing in the `Server*` wrapper of the person's request with its checks, and each
+counted against the APM cap:
+
+```json
+{"cmd":"production","barracks":0,"tier":0,"every":10,"squad":2}
+{"cmd":"production","slot":3,"tier":5,"every":0}
+{"cmd":"production_paused","paused":true}
+{"cmd":"production_reserve","points":400}
+{"cmd":"squad","squad":2,"mode":"set","units":[12,13,14,15]}
+{"cmd":"disband","squad":2}
+{"cmd":"squad_order","squads":[2,3],"kind":"take","target":[0.0,-35.0]}
+{"cmd":"squad_order","squads":[4],"kind":"assault","target":[10.0,30.0],"target_owner":3,"staging":[0.0,-20.0]}
+```
+
+- `production` sets a standing rule at a barracks, or with `slot` a training structure (§4.1):
+  `tier` every `every` seconds, its units to `squad` (1–8, 0 for none); `every` 0 removes it, and a
+  missing `every` is refused as malformed. `ServerSetProduction`, the card's checks.
+- `production_paused` takes a `paused` of `true` or `false`, and is skipped without one;
+  `production_reserve` takes the `points` below which rules may not spend. `ServerProductionPaused`
+  and `ServerProductionReserve`.
+- `squad` sets squad `squad` (1–8) to `units`, or adds or removes them, by `mode` (`set`, `add` or
+  `remove`); `disband` empties it and drops its command. `ServerSquadMembers` and
+  `ServerDisbandSquad`.
+- `squad_order` gives `squads` (an array of 1–8, or one number) a command: `kind` `move`, `attack`,
+  `patrol`, `defend`, `stop`, `take` or `assault`, at `target` `[x, z]`, naming the contact an
+  attack or an assault is on in `target_owner`, and for a Take or an Assault, where it gathers in
+  `staging`, placed as a person's Shift+right-click places it; without one the server computes it
+  (§6.4). A squad number outside 1–8 names no squad, which the server refuses and counts.
+  `ServerSquadCommand`.
+
+A `mode` or a `kind` the server does not know skips the command, as an unknown `cmd` does, rather
+than being read as something else. `welcome`'s `strategist_action` names them: `squad_orders` (a
+kind's number is its index plus one, `SquadCommandKind`), `squad_modes`, `squad_phases` (the
+numbers a `squad_command` record carries), and `squads`, 8. The rules and the squads are
+control-plane state, read with `list_production` and `list_squads` (§7.1) rather than carried in the
+observation, which does not change.
+
 **Shipped**, with the two parity wrappers the sketch named — `ServerCancelBuild(peerId, index)` and
 `ServerSetRally(peerId, index, point)` — plus three things worth writing down:
 
@@ -748,11 +788,11 @@ and this is it:
 → {"op":"list_units","seat":7}
 ← {"op":"units","seat":7,"units":[
     {"id":12,"tier":0,"alive":true,"x":-41.5,"z":8.25,"health":1.0,"order":7,
-     "riding_in":31,"seats":0,"aboard":0,"y":0.5},
+     "riding_in":31,"seats":0,"aboard":0,"y":0.5,"squad":2},
     {"id":13,"tier":2,"alive":false,"x":12.0,"z":-3.5,"health":0.0,"order":0,
-     "riding_in":0,"seats":0,"aboard":0,"y":0.5},
+     "riding_in":0,"seats":0,"aboard":0,"y":0.5,"squad":0},
     {"id":31,"tier":1,"alive":true,"x":-41.5,"z":8.25,"health":0.8,"order":1,
-     "riding_in":0,"seats":4,"aboard":1,"y":0.5}]}
+     "riding_in":0,"seats":4,"aboard":1,"y":0.5,"squad":0}]}
 ```
 
 - **Entry *i* is slot *i* of the observation's unit block.** Both walk `UnitManager` in registry
@@ -772,6 +812,9 @@ and this is it:
   (0 for anything that carries nobody) and `aboard` how many it carries now. A passenger can be
   ordered nowhere until it is out — an order naming it skips it — and the reference action space
   leaves it out of every group.
+- **Which squad** ([`SQUADS.md`](SQUADS.md) §9): `squad` is the one the unit is in, 1–8 as on
+  screen, 0 for none; absent from a server that predates squads. The squads themselves are
+  `list_squads` (§7.1).
 
 The alternative considered and rejected was a client-side roster built from `unit_built` and
 `unit_lost`. It drifts — the events fire at build and at death, the observation carries a corpse
@@ -797,7 +840,7 @@ from position deltas and gets it slightly wrong.
 | `kill` / `death` | attacker, victim, weapon, distance, rounds_fired — the rounds a player victim's large slot fired in the life the kill ended, a locker's kit included; −1 for a unit or a structure ([`LOADOUT.md`](LOADOUT.md) L0) |
 | `kit` | peer, primary (its catalog id; −1 for none), armour (the vest's tier, 0 none to 3 heavy), magazines, grenades — a player took a kit at a weapon locker: a person's request, a bot's locker run, or a policy's `loadout` op ([`LOADOUT.md`](LOADOUT.md) §5.3). A kit kept for the next spawn is not one |
 | `resupply` | peer, rounds, grenades, armour, since_hurt, pistol — a weapon locker's resupply gave a player within a metre of it something on this tick, per rig item ([`LOADOUT_V2.md`](LOADOUT_V2.md) §5.3): a primary magazine's or shell carrier's rounds every half second, a drum's every second (to the reserve, not the magazine), a pistol magazine's rounds every half second (`pistol`), a grenade every second, armour points at 30 a second into the pieces vest first, then helmet, neck, groin, arms and legs — or several at once, never past the kit; `since_hurt` is the ticks since anything last hurt the player, −1 for never this life, and is never under 180 — the three seconds after a hit, in which nothing is given ([`LOADOUT.md`](LOADOUT.md) L-D7, §5.4). At most a record every tenth of a second per player, and none once the kit is full |
-| `damage` | attacker, victim, weapon, amount, remaining, absorbed, region, penetration — `amount` is the health lost, `absorbed` what the armour piece over the region a player victim was hit on took on top of it ([`LOADOUT.md`](LOADOUT.md) §4.3, [`LOADOUT_V2.md`](LOADOUT_V2.md) §4.2); 0 with no piece there, and for a unit or a structure. `region` is where a player was hit — 0 head, 1 neck, 2 torso, 3 arms, 4 groin, 5 legs; a swing and a blast are the torso — and −1 for a unit or a structure; `amount + absorbed` is the round's damage times the region's multiplier (head 2.15, neck 1.5). `penetration` is the round's (LR-D9: 9 mm and buckshot 0, 5.56 1.0, .300 1.5, .308 3.0, .50 5.0), 0 for a unit or a structure. With `fire_taken` and `unit_fire`, the only kinds with seven and eight fields |
+| `damage` | attacker, victim, weapon, amount, remaining, absorbed, region, penetration — `amount` is the health lost, `absorbed` what the armour piece over the region a player victim was hit on took on top of it ([`LOADOUT.md`](LOADOUT.md) §4.3, [`LOADOUT_V2.md`](LOADOUT_V2.md) §4.2); 0 with no piece there, and for a unit or a structure. `region` is where a player was hit — 0 head, 1 neck, 2 torso, 3 arms, 4 groin, 5 legs; a swing and a blast are the torso — and −1 for a unit or a structure; `amount + absorbed` is the round's damage times the region's multiplier (head 2.15, neck 1.5). `penetration` is the round's (LR-D9: 9 mm and buckshot 0, 5.56 1.0, .300 1.5, .308 3.0, .50 5.0), 0 for a unit or a structure. With `fire_taken` and `unit_fire`, the only kinds with seven and eight fields; `squad_command` alone has nine |
 | `unit_built` / `unit_lost` | unit id, tier, barracks, position — a unit a sniper tower or pillbox trained has `barracks` = −(slot + 1) ([`NETCODE.md`](NETCODE.md) §10.8) |
 | `node_captured` | node, owner, claimant — `claimant` is the side that held it before, `NodeHolder` numbered: 0 neutral, 1 ground force, 2 strategist; x, z |
 | `seat_attached` / `seat_released` | seat, policy, and `step_mul` or a reason |
@@ -808,7 +851,7 @@ from position deltas and gets it slightly wrong.
 | `node_contested` | node, owner, contested, ticks — a node's contest (both sides inside its radius) started (`contested` 1) or ended (0, with `ticks` it lasted). Either bot AI (H6) |
 | `unit_embarked` / `unit_disembarked` | unit, vehicle, tier (the passenger's), x, z — a unit got into a vehicle (at the vehicle) or out of one (where it got out): an unload, or thrown out alive from a wreck ([`VEHICLES.md`](VEHICLES.md) §10) |
 | `dropship_landed` | unit, aboard, x, z — a dropship touched down, with how many were aboard ([`VEHICLES.md`](VEHICLES.md) §8.2) |
-| `unit_task` | unit, tier, goal, x, z — a unit started one of the tactics of [`TACTICS.md`](TACTICS.md) §5, by its `UnitGoal` number, a protocol constant from here on: 18 take cover from fire, 19 return fire, 20 throw a grenade at an enemy hidden behind cover, a marksman's 21 to its hide spot, 22 pop out, 23 fire from a peek, 24 duck, 25 relocate (§5.3), a heavy gunner's 26 suppress a place and 27 fill its belt (§5.2), and its part in its squad's drill (§5.5): 28 to ground, 29 to a fire position, 30 bound, 31 hold and 32 rush; and 33 escort an exposed builder (§5.10); where it was when it started. Only a unit whose micro-autonomy is on, under `--bot-ai htn` |
+| `unit_task` | unit, tier, goal, x, z — a unit started one of the tactics of [`TACTICS.md`](TACTICS.md) §5, by its `UnitGoal` number, a protocol constant from here on: 18 take cover from fire, 19 return fire, 20 throw a grenade at an enemy hidden behind cover, a marksman's 21 to its hide spot, 22 pop out, 23 fire from a peek, 24 duck, 25 relocate (§5.3), a heavy gunner's 26 suppress a place and 27 fill its belt (§5.2), and its part in its squad's drill (§5.5): 28 to ground, 29 to a fire position, 30 bound, 31 hold and 32 rush; and 33 escort an exposed builder (§5.10); where it was when it started. Only a unit whose micro-autonomy is on, under `--bot-ai htn` — except goal 5, wait for the squad: a member of a Take or an Assault that has reached its staging point and waits there for the rest while the squad gathers ([`SQUADS.md`](SQUADS.md) §6.2), whatever its micro-autonomy (SQ7) |
 | `squad_drill` | squad (its board slot), phase, elements, x, z — a board squad's drill changed phase ([`TACTICS.md`](TACTICS.md) §5.5), by its `DrillPhase` number, a protocol constant: 1 approach, 2 hold the point, 3 go to ground, 4 set the base, 5 bound, 6 grenades, 7 rush, and 0 when the squad stops drilling; how many of its units take part; its threat point, else where its order goes. Only a squad of two units or more whose micro-autonomy is on, under an attack or a move onto a node, under `--bot-ai htn` |
 | `grenade_thrown` | thrower (owner id), tier (its catalog id; −1 for a player), hidden (1 when a unit threw at something hidden from it — behind a wall with only its head showing, out of sight where a gunner is still firing, or, under micro-autonomy, an enemy the side knows is crouched behind cover — 0 when it could see it, −1 for a player, whose aim is its own), x, z (where the thrower stood) — a hand grenade left somebody's hand ([`NETCODE.md`](NETCODE.md) §10.9, [`TACTICS.md`](TACTICS.md) §5.4). Either bot AI |
 | `vehicle_requested` | peer, type, refusal — a crew vehicle asked for at the vehicle kiosk and the answer, `KioskRefusal`'s number, 0 for taken ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11): a person's panel or console, or a policy's `vehicle` op, every one through `KioskRules.Check` |
@@ -832,12 +875,18 @@ from position deltas and gets it slightly wrong.
 | `unit_dry` | unit, tier, full, rounds_fired, x, z — a unit has run dry ([`ENGAGEMENT.md`](ENGAGEMENT.md) §4.4, E7): no rounds left and none coming from a reload. The rounds it carries full — its paced load under `--unit-pacing on` — and the rounds it had fired this life by then, so a unit never filled shows its load; and where it was. Once a run dry; filled, it can run dry again. `--bot-ai htn` only |
 | `squad_refill` | strategist, squad, members, dry, share — the commander has sent a squad back to fill up (`squad_task` goal 7, E7): its members on the field, how many of them are dry, and its strength over its strength at formation, in which a dry unit counts a quarter of itself under `--unit-pacing on` (`ForceRatio.DryStrengthShare`). `--bot-ai htn` only |
 | `ground_suppressed` | peer, suppressed_seconds, ducking_seconds, life — a ground bot's life under the units' fire ([`ENGAGEMENT.md`](ENGAGEMENT.md) §5, E8): over the life so far, the seconds its plan held `GroundFact.Suppressed` ([`TACTICS.md`](TACTICS.md) §5.7), and of those the seconds it was ducking behind its wall (`Intent.Duck`); `life` as `fire_taken`'s. Counted only on a life that unit fire has opened; sent with that life's `fire_taken` once it has been suppressed, under either setting. `--bot-ai htn` only |
+| `squad_command` | peer, squad, command, x, z, seconds, phase, members, foreign — a person's or a policy's squad ([`SQUADS.md`](SQUADS.md) §5, §6, §9): a squad command was given (a plain order has `phase` 0), its Take or Assault changed phase, or an order from anybody but its owner reached one of its attached members. `peer` is the owner, whose command it is; `squad` 1–8; `command` the `SquadCommandKind` by number, 1 move, 2 attack, 3 patrol, 4 defend, 5 stop, 6 take, 7 assault (not `kind`, which every record has); x, z where it points, the staging point while a Take or an Assault gathers and its target after; `seconds` since the command was given, so "it struck within 30 s" is a claim on the `striking` record's; `phase` the `RosterPhase` by number, 0 none, 1 gathering, 2 striking, 3 holding, 4 done; `members` the squad's members then; `foreign` the orders from anybody else to its attached members since the command. A stop is one record with phase 0. Either bot AI, though only `--bot-ai htn` gathers |
+| `production_rule` | peer, site, tier, interval, squad, act — a standing production rule ([`SQUADS.md`](SQUADS.md) §4, §9): `act` 0 it was set where there was none, 1 changed (its interval or its squad), 2 removed — asked to, its site lost, or its setter gone with nobody to hand it to — and 3 it put its unit on the queue. `peer` is who it acts as (the one who removed it, for a removal asked for); `site` a barracks' index or a training structure's −(slot + 1), as `unit_built`'s `barracks`; `tier` the unit by catalog id (not `kind`); `interval` in seconds; `squad` 1–8, 0 for none. So `events.production_rule[act=3].count` is how many units the rules queued. Either bot AI |
 
 **A vehicle destroyed with passengers aboard** is several `unit_lost` records on one tick, all
 naming the killer: on the ground each passenger is thrown out (a `unit_disembarked`) and dealt half
 its maximum health, and any it kills is lost; from higher than 4 m — an aircraft's wreck — all of
 them are lost, with no `unit_disembarked`. A reward that counts units lost feels one launcher round
 as five losses, which is what happened.
+
+**The ninth slot.** An event record carries six slots, `A`, `B`, `C`, `X`, `Y`, `Z`; `damage` added two,
+`D` and `W`, and `squad_command` a ninth, `E` (`AgentEvent.E`), for its `foreign`. A slot is written
+only for a kind whose schema names it, so no other record changed.
 
 `node_contested` was in this table from M6 and first emitted in H6. `gun_mounted` and `can_spent`
 were in it too and are still not emitted, so neither is a kind a scenario can name (§9.1).
@@ -997,6 +1046,18 @@ unknown kind, and either on a strategist's step are refused when the file is rea
 crew vehicle scenarios — the twelve `vehicle_*` and `heli_*` files and the four `htn_bot*` ones of
 [`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) GV7 and GV8 — are the ones that use them.
 
+**A strategist unit spawn can start in a squad** ([`SQUADS.md`](SQUADS.md) §9): `"squad": 1` to `8`
+puts it in that squad as it is placed, through the `spawn` op's `squad` and `seat` fields, joined as a
+strategist seat — the one its `"seat"` names, or the scenario's only one — who owns the squad from
+then. A squad owned by a seat is one the side's computer strategist leaves alone, which is what
+`squads_shared_chair.json` claims. Refused when the file is read: a squad outside 1–8, on anything
+but a strategist unit, or with no strategist seat to join as.
+
+**A scenario can set the strategist's starting balance:** `"strategist_points": 0` is sent with each
+episode's `reset` (§7.1), so the round starts with that balance instead of the game mode's. It is
+how `squads_production_points_short.json` starts from nothing rather than spending its balance down
+in a script. A negative number, or one that is not a whole number, is refused when the file is read.
+
 **A unit spawn can name its micro-autonomy** ([`TACTICS.md`](TACTICS.md) §5.9): `"autonomy": "on"`
 or `"off"`, through the `spawn` op's field of the same name; left out, the unit starts with the
 side's default for new units. So can the scenario, for every unit the round makes: `"unit_autonomy":
@@ -1047,7 +1108,13 @@ bundled data map.
 `structure` of `pillbox`, `sandbag_wall`, `sniper_tower` or `outpost`, a `target` `[x, z]` and a `yaw` in
 radians, sent as §7.4's `construct`) or `train` (a structure `slot` — a scenario's structures take
 slots in the order they are listed, from 0 — and a `unit` of `sniper`, `heavy_gunner`, `scout_drone`
-or `operative`, sent as §7.4's `build` with a `slot`; no units). A step's commands are
+or `operative`, sent as §7.4's `build` with a `slot`; no units), and since squads
+([`SQUADS.md`](SQUADS.md) §9, SQ7) `production` (a `unit` named as a spawn names it, `rifleman` too,
+`every` in seconds — 0 removes the rule — at a `barracks`, 0 unless named, or a structure `slot`, and
+a `squad` 1–8 or none; no units), `squad` (a `squad` 1–8, a `mode` of `set`, `add` or `remove`, and
+units) and `squad_order` (`squads`, an array of 1–8, a `kind` of `move`, `attack`, `patrol`,
+`defend`, `stop`, `take` or `assault`, a `target` `[x, z]` unless it is `stop`, and optionally a
+`staging` `[x, z]`; no units). A step's commands are
 sent once, through `act` (§7.4), on the step's first tick — each pass of a repeating script enters
 its steps again — and apply on the server's next tick; a step with no commands holds. In the warm-up
 the seat sends one empty command list, which takes it from its bot — a seat that has never acted

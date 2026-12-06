@@ -1,0 +1,35 @@
+{
+  "name": "a scripted strategist holds squad 1 on Defend for 180 s while a computer strategist plays the other seat: nobody else orders its members",
+  "bot_ai": "htn",
+  "seeds": [1, 2, 3, 4, 5],
+  "duration_ticks": 10800,
+  "warmup_ticks": 60,
+  "roster": { "ground": 2, "strategists": 2 },
+
+  "seats": [
+    { "id": "idle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json" },
+    { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
+      "script": { "repeat": false, "steps": [
+        { "ticks": 10800, "commands": [
+          { "cmd": "squad_order", "squads": [1], "kind": "defend", "target": [0, -35] }
+        ] }
+      ] } }
+  ],
+
+  "spawns": [
+    { "peer": "idle", "at": [110, 1, 110], "look": [0, 0] },
+    { "unit": "infantry", "id": "d1", "team": "strategist", "at": [-4, 0.5, -38], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "d2", "team": "strategist", "at": [0, 0.5, -38], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "d3", "team": "strategist", "at": [4, 0.5, -38], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "d4", "team": "strategist", "at": [-4, 0.5, -42], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "d5", "team": "strategist", "at": [0, 0.5, -42], "order": "none", "squad": 1 },
+    { "unit": "infantry", "id": "d6", "team": "strategist", "at": [4, 0.5, -42], "order": "none", "squad": 1 }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "events.squad_command[command=4].count", "op": ">=", "value": 1 },
+    { "metric": "events.squad_command.foreign.max", "op": "==", "value": 0 },
+    { "metric": "events.squad_task.count", "op": ">=", "value": 1 }
+  ]
+}

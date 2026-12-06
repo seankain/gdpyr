@@ -1987,7 +1987,11 @@ public partial class CombatManager : Node
 			// first player rather than on the server's first tick — and a player who
 			// is still looking at the role menu is not on it yet (docs/NETCODE.md §7).
 			case RoundPhase.Warmup when Teams.ReadyCount > 0:
-				Match.Start(tick, _gameMode.GroundForceTickets, _gameMode.StrategistTickets,
+				int startingPoints = NextRoundStrategistPoints >= 0
+					? NextRoundStrategistPoints
+					: _gameMode.StrategistTickets;
+				NextRoundStrategistPoints = -1;
+				Match.Start(tick, _gameMode.GroundForceTickets, startingPoints,
 					_gameMode.RoundDurationMinutes * 60 * SimConfig.TickRate, _gameMode.StrategistBaseline);
 				AgentEventBus.Emit(AgentEventKind.RoundStart, tick, RoundSeed, Match.GroundTickets,
 					Match.StrategistPoints, _gameMode.RoundDurationMinutes);
@@ -2159,6 +2163,14 @@ public partial class CombatManager : Node
 	/// own to seed (docs/AGENT_API.md §1.2).
 	/// </summary>
 	public int RoundSeed { get; set; }
+
+	/// <summary>
+	/// The strategist's balance at the start of the next round, in place of the game mode's,
+	/// when the agent API's <c>reset</c> named one (docs/AGENT_API.md §7.1, §9.1); -1 for the
+	/// game mode's. Spent by the round it starts, so a later round starts as the mode says.
+	/// Harness-only: a scenario is a laboratory, not a round.
+	/// </summary>
+	public int NextRoundStrategistPoints { get; set; } = -1;
 
 	/// <summary>
 	/// Builds the scoreboard and sends it. Kills and deaths are server-side counters

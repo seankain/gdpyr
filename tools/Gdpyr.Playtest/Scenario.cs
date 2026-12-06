@@ -65,15 +65,39 @@ public struct ScriptStep
 
 /// <summary>
 /// One command a scripted strategist seat sends (docs/VEHICLES.md §11): an
-/// <c>embark</c>, an <c>unload</c>, an <c>order</c>, an <c>autonomy</c> or a
-/// <c>construct</c>, naming units by the labels their spawns gave them — a scenario
-/// cannot know the ids the server will hand out.
+/// <c>embark</c>, an <c>unload</c>, an <c>order</c>, an <c>autonomy</c>, a
+/// <c>construct</c>, and since squads a <c>production</c> rule, a <c>squad</c> and a
+/// <c>squad_order</c> (docs/SQUADS.md §9), naming units by the labels their spawns gave
+/// them — a scenario cannot know the ids the server will hand out.
 /// </summary>
 public sealed class ScriptCommand
 {
 	/// <summary>The names the step type knows.</summary>
 	public static readonly string[] Names =
-		{ "embark", "unload", "order", "autonomy", "autonomy_default", "construct", "train" };
+	{
+		"embark", "unload", "order", "autonomy", "autonomy_default", "construct", "train", "production", "squad",
+		"squad_order",
+	};
+
+	/// <summary>
+	/// The units a <c>production</c> rule may name, as a spawn names them: name <c>i</c> is catalog
+	/// id <c>i</c>. <c>rifleman</c> is <c>infantry</c>'s other name, as it is for a spawn.
+	/// </summary>
+	public static readonly string[] ProducedUnits =
+	{
+		"infantry", "technical", "tank", "builder", "supply_truck", "sniper", "heavy_gunner", "dropship",
+		"scout_drone", "operative",
+	};
+
+	/// <summary>The modes a <c>squad</c> command names (docs/SQUADS.md §9).</summary>
+	public static readonly string[] SquadModes = { "set", "add", "remove" };
+
+	/// <summary>The kinds a <c>squad_order</c> names (docs/SQUADS.md §6).</summary>
+	public static readonly string[] SquadKinds = { "move", "attack", "patrol", "defend", "stop", "take", "assault" };
+
+	/// <summary>The catalog id of a <see cref="ProducedUnits"/> name, or of <c>rifleman</c>; -1 for anything else.</summary>
+	public static int ProducedTier(string unit) =>
+		unit == "rifleman" ? 0 : unit == null ? -1 : Array.IndexOf(ProducedUnits, unit);
 
 	/// <summary>The modes an <c>autonomy</c> or <c>autonomy_default</c> command names (docs/TACTICS.md §5.9).</summary>
 	public static readonly string[] Modes = { "on", "off" };
@@ -121,6 +145,21 @@ public sealed class ScriptCommand
 
 	/// <inheritdoc cref="Slot"/>
 	public string Unit;
+
+	/// <summary>For a <c>production</c> rule at a barracks: which one. A <see cref="Slot"/> of 0 or more names a training structure instead.</summary>
+	public int Barracks;
+
+	/// <summary>For a <c>production</c> rule: a unit every so many seconds; 0 removes the rule.</summary>
+	public int Every = -1;
+
+	/// <summary>For a <c>production</c> rule, the squad its units join, 1–8, 0 for none; for a <c>squad</c> command, the squad, 1–8.</summary>
+	public int Squad;
+
+	/// <summary>For a <c>squad_order</c>: the squads, 1–8.</summary>
+	public int[] Squads = Array.Empty<int>();
+
+	/// <summary>For a <c>squad_order</c>: where a Take or an Assault gathers, <c>[x, z]</c>; empty for the server to choose.</summary>
+	public float[] Staging = Array.Empty<float>();
 }
 
 /// <summary>
@@ -361,10 +400,18 @@ public sealed class ScenarioSpawn
 
 	/// <summary>
 	/// For a spawn <see cref="Aboard"/>: the strategist seat that loaded it, by its
-	/// scenario id, which the vehicle's cargo then answers to. Null for the scenario's
-	/// only strategist seat.
+	/// scenario id, which the vehicle's cargo then answers to; for a spawn into a
+	/// <see cref="Squad"/>, the strategist seat it joins as. Null for the scenario's only
+	/// strategist seat.
 	/// </summary>
 	public string Seat;
+
+	/// <summary>
+	/// A strategist unit spawn's squad, 1–8 (docs/SQUADS.md §9): it starts a member, joined
+	/// as <see cref="Seat"/>'s strategist, who owns the squad then unless somebody already
+	/// did. 0 for none.
+	/// </summary>
+	public int Squad;
 
 	/// <summary>
 	/// A crew vehicle to put down (docs/GROUND_VEHICLES.md §11), <c>4x4</c> or
@@ -467,6 +514,13 @@ public sealed class Scenario
 	/// refusing to start.
 	/// </summary>
 	public string Map;
+
+	/// <summary>
+	/// The strategist's balance at the start of each episode, in place of the game mode's,
+	/// sent with the <c>reset</c> (docs/AGENT_API.md §9.1); -1 for the game mode's. What a claim
+	/// about production short of points starts from, rather than a script spending it down.
+	/// </summary>
+	public int StrategistPoints = -1;
 
 	public List<ScenarioSeat> Seats = new();
 
@@ -620,6 +674,17 @@ public sealed class Scenario
 				}
 
 				scenario.Map = named;
+			}
+
+			if (root.TryGetProperty("strategist_points", out JsonElement points))
+			{
+				if (!points.TryGetInt32(out int balance) || balance < 0)
+				{
+					throw new ScenarioException(
+						$"'{scenario.Name}': 'strategist_points' is the strategist's starting balance, 0 or more");
+				}
+
+				scenario.StrategistPoints = balance;
 			}
 
 			ReadSeats(scenario, root);
@@ -1015,6 +1080,11 @@ public sealed class Scenario
 				Yaw = (float)Number(element, "yaw", 0.0),
 				Slot = (int)Number(element, "slot", -1.0),
 				Unit = Text(element, "unit", null),
+				Barracks = (int)Number(element, "barracks", 0.0),
+				Every = (int)Number(element, "every", -1.0),
+				Squad = (int)Number(element, "squad", 0.0),
+				Squads = Squads(scenario, element),
+				Staging = Numbers(element, "staging", Array.Empty<float>()),
 			};
 
 			if (Array.IndexOf(ScriptCommand.Names, command.Cmd) < 0)
@@ -1037,6 +1107,13 @@ public sealed class Scenario
 				continue;
 			}
 
+			if (command.Cmd is "production" or "squad_order")
+			{
+				CheckProductionOrSquadOrder(scenario, command);
+				read.Add(command);
+				continue;
+			}
+
 			// The side's default for new units names no units; everything else does.
 			if (command.Units.Length == 0 && command.Cmd != "autonomy_default")
 			{
@@ -1048,6 +1125,14 @@ public sealed class Scenario
 			{
 				throw new ScenarioException(
 					$"'{scenario.Name}': an '{command.Cmd}' command's 'mode' is \"on\" or \"off\"");
+			}
+
+			if (command.Cmd == "squad"
+				&& (command.Squad < 1 || command.Squad > 8 || Array.IndexOf(ScriptCommand.SquadModes, command.Mode) < 0))
+			{
+				throw new ScenarioException(
+					$"'{scenario.Name}': a 'squad' command names its 'squad', 1-8, and a 'mode', one of"
+					+ $" {string.Join(", ", ScriptCommand.SquadModes)}");
 			}
 
 			if (command.Cmd == "embark" && command.Vehicle == null)
@@ -1080,6 +1165,71 @@ public sealed class Scenario
 			}
 
 			read.Add(command);
+		}
+
+		return read.ToArray();
+	}
+
+	/// <summary>
+	/// A <c>production</c> rule (docs/SQUADS.md §9): a unit a site makes, by name, every so many
+	/// seconds, 0 removing it, at a barracks or a structure slot, to a squad 1–8 or none. A
+	/// <c>squad_order</c>: squads 1–8, a kind, and a target unless it is a stop; a staging point
+	/// is <c>[x, z]</c> when given. Neither names units.
+	/// </summary>
+	private static void CheckProductionOrSquadOrder(Scenario scenario, ScriptCommand command)
+	{
+		if (command.Units.Length > 0)
+		{
+			throw new ScenarioException($"'{scenario.Name}': a '{command.Cmd}' command names no 'units'");
+		}
+
+		if (command.Cmd == "production")
+		{
+			if (ScriptCommand.ProducedTier(command.Unit) < 0 || command.Every < 0 || command.Squad < 0
+				|| command.Squad > 8 || command.Barracks < 0)
+			{
+				throw new ScenarioException(
+					$"'{scenario.Name}': a 'production' command names a 'unit', one of"
+					+ $" {string.Join(", ", ScriptCommand.ProducedUnits)} (or rifleman), 'every' in seconds (0 removes"
+					+ " the rule), a 'barracks' or a structure 'slot', and optionally a 'squad', 1-8");
+			}
+
+			return;
+		}
+
+		if (command.Squads.Length == 0 || Array.IndexOf(ScriptCommand.SquadKinds, command.Kind) < 0
+			|| (command.Kind != "stop" && command.Target.Length < 2)
+			|| (command.Staging.Length != 0 && command.Staging.Length != 2))
+		{
+			throw new ScenarioException(
+				$"'{scenario.Name}': a 'squad_order' names its 'squads', 1-8, a 'kind', one of"
+				+ $" {string.Join(", ", ScriptCommand.SquadKinds)}, a 'target' of [x, z] unless it is a stop,"
+				+ " and optionally a 'staging' of [x, z]");
+		}
+	}
+
+	/// <summary>A <c>squad_order</c>'s squads: an array of numbers, 1–8.</summary>
+	private static int[] Squads(Scenario scenario, JsonElement element)
+	{
+		if (!element.TryGetProperty("squads", out JsonElement value))
+		{
+			return Array.Empty<int>();
+		}
+
+		if (value.ValueKind != JsonValueKind.Array)
+		{
+			throw new ScenarioException($"'{scenario.Name}': a command's 'squads' is an array of squads, 1-8");
+		}
+
+		var read = new List<int>();
+		foreach (JsonElement squad in value.EnumerateArray())
+		{
+			if (!squad.TryGetInt32(out int number) || number < 1 || number > 8)
+			{
+				throw new ScenarioException($"'{scenario.Name}': a command's 'squads' are numbers 1-8");
+			}
+
+			read.Add(number);
 		}
 
 		return read.ToArray();
@@ -1214,6 +1364,7 @@ public sealed class Scenario
 				Seat = Text(element, "seat", null),
 				Vehicle = Text(element, "vehicle", null),
 				Health = (float)Number(element, "health", 0.0),
+				Squad = (int)Number(element, "squad", 0.0),
 				HasAt = element.TryGetProperty("at", out _),
 				HasLook = element.TryGetProperty("look", out _),
 			};
@@ -1244,7 +1395,35 @@ public sealed class Scenario
 			}
 
 			CheckVehicleFields(scenario, spawn);
+			CheckSquadField(scenario, element, spawn);
 			scenario.Spawns.Add(spawn);
+		}
+	}
+
+	/// <summary>
+	/// A spawn's <c>squad</c> (docs/SQUADS.md §9): a strategist unit's, 1–8, and it needs a
+	/// strategist seat to join as — the one its <c>seat</c> names, or the scenario's only one —
+	/// who owns the squad from then, so the side's computer strategist leaves its members alone.
+	/// </summary>
+	private static void CheckSquadField(Scenario scenario, JsonElement element, ScenarioSpawn spawn)
+	{
+		if (!element.TryGetProperty("squad", out _))
+		{
+			return;
+		}
+
+		if (spawn.Unit == null || spawn.Team != "strategist" || spawn.Squad < 1 || spawn.Squad > 8)
+		{
+			throw new ScenarioException(
+				$"'{scenario.Name}': a spawn's 'squad' is a strategist unit's, 1-8");
+		}
+
+		if (LoaderOf(scenario, spawn) == null)
+		{
+			throw new ScenarioException(spawn.Seat != null
+				? $"'{scenario.Name}': a spawn joins its squad as seat '{spawn.Seat}', and no strategist seat has that id"
+				: $"'{scenario.Name}': a spawn starts in squad {spawn.Squad}, and there is not exactly one strategist"
+					+ " seat for it to join as; attach one, or name it in the spawn's 'seat'");
 		}
 	}
 
@@ -1271,10 +1450,11 @@ public sealed class Scenario
 			throw new ScenarioException($"'{scenario.Name}': two spawns have the id '{spawn.Id}'");
 		}
 
-		if (spawn.Seat != null && spawn.Aboard == null)
+		if (spawn.Seat != null && spawn.Aboard == null && spawn.Squad == 0)
 		{
 			throw new ScenarioException(
-				$"'{scenario.Name}': a spawn's 'seat' is the strategist seat that loaded it, and it is aboard nothing");
+				$"'{scenario.Name}': a spawn's 'seat' is the strategist seat that loaded it or that it joins its squad"
+				+ " as, and it is aboard nothing and in no squad");
 		}
 
 		if (spawn.Aboard == null)
@@ -1423,8 +1603,9 @@ public sealed class Scenario
 	}
 
 	/// <summary>
-	/// The strategist seat a spawn aboard a vehicle was loaded by: the one its <c>seat</c>
-	/// names, or the scenario's only strategist seat; null when that is nobody.
+	/// The strategist seat a spawn aboard a vehicle was loaded by, or a spawn into a squad joins
+	/// as: the one its <c>seat</c> names, or the scenario's only strategist seat; null when that
+	/// is nobody.
 	/// </summary>
 	public static ScenarioSeat LoaderOf(Scenario scenario, ScenarioSpawn spawn)
 	{

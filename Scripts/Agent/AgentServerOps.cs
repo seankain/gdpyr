@@ -79,6 +79,8 @@ public sealed partial class AgentServer
 				case "config": Config(session, correlation, root); break;
 				case "list_seats": ListSeats(session, correlation); break;
 				case "list_units": ListUnits(session, correlation, root); break;
+				case "list_squads": ListSquads(session, correlation, root, tick); break;
+				case "list_production": ListProduction(session, correlation, root, tick); break;
 				case "attach": Attach(session, correlation, root, tick); break;
 				case "detach": Detach(session, correlation, root); break;
 				case "act": Act(session, correlation, root, tick); break;
@@ -364,11 +366,82 @@ public sealed partial class AgentServer
 				writer.WriteNumber("seats", unit.Cargo?.Seats ?? 0);
 				writer.WriteNumber("aboard", unit.AboardCount);
 				writer.WriteNumber("y", unit.GlobalPosition.Y);
+
+				// docs/SQUADS.md §9: the squad it is in, 1-8 as on screen, 0 for none.
+				writer.WriteNumber("squad", units.Roster.SquadOf(unit.UnitId) + 1);
 				writer.WriteEndObject();
 			}
 
 			writer.WriteEndArray();
 		});
+	}
+
+	/// <summary>
+	/// The side's eight squads (docs/SQUADS.md §9): control-plane state a policy reads as it
+	/// reads <c>list_units</c>, and with the same checks — a strategist seat this session
+	/// holds. The roster is the side's, shared by its two strategists (SQ-D6).
+	/// </summary>
+	private void ListSquads(AgentSession session, uint correlation, JsonElement root, uint tick)
+	{
+		if (!TryStrategistSeat(session, correlation, root, out int peerId, out UnitManager units))
+		{
+			return;
+		}
+
+		session.SendJson(AgentFrameKind.Response, correlation, writer =>
+		{
+			writer.WriteString("op", "squads");
+			writer.WriteNumber("seat", peerId);
+			AgentJson.WriteSquads(writer, units.Roster, tick, _squadScratch);
+		});
+	}
+
+	/// <summary>The side's standing production (docs/SQUADS.md §4, §9): the pause, the reserve and the rules.</summary>
+	private void ListProduction(AgentSession session, uint correlation, JsonElement root, uint tick)
+	{
+		if (!TryStrategistSeat(session, correlation, root, out int peerId, out UnitManager units))
+		{
+			return;
+		}
+
+		session.SendJson(AgentFrameKind.Response, correlation, writer =>
+		{
+			writer.WriteString("op", "production");
+			writer.WriteNumber("seat", peerId);
+			AgentJson.WriteProduction(writer, units.Production, tick);
+		});
+	}
+
+	/// <summary>
+	/// The checks <c>list_units</c> makes, for an op that reads the strategist side's state: the
+	/// seat is this session's, a strategist's, and there is a round. False, with the error sent,
+	/// otherwise.
+	/// </summary>
+	private bool TryStrategistSeat(AgentSession session, uint correlation, JsonElement root, out int peerId,
+		out UnitManager units)
+	{
+		peerId = Int(root, "seat", 0);
+		units = UnitManager.Instance;
+		if (!_book.TryGet(peerId, out AgentSeat seat) || seat.SessionId != session.Id)
+		{
+			session.SendError(correlation, "not_attached", $"this session does not hold seat {peerId}");
+			return false;
+		}
+
+		if (seat.Kind != AgentPolicyKind.Strategist)
+		{
+			session.SendError(correlation, "wrong_policy",
+				$"seat {peerId} is a ground seat; it commands no squads");
+			return false;
+		}
+
+		if (CombatManager.Instance?.Find(peerId) == null || units == null)
+		{
+			session.SendError(correlation, "no_round", "this process is not running a round");
+			return false;
+		}
+
+		return true;
 	}
 
 	private AgentSeatController ControllerOf(int peerId, BotDirector bots)
@@ -663,160 +736,19 @@ public sealed partial class AgentServer
 		seat.SubmitCommands(actionTick);
 	}
 
-	private void ParseCommand(AgentCommandList list, JsonElement element)
-	{
-		string kind = Text(element, "cmd", "noop");
-		Point(element, "target", out float x, out float z);
-		int slot = Int(element, "slot", -1);
-
-		var command = new AgentCommand
-		{
-			Barracks = Int(element, "barracks", 0),
-			AtStructure = slot >= 0,
-			Slot = slot,
-			Tier = (byte)Math.Clamp(Int(element, "tier", 0), 0, byte.MaxValue),
-			TargetOwnerId = Int(element, "target_owner", OwnerId.None),
-			X = x,
-			Z = z,
-		};
-
-		switch (kind)
-		{
-			case "order":
-				command.Order = (byte)OrderFromName(Text(element, "kind", "move"));
-				list.AddOrder(command, UnitIds(element));
-				break;
-
-			case "build":
-				command.Kind = AgentCommandKind.Build;
-				list.Add(command);
-				break;
-
-			case "cancel":
-				command.Kind = AgentCommandKind.Cancel;
-				list.Add(command);
-				break;
-
-			case "rally":
-				command.Kind = AgentCommandKind.Rally;
-				list.Add(command);
-				break;
-
-			case "construct":
-				// The builders to send, the structure by name or index, where, and
-				// which way it faces (docs/NETCODE.md §10.5).
-				command.Kind = AgentCommandKind.Construct;
-				command.Structure = StructureKind(Text(element, "structure", "pillbox"));
-				command.Yaw = element.TryGetProperty("yaw", out JsonElement yaw) && yaw.TryGetDouble(out double radians)
-					? (float)radians
-					: 0f;
-				list.AddWithUnits(command, UnitIds(element));
-				break;
-
-			case "embark":
-				// The passengers, and the vehicle they are to get into (docs/VEHICLES.md §10).
-				command.Kind = AgentCommandKind.Embark;
-				command.Vehicle = Int(element, "vehicle", 0);
-				list.AddWithUnits(command, UnitIds(element));
-				break;
-
-			case "unload":
-				// The vehicles, in "units", as every other command names units.
-				command.Kind = AgentCommandKind.Unload;
-				list.AddWithUnits(command, UnitIds(element));
-				break;
-
-			// Micro-autonomy (docs/TACTICS.md §5.9). A mode the server does not know is
-			// skipped, as an unknown command is, rather than read as one it does.
-			case "autonomy" when MicroAutonomyNames.TryParse(Text(element, "mode", null), out MicroAutonomy mode):
-				command.Kind = AgentCommandKind.Autonomy;
-				command.Autonomy = mode;
-				list.AddWithUnits(command, UnitIds(element));
-				break;
-
-			case "autonomy_default" when MicroAutonomyNames.TryParse(Text(element, "mode", null),
-				out MicroAutonomy mode):
-				command.Kind = AgentCommandKind.AutonomyDefault;
-				command.Autonomy = mode;
-				list.Add(command);
-				break;
-
-			case "noop":
-				command.Kind = AgentCommandKind.Noop;
-				list.Add(command);
-				break;
-
-			default:
-				// Unknown names are ignored rather than rejected, the same way an
-				// unknown button name is: a policy built against a newer schema must
-				// degrade, not disconnect (AgentActionCodec.ButtonFromName).
-				break;
-		}
-	}
-
-	/// <summary>The unit ids an order names, read into the scratch buffer the seat's list copies from.</summary>
-	private ReadOnlySpan<int> UnitIds(JsonElement element)
-	{
-		if (!element.TryGetProperty("units", out JsonElement units) || units.ValueKind != JsonValueKind.Array)
-		{
-			return ReadOnlySpan<int>.Empty;
-		}
-
-		int count = 0;
-		foreach (JsonElement id in units.EnumerateArray())
-		{
-			if (count >= _unitIdScratch.Length)
-			{
-				break;
-			}
-
-			if (id.TryGetInt32(out int value))
-			{
-				_unitIdScratch[count++] = value;
-			}
-		}
-
-		return _unitIdScratch.AsSpan(0, count);
-	}
-
 	/// <summary>
-	/// Order names as the control plane spells them. <c>stop</c> is a command and
-	/// never a stored state, which <see cref="UnitOrder"/> already knows.
+	/// One command off the wire into the seat's list, by <see cref="AgentCommandParser"/>, which
+	/// is engine-free so that the tests hold the parsing a policy's JSON gets.
 	/// </summary>
-	private static OrderKind OrderFromName(string name) => name switch
-	{
-		"move" => OrderKind.Move,
-		"attack" => OrderKind.Attack,
-		"patrol" => OrderKind.Patrol,
-		"defend" => OrderKind.Defend,
-		"stop" => OrderKind.Stop,
-		"strike" => OrderKind.Strike,
-		_ => OrderKind.Move,
-	};
+	private void ParseCommand(AgentCommandList list, JsonElement element) =>
+		AgentCommandParser.Parse(list, element, _unitIdScratch);
+
+	/// <summary>Order names as the control plane spells them (<see cref="AgentCommandParser.OrderFromName"/>).</summary>
+	private static OrderKind OrderFromName(string name) => AgentCommandParser.OrderFromName(name);
 
 	/// <summary>An <c>[x, z]</c> or <c>[x, y, z]</c> array: the ground plane, however the caller wrote it.</summary>
-	private static void Point(JsonElement root, string name, out float x, out float z)
-	{
-		x = 0f;
-		z = 0f;
-
-		if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
-		{
-			return;
-		}
-
-		int length = value.GetArrayLength();
-		if (length >= 3)
-		{
-			x = (float)value[0].GetDouble();
-			z = (float)value[2].GetDouble();
-		}
-		else if (length == 2)
-		{
-			x = (float)value[0].GetDouble();
-			z = (float)value[1].GetDouble();
-		}
-	}
+	private static void Point(JsonElement root, string name, out float x, out float z) =>
+		AgentCommandParser.Point(root, name, out x, out z);
 
 	private void Submit(AgentSession session, uint correlation, int peerId, uint actionTick,
 		in AgentGroundAction action)
@@ -1056,6 +988,12 @@ public sealed partial class AgentServer
 
 		combat.RoundSeed = Int(root, "seed", combat.RoundSeed);
 
+		// The strategist's starting balance for the episode, when the scenario names one
+		// (docs/AGENT_API.md §9.1): a claim about production short of points starts from 0
+		// rather than spending the balance down in a script. Otherwise the game mode's.
+		int points = Int(root, "strategist_points", -1);
+		combat.NextRoundStrategistPoints = Math.Max(points, -1);
+
 		// Every attached ground seat starts the episode in its own kit, not in one it
 		// took at a locker last episode, which is also its next spawn's (docs/LOADOUT.md
 		// §9, L-D11): episodes start alike (docs/AGENT_API.md §7.1).
@@ -1078,6 +1016,10 @@ public sealed partial class AgentServer
 			writer.WriteString("op", "reset");
 			writer.WriteNumber("tick", tick);
 			writer.WriteNumber("seed", combat.RoundSeed);
+			if (points >= 0)
+			{
+				writer.WriteNumber("strategist_points", points);
+			}
 		});
 	}
 
@@ -1169,6 +1111,28 @@ public sealed partial class AgentServer
 				units.ServerSetPlacedAutonomy(unitId, autonomy);
 			}
 
+			// In a squad from the start (docs/SQUADS.md §9), 1-8 as on screen: joined as the
+			// strategist seat it answers to, one this session holds, who owns the squad then
+			// unless somebody already did.
+			int squad = Int(root, "squad", 0);
+			if (squad != 0)
+			{
+				int owner = Int(root, "seat", 0);
+				if (!_book.TryGet(owner, out AgentSeat ownerSeat) || ownerSeat.SessionId != session.Id
+					|| ownerSeat.Kind != AgentPolicyKind.Strategist)
+				{
+					session.SendError(correlation, "not_attached",
+						$"a unit spawned into a squad answers to a strategist seat this session holds, not {owner}");
+					return;
+				}
+
+				if (units.ServerJoinPlacedSquad(unitId, squad - 1, owner) is { } notJoined)
+				{
+					session.SendError(correlation, "not_joined", notJoined);
+					return;
+				}
+			}
+
 			session.SendJson(AgentFrameKind.Response, correlation, writer =>
 			{
 				writer.WriteString("op", "spawned");
@@ -1178,6 +1142,11 @@ public sealed partial class AgentServer
 				if (vehicle != null)
 				{
 					writer.WriteNumber("aboard", vehicle.UnitId);
+				}
+
+				if (squad != 0)
+				{
+					writer.WriteNumber("squad", squad);
 				}
 			});
 			return;
@@ -1639,22 +1608,8 @@ public sealed partial class AgentServer
 		_ => UnitCatalog.Infantry,
 	};
 
-	/// <summary>
-	/// A structure by the name the schema publishes, or by catalog index; 255 for
-	/// anything else, which the server refuses rather than guessing at.
-	/// </summary>
-	private static byte StructureKind(string name)
-	{
-		for (int i = 0; i < AgentJson.StructureNames.Length; i++)
-		{
-			if (name == AgentJson.StructureNames[i] || name == i.ToString(System.Globalization.CultureInfo.InvariantCulture))
-			{
-				return (byte)i;
-			}
-		}
-
-		return byte.MaxValue;
-	}
+	/// <summary>A structure by the name the schema publishes, or by catalog index; 255 for anything else.</summary>
+	private static byte StructureKind(string name) => AgentCommandParser.StructureKind(name);
 
 	/// <summary>
 	/// Puts a finished structure on the map for a scenario, free and without a
