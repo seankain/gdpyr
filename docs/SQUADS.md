@@ -1,6 +1,6 @@
 # Standing production, squads and squad orders — implementation plan
 
-Status: **SQ0 to SQ5 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
+Status: **SQ0 to SQ6 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
 every 10 s made 12 in 120 s with no rejected order, waited on points and resumed, and a destroyed
 pillbox's rule left both peers' tables. SQ4 run in `--listen` rounds, with the keys sent as input
 events: Ctrl+1 made squad 1 with no unit queued and the camera back at its height; Shift+1 selected
@@ -9,10 +9,12 @@ the host's Ctrl+2; with a computer strategist in the other chair for 120 s, the 
 foreign count stayed 0. SQ5 run in a `--listen` round with a second strategist client: a rule
 naming squad 2 sent each new rifleman to squad 2's Defend point, in one board squad with it; a
 click and a Move on one member detached it until the next squad order; Stop cleared the standing
-command; the client's squad command arrived; `RejectedOrders` stayed 0. SQ0's `htn_*` scenarios
-are not yet run; SQ6 onwards planned. Decisions
-SQ-D1 to SQ-D11 are proposals, open to objection (§13); SQ-D8's keys and the 0.4 s double press
-are built as proposed.** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
+command; the client's squad command arrived; `RejectedOrders` stayed 0. SQ6's tests pass and its
+guards fail named tests when removed; its `--listen` round is written
+(`scripts/squad-take-checks.sh`) and compiles, but has not been run (§11). SQ0's `htn_*` scenarios
+are not yet run; SQ7 onwards planned. Decisions
+SQ-D1 to SQ-D15 are proposals, open to objection (§13); SQ-D8's keys and the 0.4 s double press,
+and SQ-D7 and SQ-D9 to SQ-D11, are built as proposed; SQ-D12 to SQ-D15 record what SQ6 settled.** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
 SDK. It builds on the strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad
 board of [`HTN_BOTS.md`](HTN_BOTS.md) §4.3, the commander's squad domain of HTN_BOTS.md §5.3 and the
 take-the-point drill of [`TACTICS.md`](TACTICS.md) §5.5–§5.6.
@@ -275,14 +277,16 @@ mask). The command makes the sender the owner of every squad it names and re-att
 before the order is given, so it is never counted as foreign. A squad with no member on the field
 takes the command and keeps it for its reinforcements. Every other order that reaches a member,
 through `ApplyOrder`, boarding, an unload or a builder's assignment, is direct and detaches it.
-Until SQ6, a Take or an Assault is skipped without counting, and the `squads` row counts it.
+Take and Assault are built in SQ6 (§6.2–§6.7): `UnitManager.ApplyPlannedSquadCommand` checks and
+places them, and `SquadCommands` (`Scripts/Sim/Htn/SquadCommands.cs`) runs them.
 
 ### 6.2 Take a control point (SQ-D11)
 
 The target is a resource node. The server takes the node whose capture pad covers the point (10 m,
 `ResourceNode.CaptureRadiusMeters`, `ResourceNode.cs:28`). A point on no node is refused and
-counted. An honest client never sends one: its click snaps to a node, or the HUD says "not a
-control point".
+counted (`SquadCommandVerdict.NoNode`). An honest client never sends one: its click snaps to a
+node, or the HUD says "not a control point" and Take stays armed. The target is the node's middle,
+moved as §6.5 says when another of the owner's commands runs there.
 
 1. **Gather.** Every attached member that is not riding gets an Attack on the node that names no
    contact (`TargetOwnerId` 0), given as the owner. Its board squad is set to `Gathering` at the
@@ -370,14 +374,31 @@ staggers its squads (TACTICS.md §5.5).
 The AI debugger lists a running squad as an `AiEntityKind.Squad`
 (`Scripts/Sim/AiDebug/AiDebugFrame.cs:19`), under its owner's peer id and its number. For a person's
 peer, `AiDebugPublisher.InspectSquad` (`Scripts/Bots/AiDebugPublisher.cs:79`) answers from the
-roster's contexts.
+roster's contexts (SQ-D14).
+
+As built in SQ6:
+
+- Squads commanded together carry the command's mask (`RosterCommand.Group`). The lowest of them
+  that still runs it decides for all, and each keeps its own context with the same facts. A squad
+  given another command leaves the group; the rest go on, and do not gather again.
+- Once the squad strikes, `Assembled` stays true, so a later decision does not send it back to the
+  staging point.
+- The first decision is on the tick of the command; after it, every 10 ticks on the lead's own
+  tick (`tick mod 10 = lead mod 10`).
+- An assault on a contact ends whenever the contact is dead or forgotten, also while it gathers
+  (SQ-D15). An assault on a point is checked only while it strikes. A Take never ends.
+- The striking members' intent goes through `SquadIntents.Select` and `ApplyOrder` as the owner,
+  and their board squad through `SquadIntents.WriteBoard`. Builders and supply trucks get the Move
+  to the staging point until the assault is done, then the Defend.
+- A squad whose Take or Assault no longer runs has its context cleared (`SquadCommands.Release`).
 
 ### 6.7 Under legacy
 
 The gathering is held by the unit domain's "wait for squad" (`UnitDomain.cs:2824–2825`).
 `--bot-ai legacy` does not plan with the unit domain. Under legacy, a Take is the Attack on the node
 at once, and an Assault is the Attack and then, when done, the Defend. The card says "no gathering
-under legacy".
+under legacy". A client learns this from bit 7 of the squad state's first byte (§8), which is set
+when the commands do not gather; the format is otherwise unchanged.
 
 ---
 
@@ -439,6 +460,16 @@ The HUD:
   Take or Assault's staging point and target are drawn, joined by a line.
 - **World.** The staging point and the target are drawn as `FlashOrder` draws an order
   (`StrategistController.cs:895`).
+
+As built in SQ6: Y and N arm the command, and pressed again (or their buttons) put it away; an
+order key, a structure or the right-click that sends it disarms it. Shift+right-click places the
+staging point and leaves the command armed. The card's footer says what the next right-click does
+and whether the staging point is placed. The world marks the staging point with a ring 12 m across
+(the gathering's count) while the squad gathers, and the target with a ring, a cross and the
+squad's number until an Assault is done; a dashed line joins them. The minimap draws a circle, a
+cross and a dashed line. Both read the squad state (`StrategistCards.ShowsStaging`,
+`ShowsTarget`), so a second strategist sees the same marks. The state carries points on the ground
+plane, so the world marks find the ground with one ray each, and again only when a point moves.
 - **Debug HUD.** A `production` row: rules on, rules waiting, and units queued by rules this round.
   A `squads` row: squads, members, running commands, foreign orders to commanded members, and board
   evictions.
@@ -680,6 +711,18 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - in a `--listen` round, six riflemen spread over 80 m and given Take on a node gather at the
     staging point and then go in together;
   - the AI debugger shows the squad's Stage, pause and Strike.
+- **Result.** `dotnet test` 5084 pass (53 new: 29 in `SquadCommandTests`, 7 in
+  `AiRosterSquadsTests`, 16 in `StrategistCardTests`, 1 in `SquadStateCodecTests`). The 0 B run is
+  8 squads × 36,000 ticks beside a run that allocates. Removing the joined-after exclusion fails
+  `MembersThatJoinedAfterTheCommand_AreNotCounted`; replacing the 80 % with one member fails
+  `TheStrike_StartsAtEightyPercent_AndNotBefore`, `AMemberJustOutside12m_IsNotPresent` and
+  `SeveralSquads_ShareOneCount_AndStrikeTogether`; removing the 10 s quiet period fails
+  `AnAssaultOnAPoint_EndsWhenItIsQuiet_10sAfterItWasReached`. Each was restored. The `--listen`
+  round is `scripts/squad-take-checks.sh` (`tools/EngineChecks/SquadTakeChecks.cs`): six riflemen
+  80 m apart, F, Y and a right-click on `Test.tscn`'s far node, then facts on squad 1, the orders,
+  the board squad, the gathering, the strike, the node's capture and the AI debugger's Stage and
+  Strike, then N, Shift+right-click and a right-click for an Assault. It compiles against the game;
+  it has not been run, so the last two done-when items are open.
 
 ### SQ7 — Agent API and scenarios (1.5 days)
 
@@ -745,7 +788,7 @@ scenarios show what a person's squads do without it.
 
 ## 13. Decisions
 
-All are proposals.
+All are proposals. SQ-D12 to SQ-D15 were settled while building SQ6.
 
 | # | Question | Proposed | Why |
 |---|---|---|---|
@@ -760,6 +803,10 @@ All are proposals.
 | SQ-D9 | What runs Take and Assault? | A: the commander's squad domain, with one context per squad. | B, a state machine in the roster, is less code. But it would be a second copy of staging, assembling and giving up, which the commander's tests do not cover, and it would give the AI debugger nothing to show. |
 | SQ-D10 | Do a person's squads retreat or refill on their own? | No. The roster never sets `FallingBack` or `Depleted`, and the units keep `UnitStance.Obey`. | HTN_BOTS.md D1: autonomous retreat and resupply are for units a bot ordered. |
 | SQ-D11 | What order does a Take give? | An Attack on the node naming no contact. It is the objective whatever the micro-autonomy setting (`TakesPointUnder`). | A Move is the objective only with micro-autonomy on. |
+| SQ-D12 | What does a Take on a node the side already holds do? | The same as on any node: it gathers and goes in. Once it strikes on a held node it is `Holding`. | It is how a person reinforces a node. A Take that skipped the gathering when the node was held would go in alone if the node were lost on the way. |
+| SQ-D13 | What does a reinforcement to a squad on a Take or an Assault do? | It gets the command's order at once (`TryReinforcement`) and is never counted. On the next decision it joins the board squad: while the squad gathers, it waits at the staging point; once the squad strikes, it goes in. | Holding the strike for it would let one late unit stop a squad. A unit that gathered alone after the strike would stand at the staging point with nobody to wait for. |
+| SQ-D14 | How does the AI debugger show a person's squads? | A commander row per peer that owns a running Take or Assault, after the computer strategists' and within their limit of four. Each squad's row carries `AiSquadFlags.Person` and the command as its role (T or A), and inspecting it reads the roster's context. No message changes. | The strategist tab already lists commanders' squads with their plans; a new entity kind would need a codec change for the same table. |
+| SQ-D15 | When does an assault on a contact end? | When the contact is dead or forgotten, in any phase, gathering included. The squad then defends where the contact was last remembered. | The commander drops a target it no longer remembers (`Commander.TryRemembered`). A squad that went on gathering for a contact nobody remembers would wait for nothing. |
 
 ---
 

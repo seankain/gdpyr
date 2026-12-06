@@ -284,6 +284,109 @@ public class StrategistCardTests
 		Assert.Contains("Shift+1-8", StrategistCards.KeyList);
 	}
 
+	// ---- Take and Assault (docs/SQUADS.md §6.2–§6.3, §7) ----------------------------
+
+	[Fact]
+	public void TakeIsY_AndAssaultIsN_BareKeys_ReadExactly()
+	{
+		Dictionary<string, (int key, bool shift, bool ctrl)> chords = Chords();
+		Assert.Equal(('Y', false, false), chords["rts_squad_take"]);
+		Assert.Equal(('N', false, false), chords["rts_squad_assault"]);
+		Assert.Equal(new[] { SquadCommandKind.Take, SquadCommandKind.Assault }, StrategistCards.SquadCommands);
+		Assert.Equal(new[] { "Y", "N" }, StrategistCards.SquadCommandKeys);
+
+		string controller = File.ReadAllText(Repo("Scripts/Rts/StrategistController.cs"));
+		Assert.Contains("IsActionPressed(\"rts_squad_take\", exactMatch: true)", controller);
+		Assert.Contains("IsActionPressed(\"rts_squad_assault\", exactMatch: true)", controller);
+	}
+
+	[Fact]
+	public void TheKeyList_NamesTakeAndAssault_AndShiftForTheStagingPoint()
+	{
+		Assert.Contains("Y take a control point", StrategistCards.KeyList);
+		Assert.Contains("N assault a point or an enemy", StrategistCards.KeyList);
+		Assert.Contains("Shift+RMB first places where they gather", StrategistCards.KeyList);
+		Assert.Contains("lowest free one", StrategistCards.KeyList);
+	}
+
+	[Fact]
+	public void ATakeOrAssaultButton_Arms_AndPressedAgain_PutsItAway()
+	{
+		Assert.Equal(SquadCommandKind.Take, StrategistCards.ArmCommandFromCard(SquadCommandKind.None, SquadCommandKind.Take));
+		Assert.Equal(SquadCommandKind.None, StrategistCards.ArmCommandFromCard(SquadCommandKind.Take, SquadCommandKind.Take));
+		Assert.Equal(SquadCommandKind.Assault,
+			StrategistCards.ArmCommandFromCard(SquadCommandKind.Take, SquadCommandKind.Assault));
+	}
+
+	[Fact]
+	public void TheFooter_WhileATakeOrAssaultIsArmed_SaysWhereTheStagingPointIs()
+	{
+		Assert.Equal("right-click a control point: take it · Shift+right-click: place the staging point",
+			StrategistCards.RightClick(SquadCommandKind.Take, stagingChosen: false, gathers: true));
+		Assert.Equal("right-click: assault there · on an enemy: assault them · staging point placed",
+			StrategistCards.RightClick(SquadCommandKind.Assault, stagingChosen: true, gathers: true));
+		Assert.Equal("right-click a control point: take it · no gathering under legacy",
+			StrategistCards.RightClick(SquadCommandKind.Take, stagingChosen: true, gathers: false));
+	}
+
+	[Fact]
+	public void TheButtons_SayUnderLegacyThatTheyDoNotGather()
+	{
+		foreach (SquadCommandKind kind in StrategistCards.SquadCommands)
+		{
+			Assert.DoesNotContain(StrategistCards.NoGathering, StrategistCards.DescribeSquadCommand(kind, gathers: true));
+			Assert.Contains("Shift+right-click", StrategistCards.DescribeSquadCommand(kind, gathers: true));
+			Assert.Contains(StrategistCards.NoGathering, StrategistCards.DescribeSquadCommand(kind, gathers: false));
+		}
+
+		Assert.Equal("no gathering under legacy", StrategistCards.NoGathering);
+	}
+
+	[Fact]
+	public void ATakeOrAssault_GoesToTheWholeSquadsSelected()
+	{
+		byte squads = (byte)(SquadRoster.MaskOf(1) | SquadRoster.MaskOf(4));
+		Assert.Equal(squads, StrategistCards.PlannedSquads(squads, 9, taken: 0xFF, out int formInto));
+		Assert.Equal(-1, formInto);
+	}
+
+	[Fact]
+	public void ASelectionThatIsNotWholeSquads_GoesIntoTheLowestFreeSquadFirst()
+	{
+		byte taken = (byte)(SquadRoster.MaskOf(0) | SquadRoster.MaskOf(1) | SquadRoster.MaskOf(3));
+		Assert.Equal(SquadRoster.MaskOf(2), StrategistCards.PlannedSquads(0, 5, taken, out int formInto));
+		Assert.Equal(2, formInto);
+
+		Assert.Equal(SquadRoster.MaskOf(0), StrategistCards.PlannedSquads(0, 1, 0, out formInto));
+		Assert.Equal(0, formInto);
+	}
+
+	[Fact]
+	public void WithNoSquadFree_OrNothingSelected_NothingIsSent()
+	{
+		Assert.Equal(0, StrategistCards.PlannedSquads(0, 6, 0xFF, out int formInto));
+		Assert.Equal(-1, formInto);
+		Assert.Equal(0, StrategistCards.PlannedSquads(SquadRoster.MaskOf(2), 0, 0, out formInto));
+		Assert.Equal(-1, formInto);
+	}
+
+	[Theory]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Gathering, true, true, true)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Gathering, true, true, true)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Gathering, false, false, true)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Striking, true, false, true)]
+	[InlineData(SquadCommandKind.Take, RosterPhase.Holding, true, false, true)]
+	[InlineData(SquadCommandKind.Assault, RosterPhase.Done, true, false, false)]
+	[InlineData(SquadCommandKind.Attack, RosterPhase.None, false, false, false)]
+	[InlineData(SquadCommandKind.Take, RosterPhase.None, true, false, false)]
+	public void TheMarkers_ShowTheStagingPointWhileGathering_AndTheTargetUntilDone(SquadCommandKind kind,
+		RosterPhase phase, bool hasStaging, bool staging, bool target)
+	{
+		var view = new SquadView { Kind = kind, Phase = phase, HasStaging = hasStaging };
+		Assert.Equal(staging, StrategistCards.ShowsStaging(view));
+		Assert.Equal(target, StrategistCards.ShowsTarget(view));
+	}
+
 	[Fact]
 	public void ASecondSelectWithinTheWindow_CentresTheCamera()
 	{

@@ -246,6 +246,7 @@ public partial class SelectionOverlay : Control
 		DrawUnitHealth();
 		DrawSeats();
 		DrawAircraftShadows();
+		DrawSquadCommands();
 		DrawGhost();
 
 		if (_orderAge < OrderMarkerSeconds && TryScreen(_orderPoint, out Vector2 marker))
@@ -333,6 +334,97 @@ public partial class SelectionOverlay : Control
 					aircraft.CannotLand ? RefusedColor : SeatColor);
 			}
 		}
+	}
+
+	private static readonly Color StagingColor = new(1f, 0.92f, 0.55f);
+	private static readonly Color TakeColor = new(0.55f, 0.85f, 1f);
+	private static readonly Color AssaultColor = new(1f, 0.4f, 0.3f);
+	private const float TargetRingMeters = 3f;
+	private const int SquadFontSize = 14;
+	private const int SquadOutlineSize = 4;
+
+	/// <summary>How far above and below the ground plane a squad marker's ground is looked for.</summary>
+	private const float MarkerProbeMeters = 500f;
+
+	// The ground under each squad's staging point (0–7) and target (8–15): the squad state
+	// carries them on the ground plane, so one ray finds each the first time it is drawn,
+	// and again only when it moves.
+	private readonly Vector2[] _markerAt = new Vector2[SquadRoster.SquadCount * 2];
+	private readonly float[] _markerY = new float[SquadRoster.SquadCount * 2];
+	private readonly bool[] _markerKnown = new bool[SquadRoster.SquadCount * 2];
+
+	/// <summary>
+	/// Each running Take and Assault of the side's (docs/SQUADS.md §7): a ring where it gathers,
+	/// as wide as the gathering is counted, while it does; a ring and a cross on its target with
+	/// the squad's number until it is done; and a line from the one to the other.
+	/// </summary>
+	private void DrawSquadCommands()
+	{
+		UnitManager units = UnitManager.Instance;
+		if (units == null || (CombatManager.Instance?.Local?.Team ?? Team.Strategist) != Team.Strategist)
+		{
+			return;
+		}
+
+		for (int squad = 0; squad < SquadRoster.SquadCount; squad++)
+		{
+			if (!units.TrySquad(squad, out SquadView view) || !StrategistCards.ShowsTarget(view))
+			{
+				continue;
+			}
+
+			Color color = view.Kind == SquadCommandKind.Take ? TakeColor : AssaultColor;
+			Vector3 target = GroundUnder(SquadRoster.SquadCount + squad, view.Target);
+			DrawGroundRing(target, TargetRingMeters, color);
+			bool targetOnScreen = TryScreen(target + (Vector3.Up * 0.1f), out Vector2 targetScreen);
+			if (targetOnScreen)
+			{
+				DrawLine(targetScreen - new Vector2(8f, 0f), targetScreen + new Vector2(8f, 0f), color, 2f);
+				DrawLine(targetScreen - new Vector2(0f, 8f), targetScreen + new Vector2(0f, 8f), color, 2f);
+				string number = (squad + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+				Vector2 text = targetScreen + new Vector2(10f, -10f);
+				DrawStringOutline(ThemeDB.FallbackFont, text, number, HorizontalAlignment.Left, -1f, SquadFontSize,
+					SquadOutlineSize, Colors.Black);
+				DrawString(ThemeDB.FallbackFont, text, number, HorizontalAlignment.Left, -1f, SquadFontSize, color);
+			}
+
+			if (!StrategistCards.ShowsStaging(view))
+			{
+				continue;
+			}
+
+			Vector3 staging = GroundUnder(squad, view.Staging);
+			DrawGroundRing(staging, Gdpyr.Sim.Htn.CommanderTraits.Default.AssembleMeters, StagingColor);
+			if (targetOnScreen && TryScreen(staging + (Vector3.Up * 0.1f), out Vector2 stagingScreen))
+			{
+				DrawDashedLine(stagingScreen, targetScreen, StagingColor, 1.5f, 8f);
+			}
+		}
+	}
+
+	/// <summary>The ground under <paramref name="point"/>'s x and z, from the cache entry <paramref name="slot"/>.</summary>
+	private Vector3 GroundUnder(int slot, Vector3 point)
+	{
+		var at = new Vector2(point.X, point.Z);
+		if (!_markerKnown[slot] || _markerAt[slot] != at)
+		{
+			_markerAt[slot] = at;
+			_markerY[slot] = point.Y;
+			_markerKnown[slot] = true;
+			if (_camera?.GetWorld3D()?.DirectSpaceState is { } space)
+			{
+				_groundRay ??= new PhysicsRayQueryParameters3D { CollisionMask = CollisionLayers.World };
+				_groundRay.From = new Vector3(point.X, MarkerProbeMeters, point.Z);
+				_groundRay.To = new Vector3(point.X, -MarkerProbeMeters, point.Z);
+				Godot.Collections.Dictionary hit = space.IntersectRay(_groundRay);
+				if (hit.Count > 0)
+				{
+					_markerY[slot] = hit["position"].AsVector3().Y;
+				}
+			}
+		}
+
+		return new Vector3(point.X, _markerY[slot], point.Z);
 	}
 
 	private void DrawGroundRing(Vector3 middle, float radius) => DrawGroundRing(middle, radius, SelectionColor);

@@ -63,6 +63,18 @@ public static class StrategistCards
 	public const string StrikeKey = "J";
 
 	/// <summary>
+	/// The squad commands on the card's order row, after the orders (docs/SQUADS.md §6.2–§6.3, §7):
+	/// Take and Assault, which gather at a staging point and go in together.
+	/// </summary>
+	public static readonly SquadCommandKind[] SquadCommands = { SquadCommandKind.Take, SquadCommandKind.Assault };
+
+	/// <summary>The key for each of <see cref="SquadCommands"/>: the input map's <c>rts_squad_take</c> and <c>rts_squad_assault</c>.</summary>
+	public static readonly string[] SquadCommandKeys = { "Y", "N" };
+
+	/// <summary>What the card says of a Take or an Assault under <c>--bot-ai legacy</c>, which strikes at once (§6.7).</summary>
+	public const string NoGathering = "no gathering under legacy";
+
+	/// <summary>
 	/// Every key the strategist has, for the list <c>K</c> shows and hides. Folded away
 	/// by default: what the selection can do is on the card, with its keys.
 	/// </summary>
@@ -75,6 +87,8 @@ public static class StrategistCards
 		+ "    twice to look at it · the bar over the card: click select, Shift+click add, double-click look\n"
 		+ "    an order to a squad selected whole is its standing order, which the units a rule sends it get;\n"
 		+ "    an order to some of its units takes them off it until the squad's next order\n"
+		+ "    Y take a control point · N assault a point or an enemy, then RMB: the squads gather out of sight and\n"
+		+ "    go in together · Shift+RMB first places where they gather · units not in whole squads go into the lowest free one\n"
 		+ "barracks: 1 infantry · 2 technical · 3 tank · 4 builder · 8 supply truck · T dropship · Backspace cancel\n"
 		+ "    RMB the ground with nothing selected moves the rally point\n"
 		+ "    under each unit: auto queues one every so often while the points last; - + the interval\n"
@@ -205,6 +219,101 @@ public static class StrategistCards
 			_ when pending == OrderKind.Strike => "right-click: strike there · on an enemy: strike them",
 			_ => $"right-click: {NameOf(pending)}",
 		};
+	}
+
+	/// <summary>
+	/// What a Take or an Assault button arms when pressed (§7): the command, or — pressed again
+	/// while it is armed — nothing, as an order button does.
+	/// </summary>
+	public static SquadCommandKind ArmCommandFromCard(SquadCommandKind armed, SquadCommandKind pressed) =>
+		armed == pressed ? SquadCommandKind.None : pressed;
+
+	/// <summary>A Take or an Assault as the card says it.</summary>
+	public static string NameOf(SquadCommandKind kind) => kind switch
+	{
+		SquadCommandKind.Take => "take",
+		SquadCommandKind.Assault => "assault",
+		_ => string.Empty,
+	};
+
+	/// <summary>What the Take or Assault button says it does, for its tooltip; under legacy, that it does not gather.</summary>
+	public static string DescribeSquadCommand(SquadCommandKind kind, bool gathers)
+	{
+		string text = kind switch
+		{
+			SquadCommandKind.Take => "take: the next right-click on a control point sends the selected squads to gather out of"
+				+ " its sight, go in together and hold it",
+			SquadCommandKind.Assault => "assault: the next right-click on a point or an enemy sends the selected squads to"
+				+ " gather out of sight and go in together; once the enemy is gone or the point is quiet, they defend there",
+			_ => string.Empty,
+		};
+		return text.Length == 0 || gathers
+			? text + (text.Length > 0 ? " · Shift+right-click first places where they gather" : string.Empty)
+			: $"{text} · {NoGathering}: they go straight in";
+	}
+
+	/// <summary>
+	/// The card's footer while a Take or an Assault is armed: what the next right-click does, and
+	/// the staging point — to place with Shift, placed, or, under legacy, none.
+	/// </summary>
+	public static string RightClick(SquadCommandKind armed, bool stagingChosen, bool gathers)
+	{
+		string what = armed == SquadCommandKind.Take
+			? "right-click a control point: take it"
+			: "right-click: assault there · on an enemy: assault them";
+		string staging = !gathers
+			? NoGathering
+			: stagingChosen
+				? "staging point placed"
+				: "Shift+right-click: place the staging point";
+		return $"{what} · {staging}";
+	}
+
+	/// <summary>
+	/// Whether squad <paramref name="view"/>'s staging point is marked, in the world and on the
+	/// minimap (docs/SQUADS.md §7): while its Take or Assault is gathering there.
+	/// </summary>
+	public static bool ShowsStaging(in SquadView view) =>
+		view.Kind is SquadCommandKind.Take or SquadCommandKind.Assault && view.HasStaging
+		&& view.Phase == RosterPhase.Gathering;
+
+	/// <summary>
+	/// Whether squad <paramref name="view"/>'s target is marked: from the command until an Assault
+	/// is done — then it is a Defend there, as any other (§6.3).
+	/// </summary>
+	public static bool ShowsTarget(in SquadView view) =>
+		view.Kind is SquadCommandKind.Take or SquadCommandKind.Assault
+		&& view.Phase is RosterPhase.Gathering or RosterPhase.Striking or RosterPhase.Holding;
+
+	/// <summary>
+	/// The squads a Take or an Assault is given to (docs/SQUADS.md §7): the whole squads
+	/// selected; else the lowest squad that is free — no members, no owner, no command, as
+	/// <paramref name="taken"/> says, a bit per squad — into which the selection goes first
+	/// (<paramref name="formInto"/>). 0 with nothing selected, or no squad free, when nothing is sent.
+	/// </summary>
+	public static byte PlannedSquads(byte selectedSquads, int selected, byte taken, out int formInto)
+	{
+		formInto = -1;
+		if (selected <= 0)
+		{
+			return 0;
+		}
+
+		if (selectedSquads != 0)
+		{
+			return selectedSquads;
+		}
+
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			if (!SquadRoster.Names(taken, s))
+			{
+				formInto = s;
+				return SquadRoster.MaskOf(s);
+			}
+		}
+
+		return 0;
 	}
 
 	/// <summary>The seconds −/+ on a rule's row step the interval by: 5, or 1 with Shift (docs/SQUADS.md §4.4).</summary>

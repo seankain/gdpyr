@@ -186,9 +186,11 @@ public partial class AiDebugPanel : CanvasLayer
 			+ $" · {(Gdpyr.Sim.Htn.SquadPhase)squad.Phase}" + (flags.Length > 0 ? $" · {flags}" : string.Empty));
 
 		HtnDomainMap map = frame.MapFor(HtnDomainKind.Squad);
-		ShowPlan(frame, squad.Trace, map, map == null
-			? "this build numbers the squad domain differently from the server's: run the same commit on both"
-			: null);
+		ShowPlan(frame, squad.Trace, map, map != null
+			? null
+			: frame.BotAi == BotAi.Legacy
+				? "--bot-ai legacy: a Take or an Assault goes straight in, with no plan to show"
+				: "this build numbers the squad domain differently from the server's: run the same commit on both");
 	}
 
 	private void ShowPlan(AiDebugFrame frame, HtnTrace trace, HtnDomainMap map, string problem)

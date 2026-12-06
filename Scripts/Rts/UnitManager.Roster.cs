@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Gdpyr.Bots;
 using Gdpyr.Match;
 using Gdpyr.Net;
 using Gdpyr.Sim;
+using Gdpyr.Sim.Htn;
 using Godot;
 
 namespace Gdpyr.Rts;
@@ -19,6 +21,12 @@ namespace Gdpyr.Rts;
 /// it until the squad's next command (SQ-D5). A unit a production rule makes joins the rule's
 /// squad at the door and gets the standing command rather than the Move to the rally point
 /// (§5.3).
+///
+/// A Take or an Assault (§6.2–§6.7, SQ6) is a plan: the squads named gather at a staging point
+/// and strike together, run by <see cref="SquadCommands"/> over the commander's squad domain,
+/// one context a squad. Its intent goes to the attached members through
+/// <see cref="ApplyOrder"/> as the squads' owner, and onto the board through
+/// <see cref="SquadIntents"/>. Under <c>--bot-ai legacy</c> it strikes at once.
 ///
 /// A unit in a squad owned by a person or a policy is theirs for as long as it is in it: a
 /// computer strategist sharing the side never orders it (§5.2). A squad's owner who is no
@@ -53,13 +61,35 @@ public partial class UnitManager
 	private readonly ushort[] _commandMembers = new ushort[SimConfig.MaxUnits];
 	private readonly int[] _commandIds = new int[SimConfig.MaxUnits];
 
-	/// <summary>Take and Assault commands skipped because this build does not run them yet (SQ6).</summary>
-	public int PlannedSquadCommandsSkipped { get; private set; }
+	/// <summary>Take and Assault commands given this round (docs/SQUADS.md §6.2–§6.3).</summary>
+	public int PlannedSquadCommands { get; private set; }
+
+	/// <summary>
+	/// The executor of a person's Take and Assault (docs/SQUADS.md §6.6): the commander's squad
+	/// domain under htn, the strike at once under legacy. Null until the bot AI is resolved, and
+	/// on a client.
+	/// </summary>
+	public SquadCommands SquadCommands => _squadCommands;
+
+	/// <summary>
+	/// Whether a Take or an Assault gathers before it strikes: false under <c>--bot-ai legacy</c>
+	/// (§6.7), which the card says. Read from the server's squad state on a client.
+	/// </summary>
+	public bool SquadCommandsGather => IsAuthority ? _squadCommands?.Plans ?? true : _squadViewGathers;
+
+	private SquadCommands _squadCommands;
+	private readonly SquadIntents _squadIntents = new();
+	private readonly CommandMember[] _squadCommandUnits = new CommandMember[SimConfig.MaxUnits];
+	private readonly IntentUnit[] _squadIntentUnits = new IntentUnit[SimConfig.MaxUnits];
+	private readonly ushort[] _squadStrikers = new ushort[SimConfig.MaxUnits];
+	private readonly int[] _squadBatch = new int[SimConfig.MaxUnits];
+	private readonly Vector3[] _runningAttackPoints = new Vector3[SquadRoster.SquadCount];
 
 	private readonly Dictionary<int, uint> _squadSent = new();
 	private byte[] _squadPayload;
 	private uint _squadPayloadVersion;
 	private bool _squadPayloadValid;
+	private bool _squadPayloadGathers;
 
 	// The squads as the bar draws them: decoded from the last ServerSquadState on a client, and
 	// from the authority's own roster, encoded and decoded, on the authority.
@@ -69,6 +99,7 @@ public partial class UnitManager
 	private int _squadViewCount;
 	private uint _squadViewVersion;
 	private bool _squadViewValid;
+	private bool _squadViewGathers = true;
 
 	/// <summary>Bumped whenever the squads the HUD reads change, on either side of the wire.</summary>
 	public uint SquadViewRevision { get; private set; }
@@ -168,11 +199,12 @@ public partial class UnitManager
 			return;
 		}
 
-		int size = SquadStateCodec.Encode(Roster, _squadViewScratch);
+		int size = SquadStateCodec.Encode(Roster, _squadViewScratch, SquadCommandsGather);
 		if (SquadStateCodec.TryDecode(_squadViewScratch.AsSpan(0, size), _squadViews, _squadViewMembers,
-			out int count, out _))
+			out int count, out _, out bool gathers))
 		{
 			_squadViewCount = count;
+			_squadViewGathers = gathers;
 		}
 
 		_squadViewVersion = Roster.Version;
@@ -382,7 +414,7 @@ public partial class UnitManager
 	/// without counting. A Stop gives a stop and clears the standing command. A squad with no
 	/// member on the field keeps the command for the units a rule sends it (§5.3).
 	///
-	/// Take and Assault are SQ6's: until then they are skipped without counting.
+	/// A Take or an Assault is <see cref="ApplyPlannedSquadCommand"/>'s.
 	/// </summary>
 	private void ApplySquadCommand(int senderPeerId, byte squads, byte kind, Vector3 target, int targetOwnerId,
 		bool staged, Vector3 staging)
@@ -391,7 +423,8 @@ public partial class UnitManager
 		SquadCommandVerdict verdict = SquadCommandRequest.Check(strategist, squads, kind);
 		if (verdict == SquadCommandVerdict.Planned)
 		{
-			PlannedSquadCommandsSkipped++;
+			ApplyPlannedSquadCommand(senderPeerId, squads, (SquadCommandKind)kind, target, targetOwnerId, staged,
+				staging);
 			return;
 		}
 
@@ -421,6 +454,106 @@ public partial class UnitManager
 		{
 			ApplyOrder(senderPeerId, _commandIds.AsSpan(0, count), kind, target, targetOwnerId, squadOrder: true);
 		}
+	}
+
+	/// <summary>
+	/// A Take or an Assault (docs/SQUADS.md §6.2–§6.5), already checked as a squad command. A
+	/// Take's point snaps to the node whose capture pad covers it; a point on no node is
+	/// refused and counted, which an honest client never sends. The staging point is the one
+	/// the person placed, else <see cref="StagingRules.Point"/> from the attached members'
+	/// centroid, snapped to the navigation mesh as the computer strategist's points are. The
+	/// attack point is kept <see cref="RosterTraits.SpacingMeters"/> off every running one of the
+	/// sender's, inside the node, so that the board never merges two commands (§6.5). The
+	/// squads named become one group, gathering; the executor gives the order on its next
+	/// decision.
+	/// </summary>
+	private void ApplyPlannedSquadCommand(int senderPeerId, byte squads, SquadCommandKind kind, Vector3 target,
+		int targetOwnerId, bool staged, Vector3 staging)
+	{
+		if (!target.IsFinite() || (staged && !staging.IsFinite()))
+		{
+			RejectedOrders++;
+			return;
+		}
+
+		ResourceNode node = NodeCovering(target);
+		if (kind == SquadCommandKind.Take)
+		{
+			if (node == null)
+			{
+				RejectedOrders += SquadCommandRequest.Counts(SquadCommandVerdict.NoNode) ? 1 : 0;
+				return;
+			}
+
+			target = node.GlobalPosition;
+			targetOwnerId = OwnerId.None;
+		}
+
+		Vector3 sum = Vector3.Zero;
+		int onField = 0;
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			if (!SquadRoster.Names(squads, s))
+			{
+				continue;
+			}
+
+			int members = Roster.MembersOf(s, _commandMembers, RosterFilter.Attached);
+			for (int m = 0; m < members; m++)
+			{
+				if (Find(_commandMembers[m]) is { IsOnField: true } unit)
+				{
+					sum += unit.GlobalPosition;
+					onField++;
+				}
+			}
+		}
+
+		Vector3 centroid = onField > 0 ? sum / onField : target;
+		CommanderTraits traits = _squadCommands?.CommanderTraits ?? CommanderTraits.Default;
+		Vector3 stagingPoint = BotStrategist.Reachable(staged ? staging : StagingRules.Point(traits, target, centroid));
+
+		int running = 0;
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			RosterSquad other = Roster.At(s);
+			if (!SquadRoster.Names(squads, s) && other.Owner == senderPeerId && other.Command.Runs
+				&& other.Command.Phase != RosterPhase.Done)
+			{
+				_runningAttackPoints[running++] = other.Command.Target;
+			}
+		}
+
+		Vector3 attack = SquadCommands.AttackPoint(RosterTraits.Default, target, centroid,
+			node?.GlobalPosition ?? target, node?.CaptureRadiusMeters ?? 0f, _runningAttackPoints.AsSpan(0, running));
+		var command = new RosterCommand
+		{
+			Kind = kind,
+			Target = attack,
+			TargetOwnerId = kind == SquadCommandKind.Assault ? targetOwnerId : OwnerId.None,
+			StagingPoint = stagingPoint,
+			HasStaging = true,
+			StagingChosen = staged,
+			Phase = RosterPhase.Gathering,
+		};
+		Roster.Command(squads, command, senderPeerId, NetworkManager.Instance?.Tick ?? 0, _commandMembers);
+		PlannedSquadCommands++;
+	}
+
+	/// <summary>The resource node whose capture pad covers <paramref name="point"/> (§6.2), or null.</summary>
+	internal static ResourceNode NodeCovering(Vector3 point)
+	{
+		EconomyService economy = CombatManager.Instance?.Economy;
+		for (int i = 0; economy != null && i < economy.NodeCount; i++)
+		{
+			ResourceNode node = economy.NodeAt(i);
+			if (node != null && node.Covers(point))
+			{
+				return node;
+			}
+		}
+
+		return null;
 	}
 
 	/// <summary>
@@ -462,7 +595,9 @@ public partial class UnitManager
 
 	/// <summary>
 	/// After <see cref="ServerBuild"/> and before the units think (docs/SQUADS.md §3): a squad
-	/// whose owner is no longer a person or a policy in a strategist seat passes to the other.
+	/// whose owner is no longer a person or a policy in a strategist seat passes to the other;
+	/// then the running Takes and Assaults decide, so that the units read the board phase they
+	/// write on the same tick.
 	/// </summary>
 	private void ServerSquads(uint tick)
 	{
@@ -476,6 +611,16 @@ public partial class UnitManager
 			return;
 		}
 
+		HandOverSquads(combat);
+		if (_squadCommands != null)
+		{
+			RunSquadCommands(tick, combat);
+		}
+	}
+
+	/// <summary>A squad whose owner is no longer a person or a policy in a strategist seat passes to the other (§5.1).</summary>
+	private void HandOverSquads(CombatManager combat)
+	{
 		for (int s = 0; s < SquadRoster.SquadCount; s++)
 		{
 			int owner = Roster.At(s).Owner;
@@ -487,6 +632,142 @@ public partial class UnitManager
 					+ (to != 0 ? $"pass to peer {to}" : "lose their owner and command: no strategist left")
 					+ " (docs/SQUADS.md §5.1)");
 			}
+		}
+	}
+
+	/// <summary>
+	/// The executor's tick (docs/SQUADS.md §6.6): a squad with no Take or Assault running drops
+	/// its plan; the lead of each running group decides when it is due, with the group's
+	/// attached members on the field; and the intent goes to them as the owner.
+	/// </summary>
+	private void RunSquadCommands(uint tick, CombatManager combat)
+	{
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			RosterSquad squad = Roster.At(s);
+			if (!squad.Command.Runs)
+			{
+				_squadCommands.Release(s);
+				continue;
+			}
+
+			if (Roster.LeadOf(s) != s || !_squadCommands.Due(Roster, s, tick) || !IsCommandingPeer(combat, squad.Owner))
+			{
+				continue;
+			}
+
+			int count = CollectCommandUnits(s);
+			var senses = new CommandSenses { Contacts = combat.Visibility?.Contacts };
+			RosterCommand command = squad.Command;
+			if (OwnerId.IsPeer(command.TargetOwnerId))
+			{
+				senses.ContactGone = combat.Find(OwnerId.PeerOf(command.TargetOwnerId)) is not { IsAlive: true };
+			}
+
+			if (command.Kind == SquadCommandKind.Take)
+			{
+				senses.NodeHeld = NodeCovering(command.Target)?.Capture.Owner == NodeHolder.Strategist;
+			}
+
+			CommandIntent intent = _squadCommands.Decide(Roster, s, tick, _squadCommandUnits.AsSpan(0, count), senses);
+			GiveSquadIntent(squad.Owner, Roster.At(s).Command, intent, count);
+		}
+	}
+
+	/// <summary>The attached members on the field of the group <paramref name="lead"/> leads, into <see cref="_squadCommandUnits"/>.</summary>
+	private int CollectCommandUnits(int lead)
+	{
+		byte group = Roster.GroupOf(lead);
+		int count = 0;
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			if (!SquadRoster.Names(group, s))
+			{
+				continue;
+			}
+
+			int members = Roster.MembersOf(s, _commandMembers, RosterFilter.Attached);
+			for (int m = 0; m < members && count < _squadCommandUnits.Length; m++)
+			{
+				Unit unit = Find(_commandMembers[m]);
+				if (unit == null || !unit.IsOnField)
+				{
+					continue;
+				}
+
+				_squadCommandUnits[count++] = new CommandMember
+				{
+					Unit = new IntentUnit
+					{
+						Id = unit.UnitId,
+						State = unit.State,
+						Order = unit.Order.Kind,
+						OrderTarget = unit.Order.Target,
+						OrderTargetOwnerId = unit.Order.TargetOwnerId,
+					},
+					Position = unit.GlobalPosition,
+					Counted = Roster.IsCounted(unit.UnitId),
+					Support = unit.Definition is { CanConstruct: true } or { IsSupply: true },
+				};
+			}
+		}
+
+		return count;
+	}
+
+	/// <summary>
+	/// A decision's intent onto the group's members, as <paramref name="owner"/> (§6.2): the
+	/// striking members that need its order get it in one batch, and their board squad is
+	/// written; builders and supply trucks get the move to the staging point.
+	/// </summary>
+	private void GiveSquadIntent(int owner, in RosterCommand command, in CommandIntent intent, int count)
+	{
+		if (intent.Goal == CommandGoal.None)
+		{
+			return;
+		}
+
+		int strikers = 0;
+		for (int i = 0; i < count; i++)
+		{
+			if (!_squadCommandUnits[i].Support)
+			{
+				_squadIntentUnits[strikers] = _squadCommandUnits[i].Unit;
+				_squadStrikers[strikers++] = _squadCommandUnits[i].Unit.Id;
+			}
+		}
+
+		int batch = SquadIntents.Select(intent, _squadIntentUnits.AsSpan(0, strikers), StrategistTraits.Default,
+			_squadBatch);
+		if (batch > 0)
+		{
+			ApplyOrder(owner, _squadBatch.AsSpan(0, batch), (byte)intent.Order, intent.Point, intent.TargetOwnerId,
+				squadOrder: true);
+		}
+
+		_squadIntents.WriteBoard(Squads, owner, _squadStrikers.AsSpan(0, strikers), intent);
+
+		int support = 0;
+		for (int i = 0; i < count; i++)
+		{
+			if (_squadCommandUnits[i].Support)
+			{
+				_squadIntentUnits[support++] = _squadCommandUnits[i].Unit;
+			}
+		}
+
+		if (support == 0)
+		{
+			return;
+		}
+
+		CommandIntent station = SquadCommands.SupportIntent(command, intent);
+		batch = SquadIntents.Select(station, _squadIntentUnits.AsSpan(0, support), StrategistTraits.Default,
+			_squadBatch);
+		if (batch > 0)
+		{
+			ApplyOrder(owner, _squadBatch.AsSpan(0, batch), (byte)station.Order, station.Point, station.TargetOwnerId,
+				squadOrder: true);
 		}
 	}
 
@@ -517,8 +798,9 @@ public partial class UnitManager
 	private void ResetRoster()
 	{
 		Roster.Clear();
+		_squadCommands?.Clear();
 		ForeignSquadOrders = 0;
-		PlannedSquadCommandsSkipped = 0;
+		PlannedSquadCommands = 0;
 		if (!IsAuthority)
 		{
 			_squadViewCount = 0;
@@ -534,19 +816,21 @@ public partial class UnitManager
 	{
 		int squads = 0;
 		int commands = 0;
+		int running = 0;
 		int detached = 0;
 		for (int s = 0; s < SquadRoster.SquadCount; s++)
 		{
 			RosterSquad squad = Roster.At(s);
 			squads += squad.Members > 0 ? 1 : 0;
 			commands += squad.HasCommand ? 1 : 0;
+			running += squad.Command.Runs && squad.Command.Phase != RosterPhase.Done ? 1 : 0;
 			detached += squad.Detached;
 		}
 
 		return $"{squads}/{SquadRoster.SquadCount}  {Roster.MemberCount} units  {detached} detached  {commands} commanded"
-			+ $"  {ForeignSquadOrders} foreign  board {Squads.Evictions} recycled"
+			+ $"  {running} take/assault  {ForeignSquadOrders} foreign  board {Squads.Evictions} recycled"
 			+ (Roster.Overflows > 0 ? $"  {Roster.Overflows} dropped" : string.Empty)
-			+ (PlannedSquadCommandsSkipped > 0 ? $"  {PlannedSquadCommandsSkipped} take/assault skipped" : string.Empty);
+			+ (_squadCommands is { Plans: false } ? "  no gathering (legacy)" : string.Empty);
 	}
 
 	// ---- server: state ------------------------------------------------------
@@ -575,10 +859,12 @@ public partial class UnitManager
 				continue;
 			}
 
-			if (!_squadPayloadValid || _squadPayloadVersion != version)
+			bool gathers = SquadCommandsGather;
+			if (!_squadPayloadValid || _squadPayloadVersion != version || _squadPayloadGathers != gathers)
 			{
-				_squadPayload = SquadStateCodec.Encode(Roster);
+				_squadPayload = SquadStateCodec.Encode(Roster, gathers);
 				_squadPayloadVersion = version;
+				_squadPayloadGathers = gathers;
 				_squadPayloadValid = true;
 			}
 
@@ -596,9 +882,10 @@ public partial class UnitManager
 	private void ServerSquadState(byte[] payload)
 	{
 		NetworkManager.Instance?.Stats.RecordReceived(payload?.Length ?? 0);
-		if (SquadStateCodec.TryDecode(payload, _squadViews, _squadViewMembers, out int count, out _))
+		if (SquadStateCodec.TryDecode(payload, _squadViews, _squadViewMembers, out int count, out _, out bool gathers))
 		{
 			_squadViewCount = count;
+			_squadViewGathers = gathers;
 			SquadViewRevision++;
 		}
 	}

@@ -207,7 +207,41 @@ public sealed class AiDebugPublisher
 
 			frame.Commanders.Add(summary);
 		}
+
+		AddRosterCommanders(frame, onlyPeerId, map);
 	}
+
+	/// <summary>
+	/// A row per peer whose Take or Assault runs on the roster (docs/SQUADS.md §6.2–§6.3), after
+	/// the computer strategists' commanders and inside the same limit: the squad domain's plan
+	/// for squads a person commands, which the roster plans as a commander would.
+	/// </summary>
+	private static void AddRosterCommanders(AiDebugFrame frame, int onlyPeerId, HtnDomainMap map)
+	{
+		UnitManager units = UnitManager.Instance;
+		if (units?.Roster == null)
+		{
+			return;
+		}
+
+		Span<int> owners = stackalloc int[SquadRoster.SquadCount];
+		int count = AiRosterSquads.Owners(units.Roster, owners);
+		for (int i = 0; i < count && frame.Commanders.Count < AiDebugCodec.MaxCommanders; i++)
+		{
+			if ((onlyPeerId != 0 && owners[i] != onlyPeerId) || frame.Commander(owners[i]) != null)
+			{
+				continue;
+			}
+
+			if (AiRosterSquads.Commander(units.Roster, units.SquadCommands, owners[i], map, CentroidOf) is { } commander)
+			{
+				frame.Commanders.Add(commander);
+			}
+		}
+	}
+
+	private static Vector3 CentroidOf(int squad) =>
+		UnitManager.Instance?.TrySquadCentroid(squad, out Vector3 centroid, out _) == true ? centroid : Vector3.Zero;
 
 	private AiSquad Squad(Commander commander, int slot, HtnDomainMap map)
 	{
@@ -567,7 +601,15 @@ public sealed class AiDebugPublisher
 	private AiInspect InspectSquad(int strategistPeerId, int slot)
 	{
 		Commander commander = _bots.StrategistOf(strategistPeerId)?.Commander;
-		if (commander == null || !commander.SquadAt(slot).Active)
+		if (commander == null)
+		{
+			// Not a computer strategist: a person's, or an agent seat's, Take or Assault.
+			UnitManager units = UnitManager.Instance;
+			return AiRosterSquads.Inspect(units?.Roster, units?.SquadCommands, strategistPeerId, slot,
+				_bots.CommanderPlanning?.Map, CentroidOf(slot));
+		}
+
+		if (!commander.SquadAt(slot).Active)
 		{
 			return null;
 		}
