@@ -1,12 +1,16 @@
 # Standing production, squads and squad orders — implementation plan
 
-Status: **SQ0 to SQ4 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
+Status: **SQ0 to SQ5 built. SQ2 run in a `--listen` round with a second client: a rifleman rule
 every 10 s made 12 in 120 s with no rejected order, waited on points and resumed, and a destroyed
 pillbox's rule left both peers' tables. SQ4 run in `--listen` rounds, with the keys sent as input
 events: Ctrl+1 made squad 1 with no unit queued and the camera back at its height; Shift+1 selected
 it, and a second Shift+1 put it in the middle of the screen; a second strategist's bar followed
 the host's Ctrl+2; with a computer strategist in the other chair for 120 s, the `squads` row's
-foreign count stayed 0. SQ0's `htn_*` scenarios are not yet run; SQ5 onwards planned. Decisions
+foreign count stayed 0. SQ5 run in a `--listen` round with a second strategist client: a rule
+naming squad 2 sent each new rifleman to squad 2's Defend point, in one board squad with it; a
+click and a Move on one member detached it until the next squad order; Stop cleared the standing
+command; the client's squad command arrived; `RejectedOrders` stayed 0. SQ0's `htn_*` scenarios
+are not yet run; SQ6 onwards planned. Decisions
 SQ-D1 to SQ-D11 are proposals, open to objection (§13); SQ-D8's keys and the 0.4 s double press
 are built as proposed.** Planned from the code at `59ca303`. Not compiled or run: written without Godot or the .NET
 SDK. It builds on the strategist's requests in [`NETCODE.md`](NETCODE.md) §6.3 and §10.8, the squad
@@ -640,6 +644,17 @@ Estimates are in solo-dev days, as in HTN_BOTS.md §6.
   - a rule naming squad 2 sends each new rifleman to squad 2's Defend point, and the AI debugger
     shows them in one board squad with it;
   - a right-click on part of squad 2 detaches those units until the next squad order.
+- **Result.** `dotnet test` 5031 pass (44 new). Removing the Assault-done route or the whole-squads
+  condition fails named tests. In a `--listen` round on `Test.tscn`, with the keys sent as input
+  events and a second strategist client, 24 host facts and 3 client facts held: F and Ctrl+2 made
+  squad 2 of four riflemen and left it selected whole; B and an order gave all four a Defend as
+  the host, in one board squad; a rule every 10 s to squad 2 sent riflemen that joined with the
+  Defend, in that board squad, and were not counted in the command; a click on one member and a
+  Move detached it, the rest and the next rifleman kept the Defend, and a new Defend to squad 2
+  attached it again; Shift+2 and Z cleared the standing command, and the next rifleman came out on
+  the Move to the rally point with issuer 0; the client's `ClientSquadCommand` made squad 2 the
+  client's, on its Attack, with no foreign order; `RejectedOrders` stayed 0. The board's squad
+  is read on the server's `SquadBoard`, which the AI debugger lists.
 
 ### SQ6 — Take and Assault (2.5 days)
 
