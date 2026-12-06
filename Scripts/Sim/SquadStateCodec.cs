@@ -47,7 +47,7 @@ public struct SquadView
 /// wire to the ground force (docs/NETCODE.md §6.3).
 ///
 /// <code>
-/// [squads: u8]
+/// [squads: u8, bit 7 set when commands do not gather (--bot-ai legacy, §6.7)]
 /// squads × [squad: u8] [flags: u8, bit 0 staging, bit 1 chosen] [owner: i32] [kind: u8] [phase: u8]
 ///          [members: u8] [detached: u8] [target x: f32] [target z: f32]
 ///          (staging) [staging x: f32] [staging z: f32]
@@ -79,19 +79,23 @@ public static class SquadStateCodec
 	private const byte StagingFlag = 1;
 	private const byte ChosenFlag = 2;
 
+	/// <summary>The header's bit for a server whose Take and Assault do not gather (§6.7).</summary>
+	private const byte NoGatheringFlag = 0x80;
+
 	/// <summary>Whether a squad is worth a record: it has members, an owner or a command.</summary>
 	public static bool IsSent(in RosterSquad squad) => squad.Members > 0 || squad.Owner != 0 || squad.HasCommand;
 
 	/// <summary>The roster, encoded; allocates the payload.</summary>
-	public static byte[] Encode(SquadRoster roster)
+	/// <param name="gathers">False under <c>--bot-ai legacy</c>, where a Take or an Assault strikes at once (§6.7).</param>
+	public static byte[] Encode(SquadRoster roster, bool gathers = true)
 	{
 		Span<byte> scratch = stackalloc byte[MaxPayloadBytes];
-		int size = Encode(roster, scratch);
+		int size = Encode(roster, scratch, gathers);
 		return scratch[..size].ToArray();
 	}
 
 	/// <summary>Returns the number of bytes written, or 0 if <paramref name="into"/> is too small.</summary>
-	public static int Encode(SquadRoster roster, Span<byte> into)
+	public static int Encode(SquadRoster roster, Span<byte> into, bool gathers = true)
 	{
 		if (into.Length < HeaderBytes)
 		{
@@ -149,7 +153,7 @@ public static class SquadStateCodec
 			sent++;
 		}
 
-		into[0] = (byte)sent;
+		into[0] = (byte)(sent | (gathers ? 0 : NoGatheringFlag));
 		return offset;
 	}
 
@@ -159,16 +163,22 @@ public static class SquadStateCodec
 	/// outputs, for a malformed payload or one that does not fit.
 	/// </summary>
 	public static bool TryDecode(ReadOnlySpan<byte> payload, Span<SquadView> squads, Span<ushort> members,
-		out int squadCount, out int memberCount)
+		out int squadCount, out int memberCount) =>
+		TryDecode(payload, squads, members, out squadCount, out memberCount, out _);
+
+	/// <summary>As <see cref="TryDecode(ReadOnlySpan{byte}, Span{SquadView}, Span{ushort}, out int, out int)"/>, and whether the server's Take and Assault gather.</summary>
+	public static bool TryDecode(ReadOnlySpan<byte> payload, Span<SquadView> squads, Span<ushort> members,
+		out int squadCount, out int memberCount, out bool gathers)
 	{
 		squadCount = 0;
 		memberCount = 0;
+		gathers = true;
 		if (payload.Length < HeaderBytes)
 		{
 			return false;
 		}
 
-		int count = payload[0];
+		int count = payload[0] & ~NoGatheringFlag;
 		if (count > SquadRoster.SquadCount || squads.Length < count)
 		{
 			return false;
@@ -192,11 +202,11 @@ public static class SquadStateCodec
 			int total = payload[offset + 8];
 			int detached = payload[offset + 9];
 			bool staging = (flags & StagingFlag) != 0;
-			bool gathers = kind is (byte)SquadCommandKind.Take or (byte)SquadCommandKind.Assault;
+			bool planned = kind is (byte)SquadCommandKind.Take or (byte)SquadCommandKind.Assault;
 			if (squad >= SquadRoster.SquadCount || (seen & (1 << squad)) != 0
 				|| flags > (StagingFlag | ChosenFlag) || ((flags & ChosenFlag) != 0 && !staging)
 				|| kind > (byte)SquadCommandKind.Assault || kind == (byte)SquadCommandKind.Stop
-				|| phase > (byte)RosterPhase.Done || (!gathers && (phase != 0 || staging))
+				|| phase > (byte)RosterPhase.Done || (!planned && (phase != 0 || staging))
 				|| detached > total || written + total > MaxMembers || members.Length < written + total)
 			{
 				return false;
@@ -262,6 +272,7 @@ public static class SquadStateCodec
 
 		squadCount = count;
 		memberCount = written;
+		gathers = (payload[0] & NoGatheringFlag) == 0;
 		return true;
 	}
 }

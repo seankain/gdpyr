@@ -8,11 +8,17 @@ namespace Gdpyr.Sim.AiDebug;
 /// A computer strategist's commander as text (docs/AI_DEBUG.md §4.1): one row per
 /// squad — role, size, task, target, running goal, phase, strength against what it
 /// formed with — for the console's <c>ai_squads</c> and the spectator's strategist tab.
+/// A peer's running Takes and Assaults (<see cref="AiRosterSquads"/>) are the same table.
 /// </summary>
 public static class SquadText
 {
-	/// <summary>The debug HUD's letters (<c>commander</c> row): g garrison, s scout, r supply, a assault, f forming.</summary>
-	public static string RoleLetter(AiSquad squad) => (CommandRole)squad.Role switch
+	/// <summary>
+	/// The debug HUD's letters (<c>commander</c> row): g garrison, s scout, r supply, a assault, f forming;
+	/// for a roster squad (<see cref="AiSquadFlags.Person"/>), T a Take and A an Assault.
+	/// </summary>
+	public static string RoleLetter(AiSquad squad) => (squad.Flags & AiSquadFlags.Person) != 0
+		? (SquadCommandKind)squad.Role == SquadCommandKind.Take ? "T" : "A"
+		: (CommandRole)squad.Role switch
 	{
 		CommandRole.Garrison => "g",
 		CommandRole.Scout => "s",
@@ -20,7 +26,14 @@ public static class SquadText
 		_ => (squad.Flags & AiSquadFlags.Ready) != 0 ? "a" : "f",
 	};
 
-	public static string RoleName(AiSquad squad) => (CommandRole)squad.Role switch
+	public static string RoleName(AiSquad squad) => (squad.Flags & AiSquadFlags.Person) != 0
+		? (SquadCommandKind)squad.Role switch
+		{
+			SquadCommandKind.Take => "take",
+			SquadCommandKind.Assault => "assault",
+			_ => "command",
+		}
+		: (CommandRole)squad.Role switch
 	{
 		CommandRole.Garrison => "garrison",
 		CommandRole.Scout => "scout",
@@ -44,6 +57,13 @@ public static class SquadText
 		return text.ToString();
 	}
 
+	/// <summary>
+	/// Whether <paramref name="commander"/> is a peer's Takes and Assaults on the roster
+	/// (<see cref="AiRosterSquads"/>) rather than a computer strategist's commander.
+	/// </summary>
+	public static bool IsRoster(AiCommander commander) =>
+		commander != null && commander.Squads.Count > 0 && (commander.Squads[0].Flags & AiSquadFlags.Person) != 0;
+
 	/// <summary>What the task is aimed at: <c>zone 3</c>, <c>bot 2</c>, <c>sweep</c>.</summary>
 	public static string Target(AiSquad squad)
 	{
@@ -54,7 +74,8 @@ public static class SquadText
 			case CommandTarget.Sweep:
 				return squad.Zone >= 0 ? $"sweep {squad.Zone}" : "sweep";
 			default:
-				return squad.Zone >= 0 ? $"zone {squad.Zone}" : "-";
+				return squad.Zone >= 0 ? $"zone {squad.Zone}"
+					: (squad.Flags & AiSquadFlags.Person) != 0 ? "point" : "-";
 		}
 	}
 
@@ -67,7 +88,9 @@ public static class SquadText
 			return string.Empty;
 		}
 
-		text.Append($"{BotRoster.NameOf(commander.PeerId)}'s commander: {commander.Squads.Count} squads");
+		text.Append(IsRoster(commander)
+			? $"{BotRoster.NameOf(commander.PeerId)}'s squads: {commander.Squads.Count} take/assault"
+			: $"{BotRoster.NameOf(commander.PeerId)}'s commander: {commander.Squads.Count} squads");
 		if (commander.ReconWanted)
 		{
 			text.Append(" · wants recon");

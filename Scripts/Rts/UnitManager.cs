@@ -1264,6 +1264,10 @@ public partial class UnitManager : Node
 		}
 
 		_aiResolved = true;
+
+		// A person's Take and Assault run on the commander's squad domain under htn, and strike
+		// at once under legacy, which plans nothing (docs/SQUADS.md §6.6–§6.7).
+		_squadCommands = new SquadCommands(bots.Ai == BotAi.Htn ? bots.CommanderPlanning : null, RosterTraits.Default);
 		if (bots.Ai == BotAi.Htn)
 		{
 			_planning = new UnitPlanning(UnitPlanTraits.Default);

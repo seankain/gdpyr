@@ -80,6 +80,12 @@ public partial class StrategistHud : CanvasLayer
 		/// <summary>Units in the selection that carry a charge and can be ordered to strike: scout drones (docs/OUTPOST.md §3.3).</summary>
 		public int Strikers;
 
+		/// <summary>The Take or Assault armed for the next right-click (docs/SQUADS.md §7); None for none.</summary>
+		public SquadCommandKind ArmedCommand;
+
+		/// <summary>A Shift+right-click placed the armed command's staging point (SQ-D7).</summary>
+		public bool StagingChosen;
+
 		public string Notice;
 	}
 
@@ -170,6 +176,8 @@ public partial class StrategistHud : CanvasLayer
 	private Control _orderRow;
 	private readonly Button[] _orderButtons = new Button[StrategistCards.Orders.Length];
 	private Button _cardStrike;
+	private readonly Button[] _squadCommandButtons = new Button[StrategistCards.SquadCommands.Length];
+	private bool _squadCommandsGather = true;
 	private Button _cardCancel;
 	private Button _cardUnload;
 	private Button _cardTactics;
@@ -188,6 +196,9 @@ public partial class StrategistHud : CanvasLayer
 
 	/// <summary>An order button on the card was pressed: arm the order (or put it away), or, for stop, give it now.</summary>
 	public event Action<OrderKind> OrderPressed;
+
+	/// <summary>The card's Take or Assault button was pressed: arm it for the next right-click, or put it away.</summary>
+	public event Action<SquadCommandKind> SquadCommandPressed;
 
 	/// <summary>The card's cancel button was pressed.</summary>
 	public event Action CancelPressed;
@@ -319,7 +330,10 @@ public partial class StrategistHud : CanvasLayer
 		}
 
 		ShowRows(mode, selection);
-		_cardHint.Text = StrategistCards.RightClick(mode, pendingOrder, selection.Builders > 0 ? placingName : null);
+		bool gathers = units?.SquadCommandsGather ?? true;
+		_cardHint.Text = selection.ArmedCommand != SquadCommandKind.None && StrategistCards.HasOrders(mode)
+			? StrategistCards.RightClick(selection.ArmedCommand, selection.StagingChosen, gathers)
+			: StrategistCards.RightClick(mode, pendingOrder, selection.Builders > 0 ? placingName : null);
 
 		switch (mode)
 		{
@@ -348,6 +362,7 @@ public partial class StrategistHud : CanvasLayer
 		{
 			RefreshOrders(pendingOrder);
 			_cardStrike.SetPressedNoSignal(pendingOrder == OrderKind.Strike);
+			RefreshSquadCommands(selection.ArmedCommand, gathers);
 		}
 
 		PlaceCard();
@@ -519,6 +534,25 @@ public partial class StrategistHud : CanvasLayer
 			OrderKind kind = StrategistCards.Orders[i];
 			_orderButtons[i].SetPressedNoSignal(kind != OrderKind.Stop && kind == pendingOrder);
 		}
+	}
+
+	/// <summary>
+	/// The Take and Assault buttons: the armed one lit, and their tooltips saying, under
+	/// <c>--bot-ai legacy</c>, that they do not gather (§6.7). Tooltips are set only when that changes.
+	/// </summary>
+	private void RefreshSquadCommands(SquadCommandKind armed, bool gathers)
+	{
+		for (int i = 0; i < StrategistCards.SquadCommands.Length; i++)
+		{
+			SquadCommandKind kind = StrategistCards.SquadCommands[i];
+			_squadCommandButtons[i].SetPressedNoSignal(kind == armed);
+			if (gathers != _squadCommandsGather)
+			{
+				_squadCommandButtons[i].TooltipText = StrategistCards.DescribeSquadCommand(kind, gathers);
+			}
+		}
+
+		_squadCommandsGather = gathers;
 	}
 
 	/// <summary>
@@ -991,6 +1025,17 @@ public partial class StrategistHud : CanvasLayer
 		_cardStrike.TooltipText = StrategistCards.DescribeOrder(OrderKind.Strike);
 		_cardStrike.Visible = false;
 		_cardStrike.Pressed += () => OrderPressed?.Invoke(OrderKind.Strike);
+
+		// Take and Assault (docs/SQUADS.md §7): squads gather out of sight and go in together.
+		for (int i = 0; i < StrategistCards.SquadCommands.Length; i++)
+		{
+			SquadCommandKind kind = StrategistCards.SquadCommands[i];
+			Button button = NewCardButton(_orderRow, new Vector2(0f, 32f), toggle: true);
+			button.Text = $"{Sentence(StrategistCards.NameOf(kind))} ({StrategistCards.SquadCommandKeys[i]})";
+			button.TooltipText = StrategistCards.DescribeSquadCommand(kind, gathers: true);
+			button.Pressed += () => SquadCommandPressed?.Invoke(kind);
+			_squadCommandButtons[i] = button;
+		}
 
 		var footer = new HBoxContainer();
 		footer.AddThemeConstantOverride("separation", 12);

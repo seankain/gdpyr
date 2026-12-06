@@ -108,6 +108,16 @@ public partial class StrategistController : Node3D
 	/// </summary>
 	private byte _selectedSquads;
 
+	/// <summary>
+	/// The Take (Y) or Assault (N) armed for the next right-click (docs/SQUADS.md §7); None for
+	/// none. Armed beside no order: the right-click that sends it is not a move.
+	/// </summary>
+	private SquadCommandKind _armedCommand;
+
+	/// <summary>Where a Shift+right-click put the armed command's staging point (SQ-D7), if one did.</summary>
+	private Vector3 _chosenStaging;
+	private bool _hasChosenStaging;
+
 	// The squad keys (docs/SQUADS.md §7, SQ-D8), by squad 0–7, each read with an exact match so
 	// that Ctrl+Shift+1 is not also Ctrl+1, Shift+1 or the 1 that queues a rifleman. Named here
 	// one by one, as every rts_* action is (Tests/StrategistCardTests.cs).
@@ -232,6 +242,7 @@ public partial class StrategistController : Node3D
 		_hud.BuildPressed += CardBuild;
 		_hud.PlacePressed += ArmPlacement;
 		_hud.OrderPressed += CardOrder;
+		_hud.SquadCommandPressed += ArmCommand;
 		_hud.CancelPressed += CancelUnit;
 		_hud.UnloadPressed += UnloadSelected;
 		_hud.TacticsPressed += ToggleTactics;
@@ -312,6 +323,9 @@ public partial class StrategistController : Node3D
 		else if (@event.IsActionPressed("rts_order_patrol")) { Arm(OrderKind.Patrol); }
 		else if (@event.IsActionPressed("rts_order_defend")) { Arm(OrderKind.Defend); }
 		else if (@event.IsActionPressed("rts_order_stop")) { Stop(); }
+		// Y and N match exactly: a Take or an Assault is armed by the bare key alone.
+		else if (@event.IsActionPressed("rts_squad_take", exactMatch: true)) { ArmCommand(SquadCommandKind.Take); }
+		else if (@event.IsActionPressed("rts_squad_assault", exactMatch: true)) { ArmCommand(SquadCommandKind.Assault); }
 		else if (@event.IsActionPressed("rts_select_all")) { SelectAll(); }
 		else if (IsSquadKey(@event, out int squad, out SquadKey key)) { SquadKeyPressed(squad, key); }
 		// The digits 1–8 match exactly, as the debug HUD's and the console's keys do: a
@@ -806,7 +820,7 @@ public partial class StrategistController : Node3D
 				EndTurn();
 				if (clicked)
 				{
-					CommandAtCursor();
+					CommandAtCursor(button.ShiftPressed);
 				}
 			}
 
@@ -1025,7 +1039,7 @@ public partial class StrategistController : Node3D
 	/// attack on that enemy, which is what a right-click means in every RTS anyone
 	/// has played.
 	/// </summary>
-	private void CommandAtCursor()
+	private void CommandAtCursor(bool shift)
 	{
 		// An armed structure first: the click needs a ground point and places it.
 		if (_placing != NotPlacing)
@@ -1035,6 +1049,13 @@ public partial class StrategistController : Node3D
 				PlaceAtCursor(site);
 			}
 
+			return;
+		}
+
+		// An armed Take or Assault next: the click names its point, or with Shift its staging.
+		if (_armedCommand != SquadCommandKind.None)
+		{
+			CommandSquadsAtCursor(shift);
 			return;
 		}
 
@@ -1252,11 +1273,129 @@ public partial class StrategistController : Node3D
 
 	// ---- builders (docs/NETCODE.md §10.5) -------------------------------------
 
-	/// <summary>Arms an order for the next right-click, which disarms any structure.</summary>
+	/// <summary>Arms an order for the next right-click, which disarms any structure and any Take or Assault.</summary>
 	private void Arm(OrderKind kind)
 	{
 		_pendingOrder = kind;
 		_placing = NotPlacing;
+		DisarmCommand();
+	}
+
+	// ---- Take and Assault (docs/SQUADS.md §6.2–§6.3, §7) ------------------------
+
+	/// <summary>
+	/// <c>Y</c>, <c>N</c> and their buttons on the card: arms a Take or an Assault for the next
+	/// right-click, or puts it away pressed again. Nothing with nothing selected.
+	/// </summary>
+	private void ArmCommand(SquadCommandKind kind)
+	{
+		PruneSelection();
+		SquadCommandKind armed = StrategistCards.ArmCommandFromCard(_armedCommand, kind);
+		if (armed != SquadCommandKind.None && _selected.Count == 0)
+		{
+			return;
+		}
+
+		_pendingOrder = OrderKind.Move;
+		_placing = NotPlacing;
+		DisarmCommand();
+		_armedCommand = armed;
+	}
+
+	private void DisarmCommand()
+	{
+		_armedCommand = SquadCommandKind.None;
+		_hasChosenStaging = false;
+		_chosenStaging = Vector3.Zero;
+	}
+
+	/// <summary>
+	/// The right-click on an armed Take or Assault. With Shift it places the staging point and
+	/// stays armed (SQ-D7). Else a Take needs a control point under the cursor, and an Assault
+	/// is on the enemy under it — where they were last seen — or on the ground; the selection
+	/// goes to the whole squads it is, or first into the lowest free squad (§7), and the server
+	/// plans the rest. The server snaps a Take to the node's middle and moves any staging
+	/// point to ground units can stand on.
+	/// </summary>
+	private void CommandSquadsAtCursor(bool shift)
+	{
+		UnitManager units = UnitManager.Instance;
+		PruneSelection();
+		if (units == null || _selected.Count == 0)
+		{
+			DisarmCommand();
+			return;
+		}
+
+		if (!TryGroundPoint(out Vector3 point))
+		{
+			return;
+		}
+
+		if (shift)
+		{
+			_chosenStaging = point;
+			_hasChosenStaging = true;
+			_hud.Overlay.FlashOrder(point, OrderKind.Move);
+			ShowNotice(units.SquadCommandsGather ? "staging point placed" : StrategistCards.NoGathering);
+			return;
+		}
+
+		int targetOwnerId = OwnerId.None;
+		if (_armedCommand == SquadCommandKind.Take)
+		{
+			if (UnitManager.NodeCovering(point) is not { } node)
+			{
+				// Stay armed: another click, on a control point, is all it takes.
+				ShowNotice("not a control point");
+				return;
+			}
+
+			point = node.GlobalPosition;
+		}
+		else if (PickEnemyPlayer(Cursor, out Vector3 lastKnown) is { } enemy)
+		{
+			targetOwnerId = OwnerId.ForPeer(enemy.PeerId);
+			point = lastKnown;
+		}
+
+		byte taken = 0;
+		for (int s = 0; s < SquadRoster.SquadCount; s++)
+		{
+			if (units.TrySquad(s, out _))
+			{
+				taken |= SquadRoster.MaskOf(s);
+			}
+		}
+
+		byte squads = StrategistCards.PlannedSquads(_selectedSquads, _selected.Count, taken, out int formInto);
+		if (squads == 0)
+		{
+			ShowNotice("no free squad: disband one or select whole squads");
+			DisarmCommand();
+			return;
+		}
+
+		if (formInto >= 0)
+		{
+			var ids = new int[_selected.Count];
+			bool aircraft = false;
+			for (int i = 0; i < ids.Length; i++)
+			{
+				ids[i] = _selected[i].UnitId;
+				aircraft |= _selected[i].IsAircraft;
+			}
+
+			// Sent first and on the same reliable channel, so the server has the squad
+			// before the command that names it.
+			units.RequestSquadMembers(formInto, RosterMode.Set, ids);
+			_selectedSquads = StrategistCards.SquadsAfterForming(formInto, true, aircraft);
+		}
+
+		units.RequestSquadCommand(squads, _armedCommand, point, targetOwnerId, _hasChosenStaging, _chosenStaging);
+		_hud.Overlay.FlashOrder(point, OrderKind.Attack);
+		ShowNotice($"{StrategistCards.SquadsTitle(squads, _selected.Count)}: {StrategistCards.NameOf(_armedCommand)}");
+		DisarmCommand();
 	}
 
 	/// <summary>
@@ -1281,10 +1420,11 @@ public partial class StrategistController : Node3D
 		Arm(StrategistCards.ArmFromCard(_pendingOrder, OrderKind.Strike));
 	}
 
-	/// <summary><c>Z</c> and the card's stop: puts any structure away and clears the selection's orders.</summary>
+	/// <summary><c>Z</c> and the card's stop: puts any structure, Take or Assault away and clears the selection's orders.</summary>
 	private void Stop()
 	{
 		_placing = NotPlacing;
+		DisarmCommand();
 		IssueOrder(OrderKind.Stop, Vector3.Zero, OwnerId.None);
 	}
 
@@ -1313,6 +1453,7 @@ public partial class StrategistController : Node3D
 	{
 		_placing = _placing == kind ? NotPlacing : kind;
 		_pendingOrder = OrderKind.Move;
+		DisarmCommand();
 	}
 
 	/// <summary>
@@ -1672,6 +1813,8 @@ public partial class StrategistController : Node3D
 		{
 			Count = _selected.Count,
 			Squads = _selectedSquads,
+			ArmedCommand = _armedCommand,
+			StagingChosen = _hasChosenStaging,
 			UnitName = _selected.Count == 1 && _selected[0] != null ? UnitCatalog.NameOf(_selected[0].DefinitionId) : null,
 			Notice = Time.GetTicksMsec() < _noticeUntilMs ? _notice : null,
 		};

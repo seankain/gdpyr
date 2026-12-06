@@ -111,8 +111,18 @@ public struct RosterCommand
 	/// <summary>The tick it was given. A member that joined after it is not counted in its gathering.</summary>
 	public uint Tick;
 
+	/// <summary>
+	/// The squads this command was given to together, a bit per squad 0–7 (§6.5): they share
+	/// one staging point, one count and one board squad, and strike together. A squad given a
+	/// later command leaves the group; the rest of it carries on.
+	/// </summary>
+	public byte Group;
+
 	/// <summary>A Take or an Assault: a command with a plan, which gathers.</summary>
 	public readonly bool Gathers => Kind is SquadCommandKind.Take or SquadCommandKind.Assault;
+
+	/// <summary>A Take or an Assault that is gathering, striking, holding or done: what the executor plans.</summary>
+	public readonly bool Runs => Gathers && Phase != RosterPhase.None;
 }
 
 /// <summary>One of a side's eight squads (§5): a <c>RosterSquad</c>, distinct from the board's <c>Squad</c> and the commander's <c>CommandSquad</c>.</summary>
@@ -471,6 +481,11 @@ public sealed class SquadRoster
 		}
 
 		command.Tick = tick;
+		if (command.Kind != SquadCommandKind.None && !Names(command.Group, squad))
+		{
+			command.Group = MaskOf(squad);
+		}
+
 		ref RosterSquad target = ref _squads[squad];
 		target.Owner = owner;
 		target.Command = command;
@@ -502,6 +517,7 @@ public sealed class SquadRoster
 			return -1;
 		}
 
+		command.Group = squads;
 		int count = 0;
 		for (int s = 0; s < SquadCount; s++)
 		{
@@ -585,6 +601,71 @@ public sealed class SquadRoster
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// An Assault has ended (§6.3): the squad defends <paramref name="at"/>, the point it struck
+	/// or where its contact was last remembered, and keeps that as its standing command, which
+	/// its reinforcements get. False for a squad without an Assault.
+	/// </summary>
+	public bool Finish(int squad, Vector3 at)
+	{
+		if (!IsSquad(squad) || _squads[squad].Command.Kind != SquadCommandKind.Assault)
+		{
+			return false;
+		}
+
+		ref RosterCommand command = ref _squads[squad].Command;
+		if (command.Phase != RosterPhase.Done || command.Target != at)
+		{
+			command.Phase = RosterPhase.Done;
+			command.Target = at;
+			Version++;
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// The squads that share <paramref name="squad"/>'s running Take or Assault (§6.5): those
+	/// its command was given to that still have that command, itself included. 0 for a squad
+	/// with no Take or Assault running.
+	/// </summary>
+	public byte GroupOf(int squad)
+	{
+		if (!IsSquad(squad) || !_squads[squad].Command.Runs)
+		{
+			return 0;
+		}
+
+		RosterCommand command = _squads[squad].Command;
+		byte group = 0;
+		for (int s = 0; s < SquadCount; s++)
+		{
+			RosterCommand other = _squads[s].Command;
+			if (Names(command.Group, s) && other.Runs && other.Tick == command.Tick && other.Group == command.Group
+				&& other.Kind == command.Kind)
+			{
+				group |= MaskOf(s);
+			}
+		}
+
+		return group;
+	}
+
+	/// <summary>The lowest squad in <paramref name="squad"/>'s group, which decides for it; -1 for a squad with nothing running.</summary>
+	public int LeadOf(int squad)
+	{
+		byte group = GroupOf(squad);
+		for (int s = 0; s < SquadCount; s++)
+		{
+			if (Names(group, s))
+			{
+				return s;
+			}
+		}
+
+		return -1;
 	}
 
 	/// <summary>
@@ -707,6 +788,9 @@ public enum SquadCommandVerdict : byte
 
 	/// <summary>A kind that is not one of the seven. Counted.</summary>
 	NoKind = 4,
+
+	/// <summary>A Take whose point is on no control point (§6.2): an honest client snaps to one. Counted.</summary>
+	NoNode = 5,
 }
 
 /// <summary>
@@ -719,7 +803,7 @@ public static class SquadCommandRequest
 {
 	/// <summary>Whether a refusal counts in <c>RejectedOrders</c>: something an honest client never sends.</summary>
 	public static bool Counts(SquadCommandVerdict verdict) => verdict is SquadCommandVerdict.NotStrategist
-		or SquadCommandVerdict.NoSquad or SquadCommandVerdict.NoKind;
+		or SquadCommandVerdict.NoSquad or SquadCommandVerdict.NoKind or SquadCommandVerdict.NoNode;
 
 	/// <summary>A kind off the wire that is one of the five plain orders, which share <see cref="OrderKind"/>'s numbers.</summary>
 	public static bool IsPlain(byte kind) => kind >= (byte)SquadCommandKind.Move && kind <= (byte)SquadCommandKind.Stop;

@@ -347,7 +347,7 @@ public sealed class BotStrategist
 	/// target can end off the mesh, where its units would stop short and never count as
 	/// assembled. The point itself when there is no mesh.
 	/// </summary>
-	private static Vector3 Reachable(Vector3 point)
+	internal static Vector3 Reachable(Vector3 point)
 	{
 		UnitManager units = UnitManager.Instance;
 		if (units == null || !units.IsInsideTree())

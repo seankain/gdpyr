@@ -411,6 +411,12 @@ public enum AiSquadFlags : byte
 
 	/// <summary>Attacking as one of several squads sent at a node together.</summary>
 	Combined = 64,
+
+	/// <summary>
+	/// A Take or an Assault a person or an agent seat gave a roster squad (docs/SQUADS.md §6.2–§6.3):
+	/// its role is then the <c>SquadCommandKind</c>, not a <c>CommandRole</c>.
+	/// </summary>
+	Person = 128,
 }
 
 /// <summary>One commander squad, as the last decision left it (docs/HTN_BOTS.md §5.3).</summary>

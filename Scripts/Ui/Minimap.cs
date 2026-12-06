@@ -381,6 +381,7 @@ public partial class Minimap : Control
 		{
 			for (int squad = 0; squad < SquadRoster.SquadCount; squad++)
 			{
+				DrawSquadCommand(units, squad);
 				if (!units.TrySquadCentroid(squad, out Vector3 centroid, out _))
 				{
 					continue;
@@ -402,6 +403,44 @@ public partial class Minimap : Control
 		}
 
 		SquadsDrawn = drawn;
+	}
+
+	private static readonly Color StagingColor = new(1f, 0.92f, 0.55f);
+	private static readonly Color TakeColor = new(0.55f, 0.85f, 1f);
+	private static readonly Color AssaultColor = new(1f, 0.4f, 0.3f);
+
+	/// <summary>
+	/// Squad <paramref name="squad"/>'s running Take or Assault (docs/SQUADS.md §7): a hollow
+	/// circle where it gathers, while it does, a cross on its target, and a line between.
+	/// </summary>
+	private void DrawSquadCommand(UnitManager units, int squad)
+	{
+		if (!units.TrySquad(squad, out SquadView view) || !StrategistCards.ShowsTarget(view))
+		{
+			return;
+		}
+
+		Color color = view.Kind == SquadCommandKind.Take ? TakeColor : AssaultColor;
+		Vector2 target = Map(view.Target);
+		bool targetOnMap = OnMap(target, 0f);
+		if (StrategistCards.ShowsStaging(view))
+		{
+			Vector2 staging = Map(view.Staging);
+			if (OnMap(staging, 0f))
+			{
+				DrawArc(staging, 4f, 0f, Mathf.Tau, 12, StagingColor, 1.5f);
+				if (targetOnMap)
+				{
+					DrawDashedLine(staging, target, StagingColor, 1f, 3f);
+				}
+			}
+		}
+
+		if (targetOnMap)
+		{
+			DrawLine(target - new Vector2(4f, 4f), target + new Vector2(4f, 4f), color, 2f);
+			DrawLine(target - new Vector2(4f, -4f), target + new Vector2(4f, -4f), color, 2f);
+		}
 	}
 
 	/// <summary>One unit's mark. True when it was drawn as a vehicle.</summary>

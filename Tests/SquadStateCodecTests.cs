@@ -117,6 +117,38 @@ public class SquadStateCodecTests
 		Assert.Equal(64, Decode(SquadStateCodec.Encode(full)).members.Length);
 	}
 
+	/// <summary>Under <c>--bot-ai legacy</c> a Take or an Assault does not gather (§6.7): the card says so, from bit 7 of the count.</summary>
+	[Fact]
+	public void NoGathering_IsTheCountsTopBit_AndChangesNothingElse()
+	{
+		SquadRoster roster = Roster();
+		byte[] planned = SquadStateCodec.Encode(roster);
+		byte[] legacy = SquadStateCodec.Encode(roster, gathers: false);
+
+		Assert.Equal(planned.Length, legacy.Length);
+		Assert.Equal(planned[0] | 0x80, legacy[0]);
+		Assert.Equal(planned[1..], legacy[1..]);
+
+		var squads = new SquadView[SquadRoster.SquadCount];
+		var members = new ushort[SquadStateCodec.MaxMembers];
+		Assert.True(SquadStateCodec.TryDecode(planned, squads, members, out int count, out _, out bool gathers));
+		Assert.True(gathers);
+		Assert.Equal(3, count);
+
+		var legacySquads = new SquadView[SquadRoster.SquadCount];
+		Assert.True(SquadStateCodec.TryDecode(legacy, legacySquads, members, out int legacyCount, out _, out gathers));
+		Assert.False(gathers);
+		Assert.Equal(count, legacyCount);
+		Assert.Equal(squads, legacySquads);
+
+		// Nothing in the roster: the one byte still says it.
+		byte[] empty = SquadStateCodec.Encode(new SquadRoster(), gathers: false);
+		Assert.Equal(new byte[] { 0x80 }, empty);
+		Assert.True(SquadStateCodec.TryDecode(empty, squads, members, out count, out _, out gathers));
+		Assert.Equal(0, count);
+		Assert.False(gathers);
+	}
+
 	[Fact]
 	public void Encode_IntoTooSmall_WritesNothing()
 	{
