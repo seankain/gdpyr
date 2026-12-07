@@ -34,7 +34,7 @@ public sealed class AgentGroundView
 
 	// TODO(control points 2, docs/CONTROL_POINTS.md §6): carry the drone shelf and the seat's
 	// own drone (flying, position, battery) in the observation. A layout change: a schema bump
-	// past gdpyr-agent-obs-5, in the server, the .NET client and the Python client together.
+	// past gdpyr-agent-obs-6, in the server, the .NET client and the Python client together.
 	/// <summary>
 	/// Fills <paramref name="into"/> with one observation for
 	/// <paramref name="peerId"/>. Returns false when the seat has no character to
@@ -125,6 +125,10 @@ public sealed class AgentGroundView
 		PistolReserveMax = Loadout.PistolReserve(player.Loadout),
 		Pieces = player.Armour,
 		Kit = player.Loadout,
+
+		// And since gdpyr-agent-obs-6 (docs/ARMOUR_LAYERS.md §8): the stamina meter and its drain.
+		Stamina = character.Stamina,
+		StaminaDrain = character.Mobility.StaminaDrain,
 	};
 
 	private static AgentWeaponView Weapon(PlayerCombat player, fps_controller character, uint tick)

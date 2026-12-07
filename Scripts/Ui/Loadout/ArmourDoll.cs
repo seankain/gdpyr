@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Gdpyr.Sim;
 using Godot;
@@ -5,112 +6,135 @@ using Godot;
 namespace Gdpyr.Ui.Loadouts;
 
 /// <summary>
-/// The Kit tab's armour (§7.1, #127): a front-view figure with a chip per piece and a leader
-/// line from the chip to its region. The helmet and the vest are segmented choices; the
-/// neck, arm, groin and thigh pieces toggles. Each piece is drawn in its protection class's
-/// colour; a region with no piece stays the uniform's. Under it, the classes and the share
-/// of hits the kit covers. Every chip has a key (<see cref="LoadoutEditor.ActionOf"/>):
-/// <c>H</c>, <c>V</c>, <c>N</c>, <c>A</c>, <c>G</c>, <c>T</c>.
+/// The Kit tab's armour (docs/ARMOUR_LAYERS.md §5): the three layers side by side, each a
+/// column of what its pieces weigh, the share of hits they cover, how fast the kit sprints and
+/// how far it slides with them on, how long a full stamina meter lasts at a sprint, and the
+/// hits it takes to kill against each rifle round — every figure worked out for the kit as it
+/// stands with that layer in place of the one it wears, by the read-outs the footer uses
+/// (<see cref="LoadoutEditor.ReadoutOf"/>). The worn layer's column is lit; another column's
+/// figure is green where it beats the worn layer's and red where it falls short. A click on a
+/// layer's heading wears it, <c>V</c> steps to the next, and the pointer over a heading
+/// previews it in the footer. Under the table, the body wearing the chosen layer, each piece
+/// in its protection class's colour, and the layer's pieces and movement in words.
 /// </summary>
 public partial class ArmourDoll : VBoxContainer
 {
-	private static readonly HitRegion[] Left = { HitRegion.Head, HitRegion.Neck, HitRegion.Arms };
-	private static readonly HitRegion[] Right = { HitRegion.Torso, HitRegion.Groin, HitRegion.Legs };
-
 	private readonly LoadoutScreen _screen;
-	private readonly Dictionary<HitRegion, Chip> _chips = new();
-	private Control _figure;
+	private readonly Button[] _segments = new Button[ArmourLayers.All.Length];
+	private readonly List<Line> _lines = new();
 	private Canvas _body;
-	private Canvas _leads;
+	private Label _title;
+	private Label _pieces;
+	private Label _movement;
 	private Label _coverage;
-	private HitRegion? _selected;
 
-	private sealed class Chip
+	/// <summary>
+	/// One row of the table: its name, the figure it reads off a layer's read-out, how that
+	/// figure is printed, and whether more of it is better (+1) or worse (−1).
+	/// </summary>
+	private sealed class Line
 	{
-		public PanelContainer Frame;
-		public Label Weight;
-		public Label Value;
-		public Label Detail;
-		public Button[] Segments;
-		public Button Toggle;
+		public string Name;
+		public Func<BodyArmourTier, KitReadout, float> Figure;
+		public Func<float, string> Print;
+		public int Sense;
+		public Label[] Cells;
 	}
 
 	public ArmourDoll(LoadoutScreen screen)
 	{
 		_screen = screen;
-		AddThemeConstantOverride("separation", 8);
+		AddThemeConstantOverride("separation", 10);
 		SizeFlagsVertical = SizeFlags.ExpandFill;
 		Build();
 	}
 
-	/// <summary>The region the last key or click acted on, outlined on the body and its chip.</summary>
-	public void Highlight(HitRegion? region)
-	{
-		_selected = region;
-		Refresh();
-	}
-
 	private void Build()
 	{
-		_figure = new Control { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(500f, 420f) };
-		AddChild(_figure);
+		var table = new GridContainer { Columns = 1 + ArmourLayers.All.Length, MouseFilter = MouseFilterEnum.Pass };
+		table.AddThemeConstantOverride("h_separation", 10);
+		table.AddThemeConstantOverride("v_separation", 4);
+		AddChild(table);
 
-		var row = new HBoxContainer();
-		row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		row.AddThemeConstantOverride("separation", 6);
-		_figure.AddChild(row);
-
-		// Over the figure, under nothing: a leader line ends on the piece it names.
-		_leads = new Canvas { Paint = DrawLeads };
-		_leads.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		_figure.AddChild(_leads);
-		row.SortChildren += _leads.QueueRedraw;
-
-		VBoxContainer left = Side(row);
-		_body = new Canvas
+		HBoxContainer corner = LoadoutStyle.Row(table, 6);
+		LoadoutStyle.Heading(corner, "Layer", 10);
+		LoadoutStyle.Key(corner, "V", 9);
+		for (int i = 0; i < ArmourLayers.All.Length; i++)
 		{
-			Paint = DrawBody,
-			SizeFlagsHorizontal = SizeFlags.ExpandFill,
-			SizeFlagsVertical = SizeFlags.ExpandFill,
-			CustomMinimumSize = new Vector2(150f, 300f),
-		};
-		row.AddChild(_body);
-		VBoxContainer right = Side(row);
-
-		foreach (HitRegion region in Left)
-		{
-			_chips[region] = NewChip(left, region);
+			BodyArmourTier layer = ArmourLayers.All[i];
+			Button segment = LoadoutStyle.Segment(table, ArmourLayers.LabelOf(layer), () => Choose(layer));
+			segment.CustomMinimumSize = new Vector2(84f, 26f);
+			segment.MouseEntered += () => _screen.Act(_screen.Editor.HoverArmour(layer), footerOnly: true);
+			segment.MouseExited += () => _screen.Act(_screen.Editor.ClearHover(), footerOnly: true);
+			_segments[i] = segment;
 		}
 
-		foreach (HitRegion region in Right)
+		AddLine(table, "armour", (layer, _) => ArmourLayers.WeightKg(layer), kg => $"{KitReadouts.Fixed(kg, 1)} kg", -1);
+		AddLine(table, "covers", (_, r) => r.Coverage, share => $"{KitReadouts.Percent(share)} %", +1);
+		AddLine(table, "sprint", (_, r) => r.SprintSpeed, speed => $"{KitReadouts.Fixed(speed, 1)} m/s", +1);
+		AddLine(table, "slide", (_, r) => r.SlideMeters, metres => metres > 0f ? $"{KitReadouts.Fixed(metres, 1)} m" : "—", +1);
+		AddLine(table, "stamina", (_, r) => r.SprintSeconds, seconds => $"{KitReadouts.Fixed(seconds, 1)} s", +1);
+		ReferenceRound[] rounds = _screen.Editor.Catalog.Rounds;
+		for (int i = 0; i < rounds.Length; i++)
 		{
-			_chips[region] = NewChip(right, region);
+			int round = i;
+			AddLine(table, $"hits · {ShortName(rounds[i].Name)}", (_, r) => (float)r.HitsToKill[round],
+				hits => KitReadouts.Fixed(hits, 1), +1);
 		}
 
 		var rule = new ColorRect { Color = LoadoutStyle.Line, CustomMinimumSize = new Vector2(0f, 1f), MouseFilter = MouseFilterEnum.Ignore };
 		AddChild(rule);
 
-		HBoxContainer legend = LoadoutStyle.Row(this, 12);
-		LoadoutStyle.Heading(legend, "Protection class", 10);
+		HBoxContainer below = LoadoutStyle.Row(this, 14);
+		below.SizeFlagsVertical = SizeFlags.ExpandFill;
+		_body = new Canvas
+		{
+			Paint = DrawBody,
+			SizeFlagsVertical = SizeFlags.ExpandFill,
+			CustomMinimumSize = new Vector2(150f, 285f),
+		};
+		below.AddChild(_body);
+
+		VBoxContainer words = LoadoutStyle.Column(below, 6);
+		words.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		_title = LoadoutStyle.Label(words, string.Empty, LoadoutStyle.Text, 14);
+		_pieces = Wrapped(words, LoadoutStyle.Muted, 10, mono: true);
+		_movement = Wrapped(words, LoadoutStyle.Text, 11);
+		_coverage = Wrapped(words, LoadoutStyle.Muted, 11);
+
+		LoadoutStyle.Heading(words, "Protection class", 10);
+		var legend = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+		legend.AddThemeConstantOverride("h_separation", 12);
+		legend.AddThemeConstantOverride("v_separation", 4);
+		words.AddChild(legend);
 		Swatch(legend, LoadoutStyle.Tier1, "1 · rated to 5.56");
 		Swatch(legend, LoadoutStyle.Tier2, "2 · to .300");
 		Swatch(legend, LoadoutStyle.Tier3, "3 · to .308");
 		Swatch(legend, LoadoutStyle.Uniform, "uncovered");
-
-		_coverage = LoadoutStyle.Label(this, string.Empty, LoadoutStyle.Muted, 11);
-		_coverage.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		_coverage.CustomMinimumSize = new Vector2(300f, 0f);
 	}
 
-	private static VBoxContainer Side(HBoxContainer row)
+	private void AddLine(GridContainer table, string name, Func<BodyArmourTier, KitReadout, float> figure,
+		Func<float, string> print, int sense)
 	{
-		var column = new VBoxContainer { CustomMinimumSize = new Vector2(168f, 0f), Alignment = BoxContainer.AlignmentMode.Center };
-		column.AddThemeConstantOverride("separation", 14);
-		row.AddChild(column);
-		return column;
+		var line = new Line { Name = name, Figure = figure, Print = print, Sense = sense, Cells = new Label[ArmourLayers.All.Length] };
+		LoadoutStyle.Label(table, name, LoadoutStyle.Muted, 11);
+		for (int i = 0; i < line.Cells.Length; i++)
+		{
+			line.Cells[i] = LoadoutStyle.Label(table, string.Empty, LoadoutStyle.Muted, 12, mono: true, align: HorizontalAlignment.Center);
+		}
+
+		_lines.Add(line);
 	}
 
-	private static void Swatch(HBoxContainer row, Color colour, string text)
+	private static Label Wrapped(Control parent, Color colour, int size, bool mono = false)
+	{
+		Label label = LoadoutStyle.Label(parent, string.Empty, colour, size, mono);
+		label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		label.CustomMinimumSize = new Vector2(180f, 0f);
+		return label;
+	}
+
+	private static void Swatch(Control row, Color colour, string text)
 	{
 		HBoxContainer pair = LoadoutStyle.Row(row, 4);
 		pair.AddChild(new ColorRect
@@ -123,200 +147,92 @@ public partial class ArmourDoll : VBoxContainer
 		LoadoutStyle.Label(pair, text, LoadoutStyle.Muted, 10);
 	}
 
-	private Chip NewChip(VBoxContainer parent, HitRegion region)
+	/// <summary>A round's name up to its first alternative: <c>5.56 mm / .223</c> → <c>5.56 mm</c>.</summary>
+	private static string ShortName(string name)
 	{
-		var chip = new Chip { Frame = new PanelContainer() };
-		chip.Frame.AddThemeStyleboxOverride("panel", LoadoutStyle.Chip(false));
-		chip.Frame.MouseEntered += () => Hover(region, true);
-		chip.Frame.MouseExited += () => Hover(region, false);
-		parent.AddChild(chip.Frame);
+		int slash = name.IndexOf(" / ", StringComparison.Ordinal);
+		return slash > 0 ? name[..slash] : name;
+	}
 
-		VBoxContainer column = LoadoutStyle.Column(chip.Frame, 2);
-		HBoxContainer title = LoadoutStyle.Row(column, 6);
-		LoadoutStyle.Heading(title, PieceTitle(region), 10);
-		LoadoutStyle.Key(title, KeyOf(region), 9);
-		LoadoutStyle.Spacer(title);
-		chip.Weight = LoadoutStyle.Label(title, string.Empty, LoadoutStyle.Muted, 10, mono: true);
-		chip.Value = LoadoutStyle.Label(column, string.Empty, LoadoutStyle.Text, 14);
-		chip.Detail = LoadoutStyle.Label(column, string.Empty, LoadoutStyle.Muted, 10, mono: true);
+	private void Choose(BodyArmourTier layer) => _screen.Act(_screen.Editor.ChooseArmour(layer));
 
-		if (region is HitRegion.Head or HitRegion.Torso)
+	/// <summary>A layer's heading: for the checks' pointer.</summary>
+	public Button SegmentFor(BodyArmourTier layer) =>
+		ArmourLayers.IsLayer(layer) ? _segments[ArmourLayers.IndexOf(layer)] : null;
+
+	/// <summary>A cell of the table as printed — <c>CellText("sprint", BodyArmourTier.Light)</c> — for the checks; null for no such row.</summary>
+	public string CellText(string row, BodyArmourTier layer)
+	{
+		foreach (Line line in _lines)
 		{
-			BodyArmourTier[] tiers = region == HitRegion.Head
-				? new[] { BodyArmourTier.None, BodyArmourTier.Light, BodyArmourTier.Heavy }
-				: new[] { BodyArmourTier.None, BodyArmourTier.Light, BodyArmourTier.Medium, BodyArmourTier.Heavy };
-			HBoxContainer segments = LoadoutStyle.Row(column, 3);
-			segments.MouseFilter = MouseFilterEnum.Pass;
-			chip.Segments = new Button[tiers.Length];
-			for (int i = 0; i < tiers.Length; i++)
+			if (line.Name == row && ArmourLayers.IsLayer(layer))
 			{
-				BodyArmourTier tier = tiers[i];
-				chip.Segments[i] = LoadoutStyle.Segment(segments, TierLabel(region, tier), () => Choose(region, tier));
-				chip.Segments[i].SetMeta("tier", (int)tier);
-			}
-		}
-		else
-		{
-			chip.Toggle = new Button
-			{
-				Flat = true,
-				FocusMode = FocusModeEnum.None,
-				Alignment = HorizontalAlignment.Left,
-				MouseDefaultCursorShape = CursorShape.PointingHand,
-			};
-			chip.Toggle.AddThemeFontSizeOverride("font_size", 11);
-			chip.Toggle.Pressed += () => Toggle(region);
-			column.AddChild(chip.Toggle);
-		}
-
-		return chip;
-	}
-
-	private void Hover(HitRegion region, bool inside)
-	{
-		if (inside)
-		{
-			_selected = region;
-		}
-		else if (_selected == region)
-		{
-			_selected = null;
-		}
-
-		Refresh();
-	}
-
-	private void Choose(HitRegion region, BodyArmourTier tier)
-	{
-		_selected = region;
-		LoadoutEditor editor = _screen.Editor;
-		EditorOutcome outcome = region == HitRegion.Head ? editor.ChooseHelmet(tier) : editor.ChooseVest(tier);
-		_screen.Act(outcome == EditorOutcome.None ? EditorOutcome.Edited : outcome);
-	}
-
-	private void Toggle(HitRegion region)
-	{
-		_selected = region;
-		_screen.Act(_screen.Editor.ToggleModule(ModuleOf(region)));
-	}
-
-	/// <summary>The helmet's or the vest's segment for <paramref name="tier"/>: for the checks' pointer.</summary>
-	public Button SegmentFor(HitRegion region, BodyArmourTier tier)
-	{
-		if (!_chips.TryGetValue(region, out Chip chip) || chip.Segments == null)
-		{
-			return null;
-		}
-
-		foreach (Button segment in chip.Segments)
-		{
-			if ((int)segment.GetMeta("tier") == (int)tier)
-			{
-				return segment;
+				return line.Cells[ArmourLayers.IndexOf(layer)].Text;
 			}
 		}
 
 		return null;
 	}
 
-	/// <summary>A module's toggle: for the checks' pointer.</summary>
-	public Button ToggleFor(HitRegion region) => _chips.TryGetValue(region, out Chip chip) ? chip.Toggle : null;
-
-	/// <summary>The module bit a region's toggle sets.</summary>
-	public static ArmourModules ModuleOf(HitRegion region) => region switch
-	{
-		HitRegion.Neck => ArmourModules.Neck,
-		HitRegion.Arms => ArmourModules.Arms,
-		HitRegion.Groin => ArmourModules.Groin,
-		HitRegion.Legs => ArmourModules.Legs,
-		_ => ArmourModules.None,
-	};
-
-	/// <summary>The region a key's action is about, to outline it.</summary>
-	public static HitRegion? RegionOf(EditorAction action) => action switch
-	{
-		EditorAction.CycleHelmet => HitRegion.Head,
-		EditorAction.CycleVest => HitRegion.Torso,
-		EditorAction.ToggleNeck => HitRegion.Neck,
-		EditorAction.ToggleArms => HitRegion.Arms,
-		EditorAction.ToggleGroin => HitRegion.Groin,
-		EditorAction.ToggleLegs => HitRegion.Legs,
-		_ => null,
-	};
-
-	private static string PieceTitle(HitRegion region) => region switch
-	{
-		HitRegion.Head => "Helmet",
-		HitRegion.Torso => "Vest",
-		HitRegion.Legs => "Legs",
-		_ => region.ToString(),
-	};
-
-	private static string KeyOf(HitRegion region) => region switch
-	{
-		HitRegion.Head => "H",
-		HitRegion.Torso => "V",
-		HitRegion.Neck => "N",
-		HitRegion.Arms => "A",
-		HitRegion.Groin => "G",
-		_ => "T",
-	};
-
-	private static string TierLabel(HitRegion region, BodyArmourTier tier) => tier switch
-	{
-		BodyArmourTier.None => "none",
-		BodyArmourTier.Light => region == HitRegion.Head ? "std" : "light",
-		BodyArmourTier.Medium => "med",
-		_ => "heavy",
-	};
-
-	/// <summary>A piece's name: <c>Standard</c>, <c>Medium</c>, <c>Collar</c>, <c>Plate</c>.</summary>
-	public static string PieceName(HitRegion region, BodyArmourTier tier) => tier == BodyArmourTier.None ? "uncovered" : region switch
-	{
-		HitRegion.Head => tier == BodyArmourTier.Heavy ? "Heavy" : "Standard",
-		HitRegion.Torso => tier switch { BodyArmourTier.Light => "Light", BodyArmourTier.Medium => "Medium", _ => "Heavy" },
-		HitRegion.Neck => "Collar",
-		HitRegion.Arms => "Guards, pair",
-		HitRegion.Groin => "Plate",
-		_ => "Thigh guards",
-	};
+	/// <summary>The panel heading's weight: the worn layer's pieces.</summary>
+	public string WeightText => $"{KitReadouts.Fixed(ArmourLayers.WeightKg(ArmourLayers.LayerOf(_screen.Editor.Kit)), 1)} kg";
 
 	public void Refresh()
 	{
-		LoadoutSelection kit = _screen.Editor.Kit;
-		ArmourSet armour = Sim.Loadout.ArmourOf(kit);
-		foreach ((HitRegion region, Chip chip) in _chips)
+		LoadoutEditor editor = _screen.Editor;
+		LoadoutSelection kit = editor.Kit;
+		BodyArmourTier worn = ArmourLayers.LayerOf(kit);
+		int chosen = ArmourLayers.IndexOf(worn);
+		var readouts = new KitReadout[ArmourLayers.All.Length];
+		for (int i = 0; i < readouts.Length; i++)
 		{
-			BodyArmourState piece = armour[region];
-			BodyArmourTier tier = piece.Tier;
-			bool worn = tier != BodyArmourTier.None;
-			chip.Frame.AddThemeStyleboxOverride("panel", LoadoutStyle.Chip(_selected == region));
-			chip.Value.Text = PieceName(region, tier);
-			chip.Value.AddThemeColorOverride("font_color", worn ? LoadoutStyle.Text : LoadoutStyle.Muted);
-			chip.Detail.Text = worn
-				? $"prot {BodyArmour.ProtectionClass(tier)} · {BodyArmour.Share(region, tier) * 100f:0}% · {BodyArmour.MaxPoints(region, tier)} pts"
-				: "—";
+			readouts[i] = editor.ReadoutOf(ArmourLayers.Wear(kit, ArmourLayers.All[i]));
+			LoadoutStyle.SetSegment(_segments[i], i == chosen);
+		}
 
-			if (chip.Segments != null)
+		foreach (Line line in _lines)
+		{
+			float wornFigure = line.Figure(worn, readouts[chosen]);
+			string wornText = line.Print(wornFigure);
+			for (int i = 0; i < readouts.Length; i++)
 			{
-				chip.Weight.Text = worn ? $"{KitReadouts.Fixed(BodyArmour.WeightKg(region, tier), 1)} kg" : "0 kg";
-				foreach (Button segment in chip.Segments)
-				{
-					LoadoutStyle.SetSegment(segment, (int)segment.GetMeta("tier") == (int)tier);
-				}
-			}
-			else
-			{
-				float kg = BodyArmour.WeightKg(region, BodyArmourTier.Light);
-				chip.Weight.Text = worn ? $"{KitReadouts.Fixed(kg, 1)} kg" : $"+{KitReadouts.Fixed(kg, 1)} kg";
-				chip.Toggle.Text = worn ? "◉  fitted" : "○  add module";
-				chip.Toggle.AddThemeColorOverride("font_color", worn ? LoadoutStyle.Accent : LoadoutStyle.Muted);
-				chip.Toggle.AddThemeColorOverride("font_hover_color", LoadoutStyle.Text);
+				float figure = line.Figure(ArmourLayers.All[i], readouts[i]);
+				string text = line.Print(figure);
+				line.Cells[i].Text = text;
+				int better = i == chosen || text == wornText ? 0 : Math.Sign(figure - wornFigure) * line.Sense;
+				line.Cells[i].AddThemeColorOverride("font_color", i == chosen ? LoadoutStyle.Text : LoadoutStyle.Verdict(better));
 			}
 		}
 
-		KitReadout readout = _screen.Editor.Readout;
-		var covered = new List<string>(6);
+		KitReadout readout = readouts[chosen];
+		_title.Text = $"{ArmourLayers.LabelOf(worn)} · {KitReadouts.Fixed(ArmourLayers.WeightKg(worn), 1)} kg";
+		_pieces.Text = ArmourLayers.DescribePieces(worn);
+		_movement.Text = MovementText(worn, kit, editor);
+		_coverage.Text = $"Covers {Covered(kit)}: {KitReadouts.Percent(readout.Coverage)} % of hits on the measured spread. "
+			+ "A round above a piece's class keeps less of its share: .50 goes through everything but a heavy plate.";
+		_body.QueueRedraw();
+	}
+
+	/// <summary>
+	/// The layer's movement in words: its sprint, slide and drain factors against the medium
+	/// layer's, and the drain the kit's equipment adds on top (§3.2).
+	/// </summary>
+	private static string MovementText(BodyArmourTier layer, in LoadoutSelection kit, LoadoutEditor editor)
+	{
+		EditorCatalog catalog = editor.Catalog;
+		float equipment = Sim.Loadout.EquipmentKg(kit, catalog.Parts);
+		float load = Stamina.LoadFactor(equipment, catalog.ReferenceEquipmentKg);
+		return $"Sprint × {KitReadouts.Fixed(ArmourLayers.SprintFactor(layer), 2)} · slide speed × {KitReadouts.Fixed(ArmourLayers.SlideBoost(layer), 2)}"
+			+ $" · slide time × {KitReadouts.Fixed(ArmourLayers.SlideLength(layer), 2)} · stamina drain × {KitReadouts.Fixed(ArmourLayers.DrainFactor(layer), 2)},"
+			+ $" and × {KitReadouts.Fixed(load, 2)} for {KitReadouts.Fixed(equipment, 1)} kg of equipment"
+			+ $" (the default kit carries {KitReadouts.Fixed(catalog.ReferenceEquipmentKg, 1)} kg).";
+	}
+
+	/// <summary>The regions the kit's pieces cover, in words: <c>head and torso</c>.</summary>
+	private static string Covered(in LoadoutSelection kit)
+	{
+		ArmourSet armour = Sim.Loadout.ArmourOf(kit);
+		var covered = new List<string>(HitRegions.Count);
 		foreach (HitRegion region in new[] { HitRegion.Head, HitRegion.Neck, HitRegion.Torso, HitRegion.Arms, HitRegion.Groin, HitRegion.Legs })
 		{
 			if (armour[region].Tier != BodyArmourTier.None)
@@ -325,48 +241,17 @@ public partial class ArmourDoll : VBoxContainer
 			}
 		}
 
-		_coverage.Text = covered.Count == 0
-			? "No armour: every hit lands on the uniform. A round above a piece's class keeps less of its share."
-			: $"Covers {Join(covered)}: {KitReadouts.Percent(readout.Coverage)} % of hits on the measured spread (§4.2). "
-				+ "A round above a piece's class keeps less of its share: .50 goes through everything but a heavy plate.";
-		_body.QueueRedraw();
-		_leads.QueueRedraw();
+		return covered.Count switch
+		{
+			0 => "nothing",
+			1 => covered[0],
+			_ => $"{string.Join(", ", covered.GetRange(0, covered.Count - 1))} and {covered[^1]}",
+		};
 	}
-
-	private static string Join(List<string> items) =>
-		items.Count == 1 ? items[0] : $"{string.Join(", ", items.GetRange(0, items.Count - 1))} and {items[^1]}";
-
-	/// <summary>The panel heading's weight: every piece worn.</summary>
-	public string WeightText => $"{KitReadouts.Fixed(Sim.Loadout.ArmourOf(_screen.Editor.Kit).WeightKg, 1)} kg";
-
-	private Pen BodyPen() => new(_body, new Rect2(Vector2.Zero, _body.Size), BuildDrawing.BodyView);
 
 	private void DrawBody(Canvas canvas)
 	{
 		LoadoutSelection kit = _screen.Editor.Kit;
-		BuildDrawing.Body(BodyPen(), kit.Helmet, kit.Armour, kit.Modules, _selected);
-	}
-
-	private void DrawLeads(Canvas canvas)
-	{
-		if (_body.Size.X <= 0f)
-		{
-			return;
-		}
-
-		Transform2D toLeads = canvas.GetGlobalTransform().AffineInverse();
-		Pen pen = BodyPen();
-		foreach ((HitRegion region, Chip chip) in _chips)
-		{
-			bool left = System.Array.IndexOf(Left, region) >= 0;
-			Rect2 rect = chip.Frame.GetRect();
-			Vector2 edge = new(left ? rect.End.X : rect.Position.X, rect.Position.Y + (rect.Size.Y * 0.4f));
-			Vector2 from = toLeads * (chip.Frame.GetParent<Control>().GetGlobalTransform() * edge);
-			Vector2 to = toLeads * (_body.GetGlobalTransform() * pen.Map(BuildDrawing.BodyAnchor(region)));
-			bool selected = _selected == region;
-			Color colour = selected ? LoadoutStyle.Accent : LoadoutStyle.Line2;
-			canvas.DrawLine(from, to, colour, selected ? 1.6f : 1.2f, true);
-			canvas.DrawCircle(to, selected ? 4f : 3f, colour);
-		}
+		BuildDrawing.Body(new Pen(canvas, new Rect2(Vector2.Zero, canvas.Size), BuildDrawing.BodyView), kit.Helmet, kit.Armour, kit.Modules);
 	}
 }

@@ -1,0 +1,48 @@
+{
+  "name": "each layer's default kit sprints, then slides: light's slide starts at 1.20 × its 8.8 m/s and lasts 104 ticks, medium's at 6.912 m/s for 75; heavy's 4.896 m/s sprint is under the 6 m/s a slide needs (2 observations a tick)",
+  "seeds": [6, 7],
+  "duration_ticks": 304,
+  "warmup_ticks": 60,
+  "roster": { "ground": 3, "strategists": 0 },
+
+  "seats": [
+    { "id": "light", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/sprint_then_slide.json",
+      "kit": {
+        "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
+          "optic": "reflex", "magazine": "standard", "mode": "auto" },
+        "armour": "light",
+        "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "medium", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/sprint_then_slide.json",
+      "kit": {
+        "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
+          "optic": "reflex", "magazine": "standard", "mode": "auto" },
+        "armour": "medium",
+        "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "heavy", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/sprint_then_slide.json",
+      "kit": {
+        "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
+          "optic": "reflex", "magazine": "standard", "mode": "auto" },
+        "armour": "heavy",
+        "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+  ],
+
+  "spawns": [
+    { "peer": "light", "at": [-60, 1, 60], "look": [0, 0] },
+    { "peer": "medium", "at": [-50, 1, 60], "look": [0, 0] },
+    { "peer": "heavy", "at": [-40, 1, 60], "look": [0, 0] }
+  ],
+
+  "assert": [
+    { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
+    { "metric": "observation.light.self.movement_state.4.max", "op": "==", "value": 1 },
+    { "metric": "observation.medium.self.movement_state.4.max", "op": "==", "value": 1 },
+    { "metric": "observation.heavy.self.movement_state.4.max", "op": "==", "value": 0 },
+    { "metric": "observation.light.self.movement_state.4.sum", "op": "between", "value": [196, 210] },
+    { "metric": "observation.medium.self.movement_state.4.sum", "op": "between", "value": [140, 152] },
+    { "metric": "observation.light.self.movement_state.4.sum", "op": "between", "value": [1.3, 1.5],
+      "relative_to": "observation.medium.self.movement_state.4.sum" },
+    { "metric": "observation.light.self.velocity.2.min", "op": "between", "value": [-0.6666, -0.6534] },
+    { "metric": "observation.medium.self.velocity.2.min", "op": "between", "value": [-0.4364, -0.4276] },
+    { "metric": "observation.heavy.self.velocity.2.min", "op": "between", "value": [-0.3091, -0.3029] }
+  ]
+}

@@ -64,8 +64,9 @@ public static class LoadoutStore
 
 	/// <summary>
 	/// The presets a new file starts with (D59): the rifleman of the Kit tab's mockup (#127:
-	/// standard helmet, medium vest, neck and groin, four magazines — 17.7 kg), and the
-	/// marksman, breacher and anti-armour kits of §4.4's table.
+	/// four magazines), and the marksman, breacher and anti-armour kits of §4.4's table, each
+	/// in an armour layer (docs/ARMOUR_LAYERS.md §5): the rifleman and the anti-armour medium,
+	/// the marksman light, the breacher heavy.
 	/// </summary>
 	public static (string Name, LoadoutSelection Kit) Seed(int index)
 	{
@@ -73,29 +74,22 @@ public static class LoadoutStore
 		switch (index)
 		{
 			case 0:
-				kit.Helmet = BodyArmourTier.Light;
-				kit.Armour = BodyArmourTier.Medium;
-				kit.Modules = ArmourModules.Neck | ArmourModules.Groin;
 				kit.Rig = Rig.Of(RigItem.Primary, RigItem.Primary, RigItem.Primary, RigItem.Primary, RigItem.Pistol,
 					RigItem.Pistol, RigItem.Empty, RigItem.Grenade, RigItem.Grenade, RigItem.Empty);
-				return ("Rifleman", kit);
+				return ("Rifleman", ArmourLayers.Wear(kit, BodyArmourTier.Medium));
 			case 1:
 				kit.Build = PrimaryBuild.Marksman;
-				kit.Modules = ArmourModules.Neck;
 				kit.Rig = Rig.Of(5, 1, 2);
-				return ("Marksman", kit);
+				return ("Marksman", ArmourLayers.Wear(kit, BodyArmourTier.Light));
 			case 2:
 				kit.Build = PrimaryBuild.Pump(PrimaryBuild.Receiver12Gauge, PrimaryBuild.BarrelCompact,
 					PrimaryBuild.StockPistolGrip, PrimaryBuild.TubeShort);
-				kit.Armour = BodyArmourTier.Medium;
-				kit.Modules = ArmourModules.Arms | ArmourModules.Groin;
 				kit.Rig = Rig.Of(4, 4, 2);
-				return ("Breacher", kit);
+				return ("Breacher", ArmourLayers.Wear(kit, BodyArmourTier.Heavy));
 			default:
 				kit.Build = PrimaryBuild.Hesh;
-				kit.Armour = BodyArmourTier.Medium;
 				kit.Rig = Rig.Of(3, 2, 2);
-				return ("Anti-armour", kit);
+				return ("Anti-armour", ArmourLayers.Wear(kit, BodyArmourTier.Medium));
 		}
 	}
 
@@ -275,19 +269,12 @@ public static class LoadoutStore
 			changes.Add($"rig {before.Rig} → {after.Rig}");
 		}
 
-		if (before.Helmet != after.Helmet)
+		// Armour written as pieces before the layers (docs/ARMOUR_LAYERS.md §6) is worn as the
+		// layer its vest names, and the note says which pieces became which layer.
+		if (before.Helmet != after.Helmet || before.Armour != after.Armour || before.Modules != after.Modules)
 		{
-			changes.Add($"helmet {before.Helmet} → {after.Helmet}");
-		}
-
-		if (before.Armour != after.Armour)
-		{
-			changes.Add($"vest {before.Armour} → {after.Armour}");
-		}
-
-		if (before.Modules != after.Modules)
-		{
-			changes.Add($"modules {before.Modules} → {after.Modules}");
+			changes.Add($"armour {ArmourLayers.DescribePieces(before.Helmet, before.Armour, before.Modules)}"
+				+ $" → {ArmourLayers.NameOf(after.Armour)}");
 		}
 
 		return string.Join("; ", changes);

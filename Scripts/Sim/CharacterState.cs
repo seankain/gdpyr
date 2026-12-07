@@ -24,6 +24,12 @@ public struct CharacterState
 	/// <summary>Index of the movement state in the FSM (see <c>StateMachine</c>).</summary>
 	public byte StateId;
 
+	/// <summary>
+	/// The stamina meter (docs/ARMOUR_LAYERS.md §3): whether a sprint may start or must end
+	/// turns on it, so it is restored before a replay with the body it moves.
+	/// </summary>
+	public StaminaState Stamina;
+
 	/// <summary>Local bookkeeping only; never replicated.</summary>
 	public bool OnFloor;
 

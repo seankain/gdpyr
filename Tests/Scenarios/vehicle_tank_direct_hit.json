@@ -1,5 +1,5 @@
 {
-  "name": "a tank 30 m off a driver in a 4x4 destroys it with one direct hit, and the driver is thrown out",
+  "name": "a tank 30 m off a driver in a 4x4 destroys it with one direct hit, and the driver is thrown out: the wreck's 50, of which the light vest takes 9",
   "seeds": [1, 2],
   "duration_ticks": 600,
   "warmup_ticks": 60,
@@ -7,7 +7,7 @@
 
   "seats": [
     { "id": "driver", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json",
-      "kit": { "primary": "rifle", "magazines": 5, "grenades": 3, "armour": "none" } }
+      "kit": { "primary": "rifle", "magazines": 5, "grenades": 3, "armour": "light" } }
   ],
 
   "spawns": [
@@ -24,6 +24,7 @@
     { "metric": "events.vehicle_destroyed.count", "op": "==", "value": 1 },
     { "metric": "events.vehicle_exited.count", "op": "==", "value": 1 },
     { "metric": "events.vehicle_exited[peer=@driver,seat=0].count", "op": "==", "value": 1 },
-    { "metric": "events.damage[victim=@driver].amount.first", "op": "==", "value": 50 }
+    { "metric": "events.damage[victim=@driver].amount.first", "op": "==", "value": 41 },
+    { "metric": "events.damage[victim=@driver].absorbed.first", "op": "==", "value": 9 }
   ]
 }

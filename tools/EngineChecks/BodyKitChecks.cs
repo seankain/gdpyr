@@ -218,30 +218,27 @@ public partial class BodyKitChecks : Node
 	private static string Build(in PrimaryBuild b) =>
 		b.Platform == Platform.None ? "none" : $"{b.Platform}/{b.Receiver}/{b.Barrel}/{b.Stock}/{b.Optic}/{b.Magazine}/{b.Tube}";
 
-	/// <summary>The three kits each player is given in turn: armour pieces and classes, rigs and builds that differ in every part.</summary>
+	/// <summary>
+	/// The three kits each player is given in turn: the three armour layers (docs/ARMOUR_LAYERS.md
+	/// §2), whose pieces and classes differ, and rigs and builds that differ in every part.
+	/// </summary>
 	private static LoadoutSelection[] Kits()
 	{
 		LoadoutSelection heavy = Loadout.DefaultKit;
 		heavy.Build = PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard,
 			PrimaryBuild.OpticMedium, PrimaryBuild.MagazineDrum);
-		heavy.Helmet = BodyArmourTier.Heavy;
-		heavy.Armour = BodyArmourTier.Heavy;
-		heavy.Modules = ArmourModules.All;
 		heavy.Rig = Rig.Of(RigItem.Primary, RigItem.Primary, RigItem.Grenade, RigItem.Grenade, RigItem.Pistol, RigItem.Empty,
 			RigItem.Empty, RigItem.Empty, RigItem.Empty, RigItem.Pistol);
+		heavy = ArmourLayers.Wear(heavy, BodyArmourTier.Heavy);
 
 		LoadoutSelection hesh = Loadout.DefaultKit;
 		hesh.Build = PrimaryBuild.Hesh;
-		hesh.Helmet = BodyArmourTier.None;
-		hesh.Armour = BodyArmourTier.Medium;
-		hesh.Modules = ArmourModules.Groin | ArmourModules.Neck;
 		hesh.Rig = Rig.Of(RigItem.Primary, RigItem.Primary, RigItem.Primary, RigItem.Empty, RigItem.Grenade);
+		hesh = ArmourLayers.Wear(hesh, BodyArmourTier.Medium);
 
 		LoadoutSelection marksman = Loadout.DefaultKit;
 		marksman.Build = PrimaryBuild.Marksman;
-		marksman.Helmet = BodyArmourTier.Light;
-		marksman.Armour = BodyArmourTier.Light;
-		marksman.Modules = ArmourModules.Arms | ArmourModules.Legs;
+		marksman = ArmourLayers.Wear(marksman, BodyArmourTier.Light);
 		return new[] { heavy, hesh, marksman };
 	}
 

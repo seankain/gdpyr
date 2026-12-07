@@ -10,10 +10,10 @@ namespace Gdpyr.Sim;
 /// </summary>
 public enum BotKits : byte
 {
-	/// <summary>The default kit — its rig, standard helmet and no vest — with the role's build.</summary>
+	/// <summary>The default kit — its rig and the light armour layer — with the role's build.</summary>
 	Default = 0,
 
-	/// <summary>A kit for the role (§8): a rifleman lightly armoured, a marksman light on its feet, anti-armour heavy.</summary>
+	/// <summary>A kit for the role (§8, docs/ARMOUR_LAYERS.md §5): a rifleman and a marksman in the light layer, anti-armour in the medium.</summary>
 	Role = 1,
 }
 
@@ -94,39 +94,36 @@ public static class BotKitNames
 	/// <summary>
 	/// Each role's kit besides its build (docs/LOADOUT_V2.md §8, D68 (a)): spare magazines or
 	/// shell carriers, grenades and pistol magazines laid out as the default rig is
-	/// (<see cref="Rig.Of(int, int, int, bool)"/>), and the armour.
+	/// (<see cref="Rig.Of(int, int, int, bool)"/>), and the armour layer
+	/// (docs/ARMOUR_LAYERS.md §5).
 	/// </summary>
-	private static readonly (byte Spares, byte Grenades, byte Pistol, BodyArmourTier Helmet, BodyArmourTier Vest,
-		ArmourModules Modules)[] RoleKits =
+	private static readonly (byte Spares, byte Grenades, byte Pistol, BodyArmourTier Layer)[] RoleKits =
 	{
-		// Rifleman: 4 magazines, 2 grenades, 2 pistol magazines, standard helmet, light vest — 13.3 kg, 0.96.
-		(4, 2, 2, BodyArmourTier.Light, BodyArmourTier.Light, ArmourModules.None),
+		// Rifleman: 4 magazines, 2 grenades, 2 pistol magazines, light layer — 13.3 kg, 1.02.
+		(4, 2, 2, BodyArmourTier.Light),
 
-		// Marksman: 5 magazines, 1 grenade, 2 pistol magazines, standard helmet, neck collar — 13.5 kg, 0.95.
-		(5, 1, 2, BodyArmourTier.Light, BodyArmourTier.None, ArmourModules.Neck),
+		// Marksman: 5 magazines, 1 grenade, 2 pistol magazines, light layer — 15.9 kg, 0.97.
+		(5, 1, 2, BodyArmourTier.Light),
 
-		// Anti-armour: 3 shell carriers, 2 grenades, 2 pistol magazines, standard helmet, medium vest — 20.3 kg, 0.82.
-		(3, 2, 2, BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.None),
+		// Anti-armour: 3 shell carriers, 2 grenades, 2 pistol magazines, medium layer — 24.2 kg, 0.80.
+		(3, 2, 2, BodyArmourTier.Medium),
 	};
 
 	/// <summary>
-	/// <paramref name="role"/>'s kit (§8): its build, its rig and its armour. The hammer's
-	/// and the pistol's ids and the old form's fields are left at zero — they are the
-	/// catalog's, and <c>WeaponCatalog.Sanitize</c> fills them in.
+	/// <paramref name="role"/>'s kit (§8): its build, its rig and its armour layer. The
+	/// hammer's and the pistol's ids and the old form's fields are left at zero — they are
+	/// the catalog's, and <c>WeaponCatalog.Sanitize</c> fills them in.
 	/// </summary>
 	public static LoadoutSelection RoleKit(BotRole role)
 	{
 		int index = (int)role < RoleKits.Length ? (int)role : 0;
 		var spec = RoleKits[index];
 		PrimaryBuild build = BuildOf((BotRole)index);
-		return new LoadoutSelection
+		return ArmourLayers.Wear(new LoadoutSelection
 		{
 			Build = build,
-			Helmet = spec.Helmet,
-			Armour = spec.Vest,
-			Modules = spec.Modules,
 			Rig = Rig.Of(spec.Spares, spec.Grenades, spec.Pistol, build.HasDrum),
-		};
+		}, spec.Layer);
 	}
 
 	/// <summary>

@@ -296,7 +296,8 @@ public static class ScenarioKit
 {
 	public static readonly string[] Primaries = { "none", "dmr", "rifle", "launcher" };
 
-	public static readonly string[] Armours = { "none", "light", "medium", "heavy" };
+	/// <summary>The armour layers a kit names (docs/ARMOUR_LAYERS.md §6): <c>ArmourLayers.Names</c>.</summary>
+	public static readonly string[] Armours = { "light", "medium", "heavy" };
 
 	/// <summary>Where a script step's <c>loadout</c> takes its kit: at a locker, or for the next spawn.</summary>
 	public static readonly string[] Whens = { "locker", "spawn" };

@@ -17,7 +17,7 @@ public class LoadoutWireTests
 {
 	private static readonly PrimaryParts Parts = PrimaryParts.Plan;
 
-	/// <summary>§4.4's juggernaut: .308 · standard · standard stock · medium · extended, six magazines, heavy everything.</summary>
+	/// <summary>§4.4's juggernaut: .308 · standard · standard stock · medium · extended, six magazines, the heavy layer.</summary>
 	private static LoadoutSelection Juggernaut => new()
 	{
 		Build = PrimaryBuild.Rifle(PrimaryBuild.Receiver308, PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard,
@@ -28,7 +28,9 @@ public class LoadoutWireTests
 		Rig = Rig.Of(6, 2, 2),
 	};
 
-	private static LoadoutSelection Stripped => new() { Build = PrimaryBuild.None, Rig = Rig.Empty };
+	/// <summary>No primary, an empty rig and the lightest armour a kit can wear: the light layer (docs/ARMOUR_LAYERS.md §2).</summary>
+	private static LoadoutSelection Stripped =>
+		ArmourLayers.Wear(new LoadoutSelection { Build = PrimaryBuild.None, Rig = Rig.Empty }, BodyArmourTier.Light);
 
 	// ---- the kit requests' six bytes --------------------------------------------
 
@@ -147,6 +149,21 @@ public class LoadoutWireTests
 		kit.Modules = (ArmourModules)0x10;
 		Assert.Equal(KitRefusal.Invalid, Loadout.Check(kit, Parts));
 
+		// Armour that is no layer's (docs/ARMOUR_LAYERS.md §2): no vest; a light vest with a
+		// collar; a medium vest without its thigh guards; a heavy vest under a standard helmet.
+		kit = Loadout.DefaultKit;
+		kit.Armour = BodyArmourTier.None;
+		Assert.Equal(KitRefusal.Invalid, Loadout.Check(kit, Parts));
+		kit = Loadout.DefaultKit;
+		kit.Modules = ArmourModules.Neck;
+		Assert.Equal(KitRefusal.Invalid, Loadout.Check(kit, Parts));
+		kit = ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Medium);
+		kit.Modules &= ~ArmourModules.Legs;
+		Assert.Equal(KitRefusal.Invalid, Loadout.Check(kit, Parts));
+		kit = ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Heavy);
+		kit.Helmet = BodyArmourTier.Light;
+		Assert.Equal(KitRefusal.Invalid, Loadout.Check(kit, Parts));
+
 		// The build is checked first, then the rig, then the armour.
 		kit = Loadout.DefaultKit;
 		kit.Build = new PrimaryBuild { Platform = (Platform)3 };
@@ -158,6 +175,10 @@ public class LoadoutWireTests
 
 	// ---- the old kit form, worn as a v2 kit (§9) ---------------------------------
 
+	/// <summary>
+	/// The old default kit — no vest — is the new default kit (docs/ARMOUR_LAYERS.md §6): a kit
+	/// with no vest wears the default layer, light.
+	/// </summary>
 	[Fact]
 	public void TheOldDefaultKit_IsTheNewDefaultKit()
 	{
@@ -166,31 +187,46 @@ public class LoadoutWireTests
 			Magazines = (byte)Loadout.DefaultMagazines, Grenades = (byte)Loadout.DefaultGrenades, Armour = BodyArmourTier.None,
 		};
 		LoadoutSelection kit = Loadout.FromV1(old, PrimaryBuild.Default);
-		Assert.Equal(Loadout.DefaultKit.Build, kit.Build);
-		Assert.Equal(Rig.Default, kit.Rig);
+		Assert.Equal(Loadout.DefaultKit, kit);
 		Assert.Equal(BodyArmourTier.Light, kit.Helmet);
-		Assert.Equal(BodyArmourTier.None, kit.Armour);
+		Assert.Equal(BodyArmourTier.Light, kit.Armour);
 		Assert.Equal(ArmourModules.None, kit.Modules);
-		Assert.Equal(11.2, Loadout.WeightKg(kit, Parts), 0.005);
+		Assert.Equal(14.2, Loadout.WeightKg(kit, Parts), 0.005);
 		Assert.Equal(1f, Loadout.SpeedScale(Loadout.WeightKg(kit, Parts), Loadout.ReferenceKg(Parts)));
 	}
 
-	[Fact]
-	public void TheOldForm_IsWornWithTheDefaultKitsHelmetAndPistolMagazines()
+	[Theory]
+	[InlineData(BodyArmourTier.None, BodyArmourTier.Light)]
+	[InlineData(BodyArmourTier.Light, BodyArmourTier.Light)]
+	[InlineData(BodyArmourTier.Medium, BodyArmourTier.Medium)]
+	[InlineData(BodyArmourTier.Heavy, BodyArmourTier.Heavy)]
+	public void TheOldFormsVest_IsWornAsItsLayer(BodyArmourTier vest, BodyArmourTier layer)
 	{
-		// weight_speed.json's three kits, as the old form spells them.
+		LoadoutSelection kit = Loadout.FromV1(new LoadoutSelection { Magazines = 5, Grenades = 3, Armour = vest },
+			PrimaryBuild.Default);
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, layer), kit);
+		Assert.Equal(KitRefusal.None, Loadout.Check(kit, Parts));
+	}
+
+	[Fact]
+	public void TheOldForm_IsWornWithItsVestsLayer_AndTheDefaultKitsPistolMagazines()
+	{
+		// weight_speed.json's three kits, as the old form spells them: no vest is the light layer.
 		LoadoutSelection none = Loadout.FromV1(new LoadoutSelection(), PrimaryBuild.None);
 		Assert.Equal(Rig.Of(0, 0, 2), none.Rig);
-		Assert.Equal(3.9, Loadout.WeightKg(none, Parts), 0.005);
+		Assert.Equal(6.9, Loadout.WeightKg(none, Parts), 0.005);
 		Assert.Equal(24, Loadout.PistolReserve(none));
+		Assert.Equal(BodyArmourTier.Light, ArmourLayers.LayerOf(none));
 
+		// The heavy vest is the heavy layer: its helmet and every module besides.
 		LoadoutSelection heaviest = Loadout.FromV1(new LoadoutSelection { Magazines = 9, Armour = BodyArmourTier.Heavy },
 			PrimaryBuild.Hesh);
 		Assert.Equal(9, Rig.Counts(heaviest.Rig, heaviest.Build).Primary);
 		Assert.Equal(1, Rig.Counts(heaviest.Rig, heaviest.Build).Pistol);
-		Assert.Equal(29.3, Loadout.WeightKg(heaviest, Parts), 0.005);
+		Assert.Equal(36.3, Loadout.WeightKg(heaviest, Parts), 0.005);
 		Assert.Equal(18, Loadout.PrimaryReserve(heaviest, Parts));
 		Assert.Equal(0.70f, Loadout.SpeedScale(Loadout.WeightKg(heaviest, Parts), Loadout.ReferenceKg(Parts)));
+		Assert.Equal(ArmourLayers.ArmourOf(BodyArmourTier.Heavy).WeightKg, Loadout.ArmourOf(heaviest).WeightKg);
 
 		// No primary carries no spares, whatever the old form said.
 		Assert.Equal(0, Rig.Counts(Loadout.FromV1(new LoadoutSelection { Magazines = 5 }, PrimaryBuild.None).Rig,
@@ -346,6 +382,9 @@ public class LoadoutWireTests
 	[InlineData("{\"build\":{\"mode\":\"burst\"}}", "mode")]
 	[InlineData("{\"armour\":{\"helmet\":\"medium\"}}", "helmet")]
 	[InlineData("{\"armour\":{\"modules\":[\"feet\"]}}", "modules")]
+	[InlineData("{\"build\":{},\"armour\":\"none\"}", "armour")]
+	[InlineData("{\"build\":{},\"armour\":\"plate\"}", "armour")]
+	[InlineData("{\"build\":{},\"armour\":3}", "armour")]
 	[InlineData("{\"rig\":[\"drum\"]}", "rig")]
 	[InlineData("{\"rig\":[null,null,null,null,null,null,null,null,null,null,null]}", "rig")]
 	[InlineData("{\"build\":{},\"primary\":\"rifle\"}", "primary")]
@@ -358,7 +397,7 @@ public class LoadoutWireTests
 	[Fact]
 	public void TheOldForm_IsStillTheOldForm()
 	{
-		using JsonDocument old = JsonDocument.Parse("{\"primary\":\"rifle\",\"magazines\":5,\"grenades\":3,\"armour\":\"none\"}");
+		using JsonDocument old = JsonDocument.Parse("{\"primary\":\"rifle\",\"magazines\":5,\"grenades\":3,\"armour\":\"light\"}");
 		Assert.False(AgentJson.IsKitV2(old.RootElement));
 		using JsonDocument armour = JsonDocument.Parse("{\"armour\":{\"vest\":\"light\"}}");
 		Assert.True(AgentJson.IsKitV2(armour.RootElement));
@@ -370,11 +409,9 @@ public class LoadoutWireTests
 		foreach (LoadoutSelection kit in new[]
 		{
 			Loadout.DefaultKit, Juggernaut, Stripped,
-			new LoadoutSelection { Build = PrimaryBuild.Hesh, Helmet = BodyArmourTier.Heavy, Rig = Rig.Of(3, 2, 2) },
-			new LoadoutSelection
-			{
-				Build = PrimaryBuild.Pump(0, 0, 1, 0), Modules = ArmourModules.Arms | ArmourModules.Groin, Rig = Rig.Of(4, 4, 2),
-			},
+			ArmourLayers.Wear(new LoadoutSelection { Build = PrimaryBuild.Hesh, Rig = Rig.Of(3, 2, 2) }, BodyArmourTier.Medium),
+			ArmourLayers.Wear(new LoadoutSelection { Build = PrimaryBuild.Pump(0, 0, 1, 0), Rig = Rig.Of(4, 4, 2) },
+				BodyArmourTier.Heavy),
 		})
 		{
 			using var stream = new MemoryStream();
@@ -394,12 +431,45 @@ public class LoadoutWireTests
 		}
 	}
 
+	/// <summary>
+	/// The v2 form writes the armour as its layer's name, and reads the name back as the layer's
+	/// pieces (docs/ARMOUR_LAYERS.md §6); the pieces object written before the layers still reads,
+	/// as the pieces it names, for the validator to hold to a layer's.
+	/// </summary>
+	[Fact]
+	public void TheV2Form_NamesTheArmourByItsLayer()
+	{
+		foreach (BodyArmourTier layer in ArmourLayers.All)
+		{
+			LoadoutSelection kit = ArmourLayers.Wear(Loadout.DefaultKit, layer);
+			using var stream = new MemoryStream();
+			using (var writer = new Utf8JsonWriter(stream))
+			{
+				writer.WriteStartObject();
+				AgentJson.WriteKitV2(writer, kit, Parts);
+				writer.WriteEndObject();
+			}
+
+			string json = Encoding.UTF8.GetString(stream.ToArray());
+			Assert.Contains($"\"armour\":\"{ArmourLayers.NameOf(layer)}\"", json);
+			Assert.True(Read($"{{\"armour\":\"{ArmourLayers.NameOf(layer).ToUpperInvariant()}\",\"build\":{{}}}}",
+				out LoadoutSelection read, out string error), error);
+			Assert.Equal(kit, read);
+		}
+
+		// The plan's pieces (a medium vest and a collar) read as written, and are no layer's.
+		Assert.True(Read("{\"armour\":{\"helmet\":\"standard\",\"vest\":\"medium\",\"modules\":[\"neck\"]}}",
+			out LoadoutSelection pieces, out _));
+		Assert.Equal(KitRefusal.Invalid, Loadout.Check(pieces, Parts));
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Medium), Loadout.Sanitize(pieces, Parts));
+	}
+
 	[Fact]
 	public void TheJuggernaut_Is33Point8Kilograms_OnTheSpeedFloor()
 	{
 		Assert.Equal(33.8, Loadout.WeightKg(Juggernaut, Parts), 0.005);
 		Assert.Equal(Loadout.MinSpeedScale, Loadout.SpeedScale(Loadout.WeightKg(Juggernaut, Parts), Loadout.ReferenceKg(Parts)));
-		Assert.Equal(2.0, Loadout.WeightKg(Stripped, Parts), 0.005);
+		Assert.Equal(6.4, Loadout.WeightKg(Stripped, Parts), 0.005);
 		Assert.Equal(Loadout.MaxSpeedScale, Loadout.SpeedScale(Loadout.WeightKg(Stripped, Parts), Loadout.ReferenceKg(Parts)));
 	}
 

@@ -7,10 +7,11 @@ using Xunit;
 namespace Gdpyr.Tests;
 
 /// <summary>
-/// The per-tick player broadcast (docs/NETCODE.md §7) and its record v3 (docs/LOADOUT_V2.md
-/// §10.1, LR-D20, LR3 #120): the body as before, and the kit — the build, the spare rounds,
-/// the grenades, every armour piece and the rig — each field at its limits, and any bytes at
-/// all decoding to something a reader can sanitize.
+/// The per-tick player broadcast (docs/NETCODE.md §7) and its record v4 (docs/LOADOUT_V2.md
+/// §10.1, LR-D20, LR3 #120, docs/ARMOUR_LAYERS.md §7): the body as before, the kit — the
+/// build, the spare rounds, the grenades, every armour piece and the rig — and the stamina
+/// meter, each field at its limits, and any bytes at all decoding to something a reader can
+/// sanitize.
 /// </summary>
 public class SnapshotCodecTests
 {
@@ -39,16 +40,18 @@ public class SnapshotCodecTests
 		Grenades = 4,
 		Armour = ArmourSet.Full(BodyArmourTier.Heavy, BodyArmourTier.Heavy, ArmourModules.All),
 		Rig = Rig.Of(2, 0, 6, drums: true),
+		Stamina = new StaminaState(31_337, 17),
 	};
 
 	[Fact]
-	public void Player_IsFortyTwoBytesOnTheWire()
+	public void Player_IsFortyFiveBytesOnTheWire()
 	{
 		// docs/NETCODE.md §7 budgets ~30 B per player at 30-60 Hz. M2 spent three of the
 		// remaining bytes on health, ammo and weapon flags, the loadout's record v2 three
-		// more, and record v3 ten more for the whole kit (docs/LOADOUT_V2.md §10.1).
-		Assert.Equal(42, PlayerSnapshot.SizeBytes);
-		Assert.Equal(5 + (8 * 42), SnapshotCodec.PayloadBytes(8));
+		// more, record v3 ten more for the whole kit (docs/LOADOUT_V2.md §10.1), and record v4
+		// three more for the stamina meter (docs/ARMOUR_LAYERS.md §7).
+		Assert.Equal(45, PlayerSnapshot.SizeBytes);
+		Assert.Equal(5 + (8 * 45), SnapshotCodec.PayloadBytes(8));
 	}
 
 	[Fact]
@@ -77,6 +80,7 @@ public class SnapshotCodecTests
 			Assert.Equal(4, into[i].Grenades);
 			AssertArmour(players[i].Armour, into[i].Armour);
 			Assert.Equal(players[i].Rig, into[i].Rig);
+			Assert.Equal(new StaminaState(31_337, 17), into[i].Stamina);
 			Assert.Equal(2, into[i].EquippedSlot);
 			Assert.True(into[i].IsReloading);
 			Assert.True(into[i].IsAlive);
@@ -117,7 +121,8 @@ public class SnapshotCodecTests
 	[Fact]
 	public void TwoDrums_AreFourHundredRounds_AndTheRecordSaysThem()
 	{
-		var kit = new LoadoutSelection { Build = DrumBuild, Rig = Rig.Of(2, 0, 0, drums: true) };
+		var kit = ArmourLayers.Wear(new LoadoutSelection { Build = DrumBuild, Rig = Rig.Of(2, 0, 0, drums: true) },
+			BodyArmourTier.Light);
 		Assert.True(Loadout.IsValid(kit, Parts));
 		Assert.Equal(400, Loadout.PrimaryReserve(kit, Parts));
 
@@ -349,6 +354,8 @@ public class SnapshotCodecTests
 
 			Assert.Equal(p.Build.Platform, Sim.WeaponFlags.PlatformOf(p.WeaponFlags));
 			Assert.InRange(p.EquippedSlot, 0, SimConfig.WeaponSlots - 1);
+			Assert.InRange(p.Stamina.Amount, 0, Stamina.Full);
+			Assert.InRange(p.Stamina.Rested, 0, Stamina.RestDelayTicks);
 
 			LoadoutSelection kit = Loadout.Sanitize(new LoadoutSelection
 			{
@@ -366,10 +373,75 @@ public class SnapshotCodecTests
 	public void EightPlayersAtThirtyHertz_FitTheBandwidthBudget()
 	{
 		// docs/NETCODE.md §7: downstream per client should stay well inside 25 KB/s with the
-		// units beside it; record v3 adds 2.4 KB/s at eight players (D33 (a)).
+		// units beside it; record v3 adds 2.4 KB/s at eight players (D33 (a)), and record v4's
+		// stamina meter 0.72 KB/s (docs/ARMOUR_LAYERS.md §7).
 		int bytesPerSecond = SnapshotCodec.PayloadBytes(8) * SimConfig.SnapshotRate;
 		Assert.InRange(bytesPerSecond, 0, 15_000);
-		Assert.Equal(10 * 8 * SimConfig.SnapshotRate, bytesPerSecond - ((5 + (8 * 32)) * SimConfig.SnapshotRate));
+		Assert.Equal(10 * 8 * SimConfig.SnapshotRate,
+			((5 + (8 * 42)) * SimConfig.SnapshotRate) - ((5 + (8 * 32)) * SimConfig.SnapshotRate));
+		Assert.Equal(3 * 8 * SimConfig.SnapshotRate, bytesPerSecond - ((5 + (8 * 42)) * SimConfig.SnapshotRate));
+		Assert.Equal(720, 3 * 8 * SimConfig.SnapshotRate);
+	}
+
+	// ---- the stamina meter (docs/ARMOUR_LAYERS.md §7) ------------------------------------
+
+	/// <summary>
+	/// The meter is whole on the wire: what is left as a uint16, every value from empty to full,
+	/// and its rest in ticks, 0 to 60 — the owning client is corrected to exactly the server's,
+	/// so a replayed sprint starts and ends on the tick the server's did.
+	/// </summary>
+	[Fact]
+	public void TheStaminaMeter_RoundTripsWhole_AtEveryAmountAndRest()
+	{
+		foreach (int amount in new[] { 0, 1, 99, 100, Stamina.MinToStart - 1, Stamina.MinToStart, 59_999, Stamina.Full })
+		{
+			for (int rested = 0; rested <= Stamina.RestDelayTicks; rested++)
+			{
+				var meter = new StaminaState(amount, rested);
+				Assert.Equal(meter, RoundTrip(new PlayerSnapshot { Stamina = meter }).Stamina);
+			}
+		}
+
+		Assert.Equal(StaminaState.Full, RoundTrip(new PlayerSnapshot { Stamina = StaminaState.Full }).Stamina);
+		Assert.Equal(60, Stamina.RestDelayTicks);
+		Assert.True(Stamina.RestDelayTicks <= SnapshotCodec.StaminaRestMask);
+		Assert.True(Stamina.Full <= ushort.MaxValue);
+	}
+
+	/// <summary>
+	/// The last three bytes of a record are the meter: amount low byte first, then the rest with
+	/// the top two bits written clear.
+	/// </summary>
+	[Fact]
+	public void TheStaminaMeter_IsTheRecordsLastThreeBytes()
+	{
+		byte[] payload = SnapshotCodec.Encode(1, new[] { new PlayerSnapshot { PeerId = 7, Stamina = new StaminaState(0x1234, 45) } });
+		int at = SnapshotCodec.PayloadBytes(1) - 3;
+		Assert.Equal(0x34, payload[at]);
+		Assert.Equal(0x12, payload[at + 1]);
+		Assert.Equal(45, payload[at + 2]);
+	}
+
+	/// <summary>
+	/// A hostile record cannot hand a client more than a full meter or a longer rest than the
+	/// rule has: any amount past 60 000 reads as full, and the rest's top bits are dropped and
+	/// what is left held to 60.
+	/// </summary>
+	[Theory]
+	[InlineData(0xFF, 0xFF, 0xFF, Stamina.Full, Stamina.RestDelayTicks)]
+	[InlineData(0x61, 0xEA, 0xC0, Stamina.Full, 0)]     // 60 001, the reserved bits only
+	[InlineData(0x60, 0xEA, 0x3F, Stamina.Full, Stamina.RestDelayTicks)] // 60 000, a rest of 63
+	[InlineData(0x00, 0x00, 0x7B, 0, 59)]             // the reserved bits dropped
+	public void AHostileMeter_ReadsAsOneTheRulesAllow(byte low, byte high, byte rest, int amount, int rested)
+	{
+		byte[] payload = SnapshotCodec.Encode(1, new[] { new PlayerSnapshot { PeerId = 7 } });
+		int at = SnapshotCodec.PayloadBytes(1) - 3;
+		payload[at] = low;
+		payload[at + 1] = high;
+		payload[at + 2] = rest;
+		var into = new PlayerSnapshot[1];
+		Assert.True(SnapshotCodec.TryDecode(payload, into, out _, out _));
+		Assert.Equal(new StaminaState(amount, rested), into[0].Stamina);
 	}
 
 	// ---- helpers -----------------------------------------------------------------

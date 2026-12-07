@@ -37,13 +37,14 @@ public class AgentObservationTests
 	[Fact]
 	public void TheVectorIsTheBlocksTheDesignNames()
 	{
-		// 4 round + 20 self + 11 weapon + 88 contacts + 16 rays + 6 objective + 11 kit.
+		// 4 round + 20 self + 11 weapon + 88 contacts + 16 rays + 6 objective + 11 kit + 1 stamina.
 		// The design sketched a six-state movement one-hot; the shipped FSM has
 		// seven, so the self block is 20 and obs-3's vector was 145 rather than 144.
-		// LOADOUT.md L8 appended the kit's five (obs-4); LOADOUT_V2.md LR9 made them eleven (obs-5).
+		// LOADOUT.md L8 appended the kit's five (obs-4); LOADOUT_V2.md LR9 made them eleven (obs-5);
+		// ARMOUR_LAYERS.md §8 appended the stamina meter (obs-6).
 		Assert.Equal(7, AgentObservation.MovementStates);
-		Assert.Equal(156, AgentObservation.Floats);
-		Assert.Equal(156 * 4, AgentObservation.Bytes);
+		Assert.Equal(157, AgentObservation.Floats);
+		Assert.Equal(157 * 4, AgentObservation.Bytes);
 		Assert.Equal(88, AgentObservation.MaxContacts * AgentObservation.ContactFloats);
 	}
 
@@ -946,10 +947,12 @@ public class AgentObservationTests
 	{
 		// L1's, L3's and L4's fields are extras; L8 appended five of them, normalized, to the
 		// vector (obs-4); LR9 made the vector's eleven and appended the pistol's, the kick and
-		// every piece to the extras (obs-5). The extras before them stay where they were.
-		Assert.Equal(156, AgentObservation.Floats);
-		Assert.Equal("gdpyr-agent-obs-5", AgentProtocol.SchemaVersion);
-		Assert.Equal(30, AgentObservation.ExtraFloats);
+		// every piece to the extras (obs-5); the armour layers appended the stamina meter to the
+		// vector and the layer, the meter and its drain to the extras (obs-6). The extras before
+		// them stay where they were.
+		Assert.Equal(157, AgentObservation.Floats);
+		Assert.Equal("gdpyr-agent-obs-6", AgentProtocol.SchemaVersion);
+		Assert.Equal(33, AgentObservation.ExtraFloats);
 
 		var names = new System.Collections.Generic.List<string>();
 		foreach (AgentField field in AgentObservation.ExtraFields)
@@ -972,6 +975,7 @@ public class AgentObservationTests
 			"self.armour.arms.tier", "self.armour.arms.points", "self.armour.arms.max",
 			"self.armour.groin.tier", "self.armour.groin.points", "self.armour.groin.max",
 			"self.armour.legs.tier", "self.armour.legs.points", "self.armour.legs.max",
+			"self.armour_layer", "self.stamina", "self.stamina_drain",
 		}, names);
 	}
 
@@ -1041,7 +1045,7 @@ public class AgentObservationTests
 			0f, 0f, 0f,
 			0f, 0f, 0f,
 			0f, 0f, 0f,
-		}, into[12..]);
+		}, into[12..30]);
 
 		// A pistol that reloads forever says so; a kick is never down.
 		AgentObservation.EncodeExtras(new AgentSelfView { PistolReserve = -1 },
@@ -1118,14 +1122,73 @@ public class AgentObservationTests
 		}
 
 		// §9's eleven, in its order: reserve, pistol reserve, grenades / 4, six armour
-		// fractions, load scale, kick / 5°.
+		// fractions, load scale, kick / 5°; then obs-6's stamina meter (docs/ARMOUR_LAYERS.md §8).
 		Assert.Equal(new[]
 		{
 			"kit.reserve", "kit.pistol_reserve", "kit.grenades", "kit.armour.helmet", "kit.armour.vest",
 			"kit.armour.neck", "kit.armour.arms", "kit.armour.groin", "kit.armour.legs", "kit.load_scale", "kit.kick",
+			"kit.stamina",
 		}, names);
-		Assert.Equal(AgentObservation.Floats - 11, at);
+		Assert.Equal(AgentObservation.Floats - 12, at);
 		Assert.Equal(145, at);
+		Assert.Equal(156, AgentObservation.OffsetOf("kit.stamina"));
+	}
+
+	// ---- the stamina meter (docs/ARMOUR_LAYERS.md §8, obs-6) -----------------------------
+
+	/// <summary>
+	/// The vector carries the meter over full; the extras carry the layer (1 light, 2 medium,
+	/// 3 heavy), the meter raw and what a tick of sprint drains from it — what an agent needs to
+	/// know how long a sprint it starts can last.
+	/// </summary>
+	[Fact]
+	public void TheObs6Fields_AreTheLayer_TheMeter_AndItsDrain()
+	{
+		var self = new AgentSelfView
+		{
+			Kit = ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Heavy),
+			Stamina = new StaminaState(15_000, 3),
+			StaminaDrain = 160,
+		};
+		float[] values = Encode(self: self);
+		Assert.Equal(0.25f, At(values, "kit.stamina"), 5);
+
+		var into = new float[AgentObservation.ExtraFloats];
+		AgentObservation.EncodeExtras(self, default, into);
+		Assert.Equal(new[] { 3f, 15_000f, 160f }, into[30..33]);
+
+		// A full meter is 1 in the vector; a kit that names no layer reads as the default's.
+		values = Encode(self: new AgentSelfView { Stamina = StaminaState.Full, StaminaDrain = 70 });
+		Assert.Equal(1f, At(values, "kit.stamina"));
+		AgentObservation.EncodeExtras(new AgentSelfView { Stamina = StaminaState.Full, StaminaDrain = 70 }, default, into);
+		Assert.Equal(new[] { (float)ArmourLayers.Default, 60_000f, 70f }, into[30..33]);
+
+		// The drain is held to the rule's range: never below one a tick, never past the heavy
+		// layer's at the equipment's ceiling.
+		Assert.Equal(320, AgentObservation.MaxStaminaDrain);
+		AgentObservation.EncodeExtras(new AgentSelfView { StaminaDrain = 0 }, default, into);
+		Assert.Equal(1f, into[32]);
+		AgentObservation.EncodeExtras(new AgentSelfView { StaminaDrain = 100_000 }, default, into);
+		Assert.Equal(320f, into[32]);
+	}
+
+	[Fact]
+	public void TheSchema_PublishesTheObs6FieldsRanges()
+	{
+		AgentField stamina = Array.Find(AgentObservation.ExtraFields.ToArray(), field => field.Name == "self.stamina");
+		Assert.Equal(31, stamina.Offset);
+		Assert.Equal(0f, stamina.Min);
+		Assert.Equal((float)Stamina.Full, stamina.Max);
+
+		AgentField layer = Array.Find(AgentObservation.ExtraFields.ToArray(), field => field.Name == "self.armour_layer");
+		Assert.Equal(30, layer.Offset);
+		Assert.Equal(1f, layer.Min);
+		Assert.Equal(3f, layer.Max);
+
+		AgentField drain = Array.Find(AgentObservation.ExtraFields.ToArray(), field => field.Name == "self.stamina_drain");
+		Assert.Equal(32, drain.Offset);
+		Assert.Equal(1f, drain.Min);
+		Assert.Equal((float)AgentObservation.MaxStaminaDrain, drain.Max);
 	}
 
 	[Fact]

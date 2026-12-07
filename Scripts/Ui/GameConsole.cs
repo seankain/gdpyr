@@ -367,7 +367,7 @@ public partial class GameConsole : CanvasLayer
 		// §7.3), for a kit spelt out rather than clicked. A kit at the locker is the
 		// locker panel's, on E: the console's `kit` went with L6.
 		_commands.Register("loadout", "loadout [<primary> <magazines> <grenades> [armour]]",
-			"the next spawn's kit: primary none|dmr|rifle|launcher, armour none|light|medium|heavy", Loadout);
+			"the next spawn's kit: primary none|dmr|rifle|launcher, armour light|medium|heavy", Loadout);
 
 		// A look at what an explosion is drawn as, without a fight to make one
 		// (docs/EFFECTS.md §5): this peer only, nothing to the simulation.

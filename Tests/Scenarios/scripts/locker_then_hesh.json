@@ -2,7 +2,7 @@
   "repeat": false,
   "steps": [
     {"ticks": 60, "move": [0, 0], "look_at": [-111.62, 2.1, 117.37], "buttons": []},
-    {"ticks": 8, "move": [0, 0], "look_at": [-111.62, 2.1, 117.37], "buttons": [], "loadout": {"kit": {"primary": "launcher", "magazines": 3, "grenades": 0, "armour": "none"}, "when": "locker"}},
+    {"ticks": 8, "move": [0, 0], "look_at": [-111.62, 2.1, 117.37], "buttons": [], "loadout": {"kit": {"primary": "launcher", "magazines": 3, "grenades": 0, "armour": "light"}, "when": "locker"}},
     {"ticks": 32, "move": [0, 0], "look_at": [-111.62, 2.1, 117.37], "buttons": []},
     {"ticks": 40, "move": [0, 0], "look_at": [-111.62, 2.1, 117.37], "buttons": ["ads"]},
     {"ticks": 4, "move": [0, 0], "look_at": [-111.62, 2.1, 117.37], "buttons": ["ads", "fire"]},

@@ -199,7 +199,9 @@ public class PrimaryCatalogTests
 			PrimaryBuild.StockPistolGrip, PrimaryBuild.TubeShort), files).WeightKg, 0.005);
 		Assert.Equal(6.65, PrimaryBuild.Stats(PrimaryBuild.Pump(PrimaryBuild.ReceiverHesh, PrimaryBuild.BarrelStandard,
 			PrimaryBuild.StockFull, PrimaryBuild.TubeFull), files).WeightKg, 0.005);
-		Assert.Equal(11.2, Loadout.ReferenceKg(files), 0.005);
+		// The default kit in the light layer (docs/ARMOUR_LAYERS.md §2): 9.8 kg of equipment and 4.4 of armour.
+		Assert.Equal(14.2, Loadout.ReferenceKg(files), 0.005);
+		Assert.Equal(9.8, Loadout.ReferenceEquipmentKg(files), 0.005);
 	}
 
 	// ---- projectiles -------------------------------------------------------------

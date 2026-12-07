@@ -239,12 +239,6 @@ public partial class LoadoutScreen : Control
 			return;
 		}
 
-		HitRegion? region = ArmourDoll.RegionOf(action);
-		if (region != null)
-		{
-			_doll.Highlight(region);
-		}
-
 		Act(_editor.Apply(action));
 	}
 
@@ -678,7 +672,7 @@ public partial class LoadoutScreen : Control
 		_kitMiddle = Column(_kitColumns, 1f);
 		_kitRight = Column(_kitColumns, 0.75f);
 
-		_armourSection = LoadoutStyle.Section(_kitLeft, "Armour", "helmet · vest · modules");
+		_armourSection = LoadoutStyle.Section(_kitLeft, "Armour", "light · medium · heavy");
 		_doll = new ArmourDoll(this);
 		_armourSection.Content.AddChild(_doll);
 

@@ -26,10 +26,18 @@ public partial class PlayerSlidingState : State
 	public override void Enter(State previousState)
 	{
 		SetTilt(playerController.YawRate);
+
+		// The armour layer's slide (docs/ARMOUR_LAYERS.md §4.2): the light layer's starts a fifth
+		// faster than the sprint it comes out of and lasts 1.4 times as long; the heavy layer's
+		// is cut to 0.8. The slide keeps the speed it starts at, so both lengthen its distance.
+		Mobility mobility = playerController.Mobility;
+		Vector3 velocity = playerController.Velocity;
+		playerController.Velocity = new Vector3(velocity.X * mobility.SlideBoost, velocity.Y, velocity.Z * mobility.SlideBoost);
+
 		var slideAnim = PlayerAnimation.GetAnimation("sliding");
 		slideAnim.TrackSetKeyValue(playerSlidingStateAnimTrackIndex, 0, playerController.Velocity.Length());
 		PlayerAnimation.SpeedScale = 1.0f;
-		PlayerAnimation.Play("sliding", -1.0, SlideAnimSpeed);
+		PlayerAnimation.Play("sliding", -1.0, SlideAnimSpeed / Mathf.Max(mobility.SlideLength, 0.1f));
 	}
 
 	public override void Tick(in InputContext input, float dt)

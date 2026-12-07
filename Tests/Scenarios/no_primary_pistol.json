@@ -9,7 +9,7 @@
     {
       "id": "pistolero", "team": "ground", "policy": "ground", "step_mul": 4,
       "script": "scripts/crouch_weapon3_and_pulse.json",
-      "kit": { "primary": "none", "magazines": 0, "grenades": 3, "armour": "none" }
+      "kit": { "primary": "none", "magazines": 0, "grenades": 3, "armour": "light" }
     }
   ],
 

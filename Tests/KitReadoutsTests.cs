@@ -17,7 +17,11 @@ public class KitReadoutsTests
 	private static readonly EditorCatalog Catalog = EditorCatalog.Plan();
 	private static PrimaryParts Parts => Catalog.Parts;
 
-	/// <summary>The Kit tab mockup's kit (#127): the rifleman preset.</summary>
+	/// <summary>
+	/// The Kit tab mockup's kit (#127): the rifleman preset. It wears the medium layer in place of
+	/// the mockup's pieces (docs/ARMOUR_LAYERS.md §5) — the same helmet, vest, collar and groin
+	/// plate, and the thigh guards besides.
+	/// </summary>
 	private static LoadoutSelection Rifleman => LoadoutStore.Seed(0).Kit;
 
 	private static PrimaryBuild BattleRifle => PrimaryBuild.Rifle(PrimaryBuild.Receiver308, PrimaryBuild.BarrelStandard,
@@ -33,18 +37,27 @@ public class KitReadoutsTests
 
 	// ---- the Kit tab (#127) -----------------------------------------------------------------
 
+	/// <summary>
+	/// The mockup's 17.7 kg, 87 %, 4.4 and 7.0 m/s, with the medium layer's thigh guards (2.4 kg)
+	/// on: 20.1 kg, 88 % of the 14.2 kg default kit's pace, a 4.4 m/s walk, and a 7.1 m/s sprint —
+	/// the medium layer's sprint factor is 1, so the sprint is the weight line's alone. Its
+	/// stamina lasts 10.4 s: 96 a tick, the medium layer's drain at 8.9 kg of equipment.
+	/// </summary>
 	[Fact]
-	public void TheMockupsKit_Reads17Point7Kg_87Percent_4Point4And7Point0()
+	public void TheMockupsKit_InTheMediumLayer_Reads20Point1Kg_88Percent_4Point4And7Point1()
 	{
 		var editor = new LoadoutEditor(Catalog);
 		editor.Open(EditorMode.TakeNow, Rifleman);
 		KitReadout r = editor.Readout;
 
-		Assert.Equal("17.7", KitReadouts.Fixed(r.WeightKg, 1));
-		Assert.Equal("87", KitReadouts.Percent(r.SpeedScale));
+		Assert.Equal(BodyArmourTier.Medium, ArmourLayers.LayerOf(Rifleman));
+		Assert.Equal("20.1", KitReadouts.Fixed(r.WeightKg, 1));
+		Assert.Equal("88", KitReadouts.Percent(r.SpeedScale));
 		Assert.Equal("4.4", KitReadouts.Fixed(r.WalkSpeed, 1));
-		Assert.Equal("7.0", KitReadouts.Fixed(r.SprintSpeed, 1));
+		Assert.Equal("7.1", KitReadouts.Fixed(r.SprintSpeed, 1));
 		Assert.True(r.CanSlide);
+		Assert.Equal(96, r.Mobility.StaminaDrain);
+		Assert.Equal("10.4", KitReadouts.Fixed(r.SprintSeconds, 1));
 		Assert.Equal(30, r.PrimaryLoaded);
 		Assert.Equal(120, r.PrimaryReserve);
 		Assert.Equal(24, r.PistolReserve);
@@ -52,32 +65,38 @@ public class KitReadoutsTests
 	}
 
 	[Fact]
-	public void TheMockupsKit_StacksWeapons5Point6_Ammunition3Point3_Armour8Point8()
+	public void TheMockupsKit_StacksWeapons5Point6_Ammunition3Point3_Armour11Point2()
 	{
 		LoadParts load = KitReadouts.Breakdown(Rifleman, Parts);
 		Assert.Equal("5.6", KitReadouts.Fixed(load.WeaponsKg, 1));
 		Assert.Equal("3.3", KitReadouts.Fixed(load.AmmunitionKg, 1));
-		Assert.Equal("8.8", KitReadouts.Fixed(load.ArmourKg, 1));
+		Assert.Equal("11.2", KitReadouts.Fixed(load.ArmourKg, 1));
+		Assert.Equal(ArmourLayers.WeightKg(BodyArmourTier.Medium), load.ArmourKg, 4);
 		Assert.Equal(Loadout.WeightKg(Rifleman, Parts), load.TotalKg, 4);
 	}
 
+	/// <summary>
+	/// The default kit wears the light layer (docs/ARMOUR_LAYERS.md §2): its 4.4 kg puts the
+	/// reference at 14.2 kg, and the floor, fifteen kilograms on at 2 % a kilogram, at 29.2.
+	/// </summary>
 	[Fact]
 	public void TheLoadBar_MarksTheDefaultKitAndTheSpeedFloor()
 	{
 		float reference = KitReadouts.DefaultKitKg(Parts);
-		Assert.Equal("11.2", KitReadouts.Fixed(reference, 1));
-		Assert.Equal("26.2", KitReadouts.Fixed(KitReadouts.FloorKg(reference), 1));
+		Assert.Equal("14.2", KitReadouts.Fixed(reference, 1));
+		Assert.Equal("29.2", KitReadouts.Fixed(KitReadouts.FloorKg(reference), 1));
 		Assert.Equal(Loadout.MinSpeedScale, Loadout.SpeedScale(KitReadouts.FloorKg(reference), reference), 4);
 	}
 
 	/// <summary>
 	/// The mockup's 6.7 / 5.2 / 2.1 / 1.0 were drawn over the plan's assumed spread with the
 	/// head × 2.5; LR0 measured the spread and re-solved the head to × 2.15 (§11.1), and the
-	/// screen reads the rule the server applies, so it shows §4.2's measured row: 5.61, 4.33,
-	/// 1.83, 1.00. Coverage is the measured head, neck, torso and groin: 40 %, not 58 %.
+	/// screen reads the rule the server applies. In the medium layer the kit covers the head,
+	/// neck, torso, groin and legs — 84 % of the measured hits, the thighs being the most hit
+	/// region of all — and the rows are 6.80, 4.96, 1.93 and 1.00.
 	/// </summary>
 	[Fact]
-	public void TheMockupsKit_HitsToKill_AreSection4Point2sMeasuredRow()
+	public void TheMockupsKit_HitsToKill_InTheMediumLayer()
 	{
 		var editor = new LoadoutEditor(Catalog);
 		editor.Open(EditorMode.TakeNow, Rifleman);
@@ -85,14 +104,14 @@ public class KitReadoutsTests
 
 		Assert.Equal(new[] { "5.56 mm / .223", ".300", ".308", ".50" },
 			System.Array.ConvertAll(Catalog.Rounds, round => round.Name));
-		Assert.Equal("5.6", KitReadouts.Fixed((float)r.HitsToKill[0], 1));
-		Assert.Equal("4.3", KitReadouts.Fixed((float)r.HitsToKill[1], 1));
-		Assert.Equal("1.8", KitReadouts.Fixed((float)r.HitsToKill[2], 1));
+		Assert.Equal("6.8", KitReadouts.Fixed((float)r.HitsToKill[0], 1));
+		Assert.Equal("5.0", KitReadouts.Fixed((float)r.HitsToKill[1], 1));
+		Assert.Equal("1.9", KitReadouts.Fixed((float)r.HitsToKill[2], 1));
 		Assert.Equal("1.0", KitReadouts.Fixed((float)r.HitsToKill[3], 1));
-		Assert.Equal(5.61d, r.HitsToKill[0], 2);
-		Assert.Equal(4.33d, r.HitsToKill[1], 2);
-		Assert.Equal(1.83d, r.HitsToKill[2], 2);
-		Assert.Equal("40", KitReadouts.Percent(r.Coverage));
+		Assert.Equal(6.80d, r.HitsToKill[0], 2);
+		Assert.Equal(4.96d, r.HitsToKill[1], 2);
+		Assert.Equal(1.93d, r.HitsToKill[2], 2);
+		Assert.Equal("84", KitReadouts.Percent(r.Coverage));
 	}
 
 	[Fact]

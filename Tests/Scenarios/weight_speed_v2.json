@@ -1,5 +1,5 @@
 {
-  "name": "a stripped, the default and the juggernaut kit in the v2 form sprint 1.12, 1.00 and 0.70 as far as each other",
+  "name": "a stripped and the default kit in light armour and the juggernaut in heavy, in the v2 form, sprint 1.12, 1.00 and 0.70 × 0.85 / 1.10 = 0.54 as far as each other",
   "seeds": [6, 7],
   "duration_ticks": 244,
   "warmup_ticks": 60,
@@ -9,32 +9,32 @@
     { "id": "stripped", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/walk_then_sprint.json",
       "kit": {
         "build": { "platform": "none" },
-        "armour": { "helmet": "none", "vest": "none", "modules": [] },
+        "armour": "light",
         "rig": [null, null, null, null, null, null, null, null, null, null] } },
     { "id": "default", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/walk_then_sprint.json",
       "kit": {
         "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping",
           "optic": "reflex", "magazine": "standard", "mode": "auto" },
-        "armour": { "helmet": "standard", "vest": "none", "modules": [] },
+        "armour": "light",
         "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
     { "id": "juggernaut", "team": "ground", "policy": "ground", "step_mul": 1, "script": "scripts/walk_then_sprint.json",
       "kit": {
         "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "standard",
           "optic": "medium", "magazine": "extended", "mode": "semi" },
-        "armour": { "helmet": "heavy", "vest": "heavy", "modules": ["neck", "arms", "groin", "legs"] },
+        "armour": "heavy",
         "rig": ["primary", "primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "pistol", "pistol"] } }
   ],
 
   "spawns": [
     { "peer": "stripped", "at": [-60, 1, 35], "look": [0, 0] },
     { "peer": "default", "at": [-50, 1, 35], "look": [0, 0] },
-    { "peer": "juggernaut", "at": [-40, 1, 35], "look": [0, 0] }
+    { "peer": "juggernaut", "at": [-45, 1, 35], "look": [0, 0] }
   ],
 
   "assert": [
     { "metric": "counters.pilot_fallbacks", "op": "==", "value": 0 },
-    { "metric": "observation.stripped.self.load_kg.last", "op": "==", "value": 2.0, "tolerance": 0.01 },
-    { "metric": "observation.default.self.load_kg.last", "op": "==", "value": 11.2, "tolerance": 0.01 },
+    { "metric": "observation.stripped.self.load_kg.last", "op": "==", "value": 6.4, "tolerance": 0.01 },
+    { "metric": "observation.default.self.load_kg.last", "op": "==", "value": 14.2, "tolerance": 0.01 },
     { "metric": "observation.juggernaut.self.load_kg.last", "op": "==", "value": 33.8, "tolerance": 0.01 },
     { "metric": "observation.stripped.self.load_scale.last", "op": "==", "value": 1.12, "tolerance": 0.001 },
     { "metric": "observation.default.self.load_scale.last", "op": "==", "value": 1, "tolerance": 0.001 },
@@ -42,12 +42,12 @@
     { "metric": "observation.stripped.self.movement_state.2.max", "op": "==", "value": 1 },
     { "metric": "observation.default.self.movement_state.2.max", "op": "==", "value": 1 },
     { "metric": "observation.juggernaut.self.movement_state.2.max", "op": "==", "value": 1 },
-    { "metric": "observation.default.self.velocity.2.min", "op": "between", "value": [-0.505, -0.495] },
-    { "metric": "observation.stripped.self.velocity.2.min", "op": "between", "value": [-0.5656, -0.5544] },
-    { "metric": "observation.juggernaut.self.velocity.2.min", "op": "between", "value": [-0.3535, -0.3465] },
+    { "metric": "observation.default.self.velocity.2.min", "op": "between", "value": [-0.5555, -0.5445] },
+    { "metric": "observation.stripped.self.velocity.2.min", "op": "between", "value": [-0.6222, -0.6098] },
+    { "metric": "observation.juggernaut.self.velocity.2.min", "op": "between", "value": [-0.3005, -0.2945] },
     { "metric": "observation.stripped.self.velocity.2.sum", "op": "between", "value": [1.0864, 1.1536],
       "relative_to": "observation.default.self.velocity.2.sum" },
-    { "metric": "observation.juggernaut.self.velocity.2.sum", "op": "between", "value": [0.679, 0.721],
+    { "metric": "observation.juggernaut.self.velocity.2.sum", "op": "between", "value": [0.5247, 0.5571],
       "relative_to": "observation.default.self.velocity.2.sum" }
   ]
 }

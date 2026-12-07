@@ -6,8 +6,8 @@
   "roster": { "ground": 2, "strategists": 0 },
 
   "seats": [
-    { "id": "semi", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/semi_held.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
-    { "id": "battle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/semi_then_fire_mode_auto.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+    { "id": "semi", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/semi_held.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "battle", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/semi_then_fire_mode_auto.json", "kit": { "build": { "platform": "rifle", "receiver": "308", "barrel": "standard", "stock": "telescoping", "optic": "medium", "magazine": "extended", "mode": "semi" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
   ],
 
   "spawns": [

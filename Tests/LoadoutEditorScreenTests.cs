@@ -5,9 +5,9 @@ using Xunit;
 namespace Gdpyr.Tests;
 
 /// <summary>
-/// What the loadout screen (#126–#130) added to its model: a key for every armour chip and
-/// quick fill (#127, #128), the Presets tab's keys, names and the header's preset (#130),
-/// the rig's drag previews and the tray's greyed cards (#128).
+/// What the loadout screen (#126–#130) added to its model: a key for the armour layer
+/// (docs/ARMOUR_LAYERS.md §5) and every quick fill (#127, #128), the Presets tab's keys, names
+/// and the header's preset (#130), the rig's drag previews and the tray's greyed cards (#128).
 /// </summary>
 public class LoadoutEditorScreenTests
 {
@@ -28,17 +28,21 @@ public class LoadoutEditorScreenTests
 	// ---- keys ---------------------------------------------------------------------------------
 
 	[Theory]
-	[InlineData(Key.H, EditorAction.CycleHelmet)]
-	[InlineData(Key.V, EditorAction.CycleVest)]
-	[InlineData(Key.N, EditorAction.ToggleNeck)]
-	[InlineData(Key.A, EditorAction.ToggleArms)]
-	[InlineData(Key.G, EditorAction.ToggleGroin)]
-	[InlineData(Key.T, EditorAction.ToggleLegs)]
+	[InlineData(Key.V, EditorAction.CycleArmour)]
 	[InlineData(Key.R, EditorAction.DefaultRig)]
 	[InlineData(Key.X, EditorAction.EmptyRig)]
 	[InlineData(Key.F, EditorAction.FillChest)]
-	public void TheKitTab_HasAKeyForEveryChipAndQuickFill(Key key, EditorAction action) =>
+	public void TheKitTab_HasAKeyForTheArmourAndEveryQuickFill(Key key, EditorAction action) =>
 		Assert.Equal(action, Opened().ActionOf(key));
+
+	[Theory]
+	[InlineData(Key.H)]
+	[InlineData(Key.N)]
+	[InlineData(Key.A)]
+	[InlineData(Key.G)]
+	[InlineData(Key.T)]
+	public void ThePieceByPieceKeys_AreGone(Key key) =>
+		Assert.Equal(EditorAction.None, Opened().ActionOf(key));
 
 	[Theory]
 	[InlineData(Key.Up, EditorAction.PresetPrevious)]
@@ -57,31 +61,54 @@ public class LoadoutEditorScreenTests
 	}
 
 	[Fact]
-	public void TheArmourKeys_StepTheHelmetAndVest_AndToggleTheModules()
+	public void TheArmourKey_StepsThroughTheThreeLayers_EachWornWhole()
 	{
 		LoadoutEditor editor = Opened();
-		Assert.Equal(BodyArmourTier.Light, editor.Kit.Helmet);
-		editor.Apply(EditorAction.CycleHelmet);
-		Assert.Equal(BodyArmourTier.Heavy, editor.Kit.Helmet);
-		editor.Apply(EditorAction.CycleHelmet);
-		Assert.Equal(BodyArmourTier.None, editor.Kit.Helmet);
-		editor.Apply(EditorAction.CycleHelmet);
-		Assert.Equal(BodyArmourTier.Light, editor.Kit.Helmet);
-
-		BodyArmourTier[] vests = { BodyArmourTier.Light, BodyArmourTier.Medium, BodyArmourTier.Heavy, BodyArmourTier.None };
-		foreach (BodyArmourTier vest in vests)
+		Assert.Equal(BodyArmourTier.Light, ArmourLayers.LayerOf(editor.Kit));
+		BodyArmourTier[] layers = { BodyArmourTier.Medium, BodyArmourTier.Heavy, BodyArmourTier.Light, BodyArmourTier.Medium };
+		foreach (BodyArmourTier layer in layers)
 		{
-			Assert.Equal(EditorOutcome.Edited, editor.Apply(EditorAction.CycleVest));
-			Assert.Equal(vest, editor.Kit.Armour);
+			Assert.Equal(EditorOutcome.Edited, editor.Apply(EditorAction.CycleArmour));
+			Assert.Equal(layer, editor.Kit.Armour);
+			Assert.Equal(ArmourLayers.HelmetOf(layer), editor.Kit.Helmet);
+			Assert.Equal(ArmourLayers.ModulesOf(layer), editor.Kit.Modules);
+			Assert.True(ArmourLayers.IsWorn(editor.Kit));
+			Assert.Equal($"{ArmourLayers.NameOf(layer)} armour", editor.Message);
 		}
 
-		editor.Apply(EditorAction.ToggleNeck);
-		editor.Apply(EditorAction.ToggleArms);
-		editor.Apply(EditorAction.ToggleGroin);
-		editor.Apply(EditorAction.ToggleLegs);
-		Assert.Equal(ArmourModules.All, editor.Kit.Modules);
-		editor.Apply(EditorAction.ToggleArms);
-		Assert.Equal(ArmourModules.Neck | ArmourModules.Groin | ArmourModules.Legs, editor.Kit.Modules);
+		Assert.True(editor.IsEnabled(EditorAction.CycleArmour));
+	}
+
+	[Fact]
+	public void ChoosingALayer_WearsIt_AndTheOneWornAlreadyIsNoEdit()
+	{
+		LoadoutEditor editor = Opened();
+		Assert.False(editor.CanChooseArmour(BodyArmourTier.Light));
+		Assert.Equal(EditorOutcome.None, editor.ChooseArmour(BodyArmourTier.Light));
+		Assert.False(editor.CanChooseArmour(BodyArmourTier.None));
+		Assert.Equal(EditorOutcome.None, editor.ChooseArmour(BodyArmourTier.None));
+
+		Assert.True(editor.CanChooseArmour(BodyArmourTier.Heavy));
+		Assert.Equal(EditorOutcome.Edited, editor.ChooseArmour(BodyArmourTier.Heavy));
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Heavy), editor.Kit);
+		Assert.Equal(KitRefusal.None, Loadout.Check(editor.Kit, Catalog.Parts));
+	}
+
+	[Fact]
+	public void ThePointerOverALayer_PreviewsTheKitWearingIt()
+	{
+		LoadoutEditor editor = Opened();
+		Assert.Equal(EditorOutcome.Edited, editor.HoverArmour(BodyArmourTier.Heavy));
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, BodyArmourTier.Heavy), editor.Preview);
+		Assert.Equal(EditorOutcome.None, editor.HoverArmour(BodyArmourTier.Heavy));
+		Assert.True(editor.PreviewReadout.SprintSeconds < editor.Readout.SprintSeconds);
+
+		// The layer worn previews nothing, and choosing one ends the preview.
+		Assert.Equal(EditorOutcome.Edited, editor.HoverArmour(BodyArmourTier.Light));
+		Assert.Null(editor.Preview);
+		editor.HoverArmour(BodyArmourTier.Medium);
+		Assert.Equal(EditorOutcome.Edited, editor.ChooseArmour(BodyArmourTier.Medium));
+		Assert.Null(editor.Preview);
 	}
 
 	// ---- presets ------------------------------------------------------------------------------
@@ -101,7 +128,7 @@ public class LoadoutEditorScreenTests
 		Assert.False(editor.PresetEdited);
 		Assert.Equal("Breacher", editor.Message);
 
-		editor.Apply(EditorAction.CycleVest);
+		editor.Apply(EditorAction.CycleArmour);
 		Assert.True(editor.PresetEdited);
 
 		// Opening on a preset's kit names it.
@@ -114,13 +141,13 @@ public class LoadoutEditorScreenTests
 	public void SaveAs_KeepsTheKitUnderAName_AndRenameAndDeleteChangeOnlyTheRow()
 	{
 		LoadoutEditor editor = Opened();
-		editor.Apply(EditorAction.CycleVest);
-		Assert.Equal(EditorOutcome.PresetsChanged, editor.StorePreset(3, "  Light vest  "));
-		Assert.Equal("Light vest", editor.PresetNames[3]);
+		editor.Apply(EditorAction.CycleArmour);
+		Assert.Equal(EditorOutcome.PresetsChanged, editor.StorePreset(3, "  Medium armour  "));
+		Assert.Equal("Medium armour", editor.PresetNames[3]);
 		Assert.Equal(editor.Kit, editor.Presets[3]);
 		Assert.Equal(3, editor.ActivePreset);
 		Assert.Equal(3, editor.PresetFocus);
-		Assert.Equal(EditorOutcome.None, editor.StorePreset(3, "Light vest"));
+		Assert.Equal(EditorOutcome.None, editor.StorePreset(3, "Medium armour"));
 
 		Assert.Equal(EditorOutcome.PresetsChanged, editor.RenamePreset(3, "Scout"));
 		Assert.Equal("Scout", editor.PresetNames[3]);

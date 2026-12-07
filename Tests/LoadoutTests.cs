@@ -200,21 +200,24 @@ public class LoadoutTests
 		Assert.Equal(2, kit.Grenades);
 		Assert.Equal(BodyArmourTier.Medium, kit.Armour);
 
+		// No armour named is the default layer (docs/ARMOUR_LAYERS.md §6): a kit always wears one.
 		Assert.True(Loadout.TryParse("none", 0, 0, null, LargeWeapons, out kit, out _));
 		Assert.Equal(Loadout.NoPrimary, kit.Large);
-		Assert.Equal(BodyArmourTier.None, kit.Armour);
+		Assert.Equal(ArmourLayers.Default, kit.Armour);
+		Assert.Equal(BodyArmourTier.Light, kit.Armour);
 
 		Assert.True(Loadout.TryParse("DMR", 9, 0, "heavy", LargeWeapons, out kit, out _));
 		Assert.Equal(Dmr, kit.Large);
 	}
 
 	[Theory]
-	[InlineData("shotgun", 1, 1, "none", "primary")]
+	[InlineData("shotgun", 1, 1, "light", "primary")]
 	[InlineData("rifle", 1, 1, "kevlar", "armour")]
-	[InlineData("rifle", 1, 4, "none", "grenades")]
-	[InlineData("rifle", -1, 1, "none", "pouches")]
-	[InlineData("rifle", 7, 3, "none", "pouches")]
-	[InlineData("none", 1, 0, "none", "no primary")]
+	[InlineData("rifle", 1, 1, "none", "armour")] // the old form's no vest is no longer a kit
+	[InlineData("rifle", 1, 4, "light", "grenades")]
+	[InlineData("rifle", -1, 1, "light", "pouches")]
+	[InlineData("rifle", 7, 3, "light", "pouches")]
+	[InlineData("none", 1, 0, "light", "no primary")]
 	public void AKitThatBreaksARuleIsRefusedSayingWhich(string primary, int magazines, int grenades, string armour,
 		string says)
 	{
@@ -228,12 +231,14 @@ public class LoadoutTests
 		// "none", then WeaponCatalog.LargeWeapons' protocol order (DMR, rifle, launcher).
 		for (int i = 0; i < LargeWeapons.Length; i++)
 		{
-			Assert.True(Loadout.TryParse(Loadout.PrimaryNames[i + 1], 0, 0, "none", LargeWeapons,
+			Assert.True(Loadout.TryParse(Loadout.PrimaryNames[i + 1], 0, 0, "light", LargeWeapons,
 				out LoadoutSelection kit, out _));
 			Assert.Equal(LargeWeapons[i], kit.Large);
 		}
 
+		// The pieces' tiers by name, and the three a kit may name (docs/ARMOUR_LAYERS.md §6).
 		Assert.Equal(new[] { "none", "light", "medium", "heavy" }, Loadout.ArmourNames);
+		Assert.Equal(new[] { "light", "medium", "heavy" }, ArmourLayers.Names);
 	}
 
 	// ---- a kit taken at a locker (§5.3, L-D10) ----------------------------
@@ -386,65 +391,79 @@ public class LoadoutTests
 		Modules = modules,
 	};
 
-	public static TheoryData<string, LoadoutSelection, double, double, bool, int> KitTable => new()
+	/// <summary>A v2 kit wearing an armour layer (docs/ARMOUR_LAYERS.md §2).</summary>
+	private static LoadoutSelection KitV2(PrimaryBuild build, Rig rig, BodyArmourTier layer) =>
+		ArmourLayers.Wear(new LoadoutSelection { Build = build, Rig = rig }, layer);
+
+	public static TheoryData<string, LoadoutSelection, double, double, bool, int, int> KitTable => new()
 	{
-		// T8: kit, kg, speed scale, slides, spare rounds.
-		{ "stripped: pistol only", KitV2(PrimaryBuild.None, Rig.Empty, BodyArmourTier.None, BodyArmourTier.None),
-			2.0, 1.12, true, 0 },
-		{ "default", Loadout.DefaultKit, 11.2, 1.00, true, 150 },
-		{ "rifleman", KitV2(PrimaryBuild.Default, Rig.Of(P, P, P, P, G, G, M, M), BodyArmourTier.Light,
-			BodyArmourTier.Light), 13.3, 0.958, true, 120 },
+		// T8's kits, each in an armour layer (docs/ARMOUR_LAYERS.md §5): kit, kg, speed scale,
+		// slides, spare rounds, and stamina drained a tick of sprint.
+		{ "stripped: pistol only", KitV2(PrimaryBuild.None, Rig.Empty, BodyArmourTier.Light),
+			6.4, 1.12, true, 0, 48 },
+		{ "default", Loadout.DefaultKit, 14.2, 1.00, true, 150, 70 },
+		{ "rifleman", KitV2(PrimaryBuild.Default, Rig.Of(P, P, P, P, G, G, M, M), BodyArmourTier.Light),
+			13.3, 1.018, true, 120, 67 },
 		{ "marksman", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver308, PrimaryBuild.BarrelMarksman,
 				PrimaryBuild.StockStandard, PrimaryBuild.OpticSniper, PrimaryBuild.MagazineStandard, FireMode.Semi),
-			Rig.Of(P, P, P, P, P, G, M, M), BodyArmourTier.Light, BodyArmourTier.None, ArmourModules.Neck),
-			13.54, 0.9532, true, 50 },
+			Rig.Of(P, P, P, P, P, G, M, M), BodyArmourTier.Light), 15.94, 0.9652, true, 50, 75 },
 		{ "breacher", KitV2(PrimaryBuild.Pump(PrimaryBuild.Receiver12Gauge, PrimaryBuild.BarrelCompact,
 				PrimaryBuild.StockPistolGrip, PrimaryBuild.TubeShort), Rig.Of(P, P, P, P, G, G, G, G, M, M),
-			BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Arms | ArmourModules.Groin),
-			17.816, 0.8677, true, 24 },
+			BodyArmourTier.Heavy), 26.416, 0.7557, false, 24, 149 },
 		{ "anti-armour", KitV2(PrimaryBuild.Pump(PrimaryBuild.ReceiverHesh, PrimaryBuild.BarrelStandard,
-				PrimaryBuild.StockFull, PrimaryBuild.TubeFull), Rig.Of(P, P, P, E, G, G, M, M), BodyArmourTier.Light,
-			BodyArmourTier.Medium), 20.35, 0.817, true, 6 },
+				PrimaryBuild.StockFull, PrimaryBuild.TubeFull), Rig.Of(P, P, P, E, G, G, M, M), BodyArmourTier.Medium),
+			24.15, 0.801, true, 6, 113 },
 		{ "automatic rifle, two drums", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard,
 				PrimaryBuild.StockStandard, PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum),
-			Rig.Of(P, P, P, P, M, M, G, G), BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Neck),
-			24.6, 0.732, false, 400 },
+			Rig.Of(P, P, P, P, M, M, G, G), BodyArmourTier.Medium), 27.8, 0.728, false, 400, 127 },
 		{ "juggernaut", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver308, PrimaryBuild.BarrelStandard,
 				PrimaryBuild.StockStandard, PrimaryBuild.OpticMedium, PrimaryBuild.MagazineExtended),
-			Rig.Of(P, P, P, P, P, P, G, G, M, M), BodyArmourTier.Heavy, BodyArmourTier.Heavy, ArmourModules.All),
-			33.8, 0.70, false, 120 },
+			Rig.Of(P, P, P, P, P, P, G, G, M, M), BodyArmourTier.Heavy), 33.8, 0.70, false, 120, 196 },
 		{ "anti-materiel", KitV2(PrimaryBuild.Rifle(PrimaryBuild.Receiver50, PrimaryBuild.BarrelMarksman,
 				PrimaryBuild.StockStandard, PrimaryBuild.OpticSniper, PrimaryBuild.MagazineStandard),
-			Rig.Of(P, P, P, P, P, P, G, G, M, M), BodyArmourTier.Light, BodyArmourTier.Light),
-			23.18, 0.7604, true, 30 },
+			Rig.Of(P, P, P, P, P, P, G, G, M, M), BodyArmourTier.Light), 23.18, 0.8204, true, 30, 95 },
 	};
 
+	/// <summary>
+	/// The weight line, then the layer (docs/ARMOUR_LAYERS.md §4.1): a kit slides when its sprint —
+	/// the authored 8 m/s × the speed scale × the layer's sprint factor — is over the slide's 6 m/s.
+	/// </summary>
 	[Theory]
 	[MemberData(nameof(KitTable))]
 	public void TheWeightAndSpeedTableHolds(string name, LoadoutSelection kit, double kg, double scale, bool slides,
-		int spare)
+		int spare, int drain)
 	{
 		Assert.True(Loadout.IsValid(kit, Parts), name);
 		float weight = Loadout.WeightKg(kit, Parts);
 		float speed = Loadout.SpeedScale(weight, Loadout.ReferenceKg(Parts));
+		Mobility mobility = Loadout.MobilityOf(kit, Parts, Loadout.ReferenceEquipmentKg(Parts));
 		Assert.Equal(kg, weight, 0.005);
 		Assert.Equal(scale, speed, 0.001);
-		Assert.Equal(slides, SprintSpeed * speed > SlideMinSpeed);
+		Assert.Equal(slides, SprintSpeed * speed * mobility.SprintFactor > SlideMinSpeed);
 		Assert.Equal(spare, Loadout.PrimaryReserve(kit, Parts));
+		Assert.Equal(drain, mobility.StaminaDrain);
 	}
 
+	/// <summary>
+	/// The default kit wears the light layer (docs/ARMOUR_LAYERS.md §2) — a standard helmet and a
+	/// light vest — so it is 14.2 kg, of which 9.8 kg is equipment: the speed line's reference and
+	/// the stamina drain's.
+	/// </summary>
 	[Fact]
-	public void TheDefaultKit_Is112Kilograms_AndExactlyTheSpeedReference()
+	public void TheDefaultKit_Is142Kilograms_InTheLightLayer_AndExactlyTheSpeedReference()
 	{
 		LoadoutSelection kit = Loadout.DefaultKit;
 		Assert.True(Loadout.IsValid(kit, Parts));
 		Assert.Equal(PrimaryBuild.Default, kit.Build);
 		Assert.Equal(BodyArmourTier.Light, kit.Helmet);
-		Assert.Equal(BodyArmourTier.None, kit.Armour);
+		Assert.Equal(BodyArmourTier.Light, kit.Armour);
 		Assert.Equal(ArmourModules.None, kit.Modules);
 		Assert.Equal(Rig.Default, kit.Rig);
+		Assert.Equal(ArmourLayers.Default, ArmourLayers.LayerOf(kit));
 
-		Assert.Equal(11.2f, Loadout.ReferenceKg(Parts), 4);
+		Assert.Equal(14.2f, Loadout.ReferenceKg(Parts), 4);
+		Assert.Equal(9.8f, Loadout.ReferenceEquipmentKg(Parts), 4);
+		Assert.Equal(Mobility.Default, Loadout.MobilityOf(kit, Parts, Loadout.ReferenceEquipmentKg(Parts)));
 		Assert.Equal(1f, Loadout.SpeedScale(Loadout.WeightKg(kit, Parts), Loadout.ReferenceKg(Parts)));
 		Assert.Equal(WalkSpeed, WalkSpeed * Loadout.SpeedScale(Loadout.WeightKg(kit, Parts), Loadout.ReferenceKg(Parts)));
 
@@ -455,11 +474,11 @@ public class LoadoutTests
 	}
 
 	[Fact]
-	public void TheSpeedLine_KeepsItsSlope_AndReachesTheFloorAt262Kilograms()
+	public void TheSpeedLine_KeepsItsSlope_AndReachesTheFloorAt292Kilograms()
 	{
 		float reference = Loadout.ReferenceKg(Parts);
-		Assert.Equal(0.70f, Loadout.SpeedScale(26.2f, reference), 4);
-		Assert.True(Loadout.SpeedScale(26.0f, reference) > Loadout.MinSpeedScale);
+		Assert.Equal(0.70f, Loadout.SpeedScale(29.2f, reference), 4);
+		Assert.True(Loadout.SpeedScale(29.0f, reference) > Loadout.MinSpeedScale);
 		Assert.Equal(Loadout.MinSpeedScale, Loadout.SpeedScale(40f, reference));
 		Assert.Equal(0.98f, Loadout.SpeedScale(reference + 1f, reference), 4);
 		Assert.Equal(Loadout.MaxSpeedScale, Loadout.SpeedScale(Loadout.BaseKitWeightKg, reference));
@@ -473,11 +492,22 @@ public class LoadoutTests
 			Parts);
 		Assert.Equal(Loadout.BaseKitWeightKg, baseKit);
 
-		// The build 3.6, five magazines 2.5, two pistol magazines 0.5, three grenades 1.2, a helmet 1.4.
-		Assert.Equal(2f + 3.6f + 2.5f + 0.5f + 1.2f + 1.4f, Loadout.WeightKg(kit, Parts), 4);
+		// The build 3.6, five magazines 2.5, two pistol magazines 0.5, three grenades 1.2: the
+		// equipment. The light layer's standard helmet 1.4 and light vest 3.0: the armour.
+		Assert.Equal(2f + 3.6f + 2.5f + 0.5f + 1.2f, Loadout.EquipmentKg(kit, Parts), 4);
+		Assert.Equal(2f + 3.6f + 2.5f + 0.5f + 1.2f + 1.4f + 3.0f, Loadout.WeightKg(kit, Parts), 4);
 
 		kit.Rig[Rig.W6] = RigItem.Grenade;
-		Assert.Equal(11.2f - 0.25f + 0.4f, Loadout.WeightKg(kit, Parts), 4);
+		Assert.Equal(14.2f - 0.25f + 0.4f, Loadout.WeightKg(kit, Parts), 4);
+		Assert.Equal(9.8f - 0.25f + 0.4f, Loadout.EquipmentKg(kit, Parts), 4);
+
+		// A layer adds its pieces to the weight and nothing to the equipment.
+		foreach (BodyArmourTier layer in ArmourLayers.All)
+		{
+			LoadoutSelection worn = ArmourLayers.Wear(Loadout.DefaultKit, layer);
+			Assert.Equal(9.8f, Loadout.EquipmentKg(worn, Parts), 4);
+			Assert.Equal(9.8f + ArmourLayers.WeightKg(layer), Loadout.WeightKg(worn, Parts), 4);
+		}
 	}
 
 	[Fact]
@@ -535,14 +565,53 @@ public class LoadoutTests
 		kit.Rig = Rig.Of(G, G, G, G, G, P, P, M, M, M);
 		Assert.False(Loadout.IsValid(kit, Parts));
 
+		// A vest that is not a layer is the default layer, worn whole (docs/ARMOUR_LAYERS.md §2).
 		LoadoutSelection sane = Loadout.Sanitize(kit, Parts);
 		Assert.True(Loadout.IsValid(sane, Parts));
 		Assert.Equal(PrimaryBuild.Default.Optic, sane.Build.Optic);
-		Assert.Equal(BodyArmourTier.None, sane.Helmet);
-		Assert.Equal(BodyArmourTier.None, sane.Armour);
-		Assert.Equal(ArmourModules.All, sane.Modules);
+		Assert.Equal(BodyArmourTier.Light, sane.Helmet);
+		Assert.Equal(BodyArmourTier.Light, sane.Armour);
+		Assert.Equal(ArmourModules.None, sane.Modules);
 		Assert.Equal(Rig.Of(G, G, G, G, E, P, P, M, M, M), sane.Rig);
 		Assert.Equal(Loadout.DefaultKit, Loadout.Sanitize(Loadout.DefaultKit, Parts));
+	}
+
+	/// <summary>
+	/// A kit's armour is exactly one layer (docs/ARMOUR_LAYERS.md §2): the validator refuses any
+	/// other set of pieces, and sanitizing wears the layer the vest names, whole — the pieces a
+	/// kit written before the layers had are replaced by its vest's layer.
+	/// </summary>
+	[Theory]
+	[InlineData(BodyArmourTier.Light, BodyArmourTier.None, ArmourModules.None, BodyArmourTier.Light)]      // the old default: no vest
+	[InlineData(BodyArmourTier.Light, BodyArmourTier.Medium, ArmourModules.Neck, BodyArmourTier.Medium)]   // a medium vest without its modules
+	[InlineData(BodyArmourTier.None, BodyArmourTier.Heavy, ArmourModules.None, BodyArmourTier.Heavy)]     // a heavy vest without its helmet
+	[InlineData(BodyArmourTier.Heavy, BodyArmourTier.Light, ArmourModules.All, BodyArmourTier.Light)]     // a light vest with everything else
+	[InlineData(BodyArmourTier.None, BodyArmourTier.None, ArmourModules.None, BodyArmourTier.Light)]      // nothing at all
+	public void ArmourThatIsNotALayer_IsRefused_AndSanitizedToItsVestsLayer(BodyArmourTier helmet,
+		BodyArmourTier vest, ArmourModules modules, BodyArmourTier layer)
+	{
+		LoadoutSelection kit = Loadout.DefaultKit;
+		kit.Helmet = helmet;
+		kit.Armour = vest;
+		kit.Modules = modules;
+		Assert.False(Loadout.IsValid(kit, Parts));
+		Assert.Equal(KitRefusal.Invalid, Loadout.Check(kit, Parts));
+
+		LoadoutSelection sane = Loadout.Sanitize(kit, Parts);
+		Assert.Equal(ArmourLayers.Wear(Loadout.DefaultKit, layer), sane);
+		Assert.Equal(KitRefusal.None, Loadout.Check(sane, Parts));
+	}
+
+	[Fact]
+	public void EachLayer_WornWhole_IsAValidKit()
+	{
+		foreach (BodyArmourTier layer in ArmourLayers.All)
+		{
+			LoadoutSelection kit = ArmourLayers.Wear(Loadout.DefaultKit, layer);
+			Assert.True(Loadout.IsValid(kit, Parts), ArmourLayers.NameOf(layer));
+			Assert.Equal(kit, Loadout.Sanitize(kit, Parts));
+			Assert.Equal(layer, ArmourLayers.LayerOf(kit));
+		}
 	}
 
 	[Fact]

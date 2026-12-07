@@ -9,7 +9,7 @@
 
   "seats": [
     { "id": "target", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json",
-      "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "heavy", "vest": "heavy", "modules": ["neck", "arms", "groin", "legs"] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+      "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "heavy", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
     { "id": "chair", "team": "strategist", "policy": "strategist", "step_mul": 6,
       "script": { "repeat": false, "steps": [
         { "ticks": 1740, "commands": [

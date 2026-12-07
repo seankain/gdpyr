@@ -151,8 +151,12 @@ public sealed class PredictionLedger
 		float positionError = (predicted.Position - snapshot.Position).Length();
 		float velocityError = (predicted.Velocity - snapshot.Velocity).Length();
 
+		// The stamina meter is whole numbers stepped alike on both sides, so any difference is
+		// a misprediction (docs/ARMOUR_LAYERS.md §7): left alone it would decide a sprint's start
+		// or end a tick apart from the server's, and the body would follow.
 		if (positionError <= SimConfig.MispredictionThreshold
-			&& velocityError <= SimConfig.VelocityCorrectionThreshold)
+			&& velocityError <= SimConfig.VelocityCorrectionThreshold
+			&& predicted.Stamina == snapshot.Stamina)
 		{
 			return new ReplayDecision(ReplayAction.InSync, positionError: positionError, velocityError: velocityError);
 		}

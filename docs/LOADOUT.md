@@ -6,7 +6,9 @@
 > role kits and `gdpyr-agent-obs-5` this plan's bots' kits (§8) and `gdpyr-agent-obs-4` (§9). What
 > stands of this plan — finite ammunition, one validator, weight and the speed line, the locker's
 > reach, resupply and its lockout, bots that rearm — stands as LOADOUT_V2 builds on it. This document
-> is kept as the record of L0–L8.
+> is kept as the record of L0–L8. Since [`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) a kit's armour is one
+> of three layers (light, medium, heavy), the old form's `armour` names a layer and `none` is
+> refused, and the weight line's reference is the default kit in the light layer, 14.2 kg.
 
 Status: **L0 built and measured, L1–L8 built (§10; L1–L5's listen-host and dedicated-server checks not yet taken, L6's taken headless by a probe and not yet by a person; L7 measured in bot-only rounds, and its bots' dry share is over the 5 % it aimed for; L8's engine-side checks — the suite against `gdpyr-agent-obs-4`, the legacy baseline's re-measure and the PPO smoke run — not yet taken).** Planned from the code at `dd579dd`. Phases
 L0–L8 (§10); decisions L-D1 to L-D15 (§3) are the defaults the plan is written against — flag any

@@ -484,7 +484,7 @@ route, so there is no second behaviour to write.
 | Message | Direction | Transfer | Rate | ~Size |
 |---|---|---|---|---|
 | `Input` (3 frames) | C→S | Unreliable | 60 Hz | ~48 B: 2 B of header — the count, and how far behind the newest frame the client drew the crew vehicles, in quarter ticks ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §5.6) — and 12 B a frame |
-| `PlayerSnapshot` (visible players) | S→C | Unreliable | 30 Hz | 42 B × players (record v3, [`LOADOUT_V2.md`](LOADOUT_V2.md) §10.1) |
+| `PlayerSnapshot` (visible players) | S→C | Unreliable | 30 Hz | 45 B × players (record v4, [`LOADOUT_V2.md`](LOADOUT_V2.md) §10.1, [`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §7) |
 | `UnitSnapshot` (visible units) | S→C | Unreliable | 20 Hz | 5 B + 15 B × units |
 | `ServerSpawnUnit` / `ServerDespawnUnit` | S→C | Reliable | per unit per life | ~24 B / 8 B |
 | `ProjectileSpawn` | S→C | Reliable | per shot | 24 B: the last byte a build's barrel and the buckshot pattern flag ([`LOADOUT_V2.md`](LOADOUT_V2.md) §10.2) |
@@ -536,9 +536,10 @@ Quantize positions to three `int16` at 1 cm resolution (±327 m covers the map) 
 `uint16`. Rough budget at 8 players + 50 visible units, at the rates actually shipped (players
 30 Hz, units 20 Hz):
 
-- Downstream per client: 8 × 42 B × 30 Hz ≈ 10.1 KB/s + (5 + 50 × 15) B × 20 Hz ≈ 15 KB/s ≈
-  **25 KB/s**, plus whatever is being shot. Record v3's ten bytes are 2.4 KB/s of it
-  ([`LOADOUT_V2.md`](LOADOUT_V2.md) D33).
+- Downstream per client: 8 × 45 B × 30 Hz ≈ 10.8 KB/s + (5 + 50 × 15) B × 20 Hz ≈ 15 KB/s ≈
+  **26 KB/s**, plus whatever is being shot. Record v3's ten bytes are 2.4 KB/s of it
+  ([`LOADOUT_V2.md`](LOADOUT_V2.md) D33), and record v4's three for the stamina meter 0.7 KB/s
+  ([`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §7).
 - Upstream per client: ≈ **3 KB/s**.
 
 Comfortable. The unit snapshot is now the larger half, so it is the one to thin first — drop it to
@@ -569,7 +570,11 @@ message of its own.
 [`LOADOUT_V2.md`](LOADOUT_V2.md) LR3 the kit is a build, an armour set and a rig**: the two requests carry
 it whole in six bytes (`KitCodec`: the build 2, the armour tiers 1, the rig 3), the refusals gain
 `bad_build` (8) and `rig_full` (9), and the record is v3, 42 B — LOADOUT_V2.md §10.1 has its layout
-and `KitFlags` its packing; the table below is record v2's, as LOADOUT L1 built it. A kit —
+and `KitFlags` its packing; the table below is record v2's, as LOADOUT L1 built it. **Since
+[`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) the armour is one of three layers and a sprint spends a stamina
+meter**: the record is v4, 45 B — bytes 42–43 the meter (a little-endian `uint16`, 0 to 60 000) and
+the low six bits of byte 44 its rest in ticks (0 to 60) — and a predicted meter that differs from
+the record's in any unit is a misprediction the owning client replays from (ARMOUR_LAYERS.md §7). A kit —
 primary, magazine pouches, grenade pouches, vest: four bytes — is asked for with
 `ClientLockerLoadout` at a locker, which the server answers to the asker alone with
 `ServerKitResult` (taken, or one of `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`,

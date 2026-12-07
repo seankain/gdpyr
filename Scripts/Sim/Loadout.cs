@@ -88,7 +88,10 @@ public static class Loadout
 	/// </summary>
 	public static readonly string[] PrimaryNames = { "none", "dmr", "rifle", "launcher" };
 
-	/// <summary>The vests a kit may name, by <see cref="BodyArmourTier"/>.</summary>
+	/// <summary>
+	/// The vests' tiers by name, by <see cref="BodyArmourTier"/>: how a piece is written. A kit
+	/// names its armour by layer, which is never none (<see cref="ArmourLayers.Names"/>).
+	/// </summary>
 	public static readonly string[] ArmourNames = { "none", "light", "medium", "heavy" };
 
 	private static readonly float[] VestWeightsKg = { 0f, 3f, 6f, 10f };
@@ -241,18 +244,16 @@ public static class Loadout
 	public const int DefaultPistolMagazines = 2;
 
 	/// <summary>
-	/// The default kit (LR-D10): the default build, a standard helmet, no vest, no modules,
-	/// and the default rig — 11.2 kg, the speed line's reference. The v1 fields and the
+	/// The default kit (LR-D10, docs/ARMOUR_LAYERS.md §2): the default build, the light armour
+	/// layer — a standard helmet and a light vest — and the default rig: 14.2 kg, the speed
+	/// line's reference, of which 9.8 kg is equipment, the stamina drain's. The v1 fields and the
 	/// melee and sidearm ids are left at zero: they are the catalog's, which this does not know.
 	/// </summary>
-	public static LoadoutSelection DefaultKit => new()
+	public static LoadoutSelection DefaultKit => ArmourLayers.Wear(new LoadoutSelection
 	{
 		Build = PrimaryBuild.Default,
-		Helmet = BodyArmourTier.Light,
-		Armour = BodyArmourTier.None,
-		Modules = ArmourModules.None,
 		Rig = Rig.Default,
-	};
+	}, ArmourLayers.Default);
 
 	/// <summary>The armour a kit puts on at a spawn: every piece full.</summary>
 	public static ArmourSet ArmourOf(in LoadoutSelection kit) => ArmourSet.Full(kit.Helmet, kit.Armour, kit.Modules);
@@ -260,9 +261,10 @@ public static class Loadout
 	/// <summary>
 	/// Why a kit's v2 choices cannot be worn, or none (docs/LOADOUT_V2.md §5.2, LR-D21): a build
 	/// <see cref="PrimaryBuild.IsValid"/> refuses is <see cref="KitRefusal.BadBuild"/>; a rig that
-	/// does not fit it <see cref="KitRefusal.RigFull"/>; a helmet or vest tier with no piece, or
-	/// a module bit no module has, <see cref="KitRefusal.Invalid"/>. The one validator a
-	/// person's screen, a bot and an agent are all held to.
+	/// does not fit it <see cref="KitRefusal.RigFull"/>; armour that is not exactly one of the
+	/// three layers (<see cref="ArmourLayers.IsWorn"/>, docs/ARMOUR_LAYERS.md §2) — no vest, a
+	/// helmet or a module the layer does not wear — <see cref="KitRefusal.Invalid"/>. The one
+	/// validator a person's screen, a bot and an agent are all held to.
 	/// </summary>
 	public static KitRefusal Check(in LoadoutSelection kit, PrimaryParts parts)
 	{
@@ -276,31 +278,26 @@ public static class Loadout
 			return KitRefusal.RigFull;
 		}
 
-		return BodyArmour.HasPiece(HitRegion.Head, kit.Helmet) && BodyArmour.HasPiece(HitRegion.Torso, kit.Armour)
-			&& (kit.Modules & ~ArmourModules.All) == 0
-			? KitRefusal.None
-			: KitRefusal.Invalid;
+		return ArmourLayers.IsWorn(kit) ? KitRefusal.None : KitRefusal.Invalid;
 	}
 
 	/// <summary>
 	/// A kit in the old form — a primary, so many magazines and grenades, a vest — as a v2 kit
 	/// (docs/LOADOUT_V2.md §9): <paramref name="build"/> for the primary, the magazines,
 	/// grenades and the default kit's two pistol magazines laid on the rig in that order
-	/// (<see cref="Rig.Of"/>), the default kit's standard helmet, the vest, and no modules.
-	/// The old default kit — the rifle, five magazines, three grenades, no vest — is
-	/// <see cref="DefaultKit"/>. What the console, the agent's old <c>loadout</c> form, the
-	/// bots' role kits and the old panel ask in, until their v2 forms (LR6, LR9).
+	/// (<see cref="Rig.Of"/>), and the armour layer the vest names (docs/ARMOUR_LAYERS.md §6) —
+	/// the default, light, for no vest. What the console, the agent's old <c>loadout</c> form,
+	/// the bots' role kits and the old panel ask in, until their v2 forms (LR6, LR9).
 	/// </summary>
-	public static LoadoutSelection FromV1(in LoadoutSelection v1, in PrimaryBuild build) => new()
-	{
-		Melee = v1.Melee,
-		Sidearm = v1.Sidearm,
-		Build = build,
-		Helmet = BodyArmourTier.Light,
-		Armour = v1.Armour,
-		Modules = ArmourModules.None,
-		Rig = Rig.Of(build.HasPrimary ? v1.Magazines : 0, v1.Grenades, DefaultPistolMagazines, build.HasDrum),
-	};
+	public static LoadoutSelection FromV1(in LoadoutSelection v1, in PrimaryBuild build) => ArmourLayers.Wear(
+		new LoadoutSelection
+		{
+			Melee = v1.Melee,
+			Sidearm = v1.Sidearm,
+			Build = build,
+			Rig = Rig.Of(build.HasPrimary ? v1.Magazines : 0, v1.Grenades, DefaultPistolMagazines, build.HasDrum),
+		},
+		ArmourLayers.LayerOf(v1));
 
 	/// <summary>
 	/// What the primary is after a kit is taken at a locker (LR-D22): the same receiver with
@@ -372,50 +369,57 @@ public static class Loadout
 		return kept;
 	}
 
-	/// <summary>Whether a kit's v2 choices can be worn: the build valid, the rig fitting it, each armour tier a piece its region has.</summary>
+	/// <summary>Whether a kit's v2 choices can be worn: the build valid, the rig fitting it, the armour one of the three layers.</summary>
 	public static bool IsValid(in LoadoutSelection kit, PrimaryParts parts) =>
-		PrimaryBuild.IsValid(kit.Build, parts) && Rig.Fits(kit.Rig, kit.Build)
-		&& BodyArmour.HasPiece(HitRegion.Head, kit.Helmet) && BodyArmour.HasPiece(HitRegion.Torso, kit.Armour)
-		&& (kit.Modules & ~ArmourModules.All) == 0;
+		PrimaryBuild.IsValid(kit.Build, parts) && Rig.Fits(kit.Rig, kit.Build) && ArmourLayers.IsWorn(kit);
 
 	/// <summary>
 	/// A kit's v2 choices trimmed to ones that can be worn: the build sanitized, the rig
-	/// trimmed to fit it (<see cref="Rig.Sanitize"/>), a helmet or vest tier without a piece
-	/// none, unknown module bits dropped. The v1 fields are left as they are.
+	/// trimmed to fit it (<see cref="Rig.Sanitize"/>), and the armour the layer its vest names —
+	/// the light layer for no vest (<see cref="ArmourLayers.LayerOf(in LoadoutSelection)"/>),
+	/// with that layer's helmet and modules whatever the kit had. The v1 fields are left as they are.
 	/// </summary>
 	public static LoadoutSelection Sanitize(LoadoutSelection kit, PrimaryParts parts)
 	{
 		kit.Build = PrimaryBuild.Sanitize(kit.Build, parts);
 		kit.Rig = Rig.Sanitize(kit.Rig, kit.Build);
-		if (!BodyArmour.HasPiece(HitRegion.Head, kit.Helmet))
-		{
-			kit.Helmet = BodyArmourTier.None;
-		}
-
-		if (!BodyArmour.HasPiece(HitRegion.Torso, kit.Armour))
-		{
-			kit.Armour = BodyArmourTier.None;
-		}
-
-		kit.Modules &= ArmourModules.All;
-		return kit;
+		return ArmourLayers.Wear(kit, ArmourLayers.LayerOf(kit));
 	}
 
 	/// <summary>
-	/// What a kit weighs [kg] (§4.4): the base kit, the build loaded, each primary spare (a
-	/// magazine, a drum or a shell carrier), each pistol magazine, each grenade, and the
-	/// armour pieces. Where an item sits on the rig does not change it.
+	/// What a kit weighs [kg] (§4.4): its equipment (<see cref="EquipmentKg"/>) and its armour
+	/// pieces. Where an item sits on the rig does not change it.
 	/// </summary>
-	public static float WeightKg(in LoadoutSelection kit, PrimaryParts parts)
+	public static float WeightKg(in LoadoutSelection kit, PrimaryParts parts) =>
+		EquipmentKg(kit, parts) + ArmourOf(kit).WeightKg;
+
+	/// <summary>
+	/// What a kit's equipment weighs [kg] (docs/ARMOUR_LAYERS.md §3.2): everything but the
+	/// armour — the base kit, the build loaded, each primary spare (a magazine, a drum or a shell
+	/// carrier), each pistol magazine and each grenade. What the stamina drain is graded by,
+	/// beside the layer.
+	/// </summary>
+	public static float EquipmentKg(in LoadoutSelection kit, PrimaryParts parts)
 	{
 		PrimaryStats primary = PrimaryBuild.Stats(kit.Build, parts);
 		RigCounts counts = Rig.Counts(kit.Rig, kit.Build);
 		return BaseKitWeightKg + primary.WeightKg + (counts.Primary * primary.Carry.PouchWeightKg)
-			+ (counts.Pistol * PistolMagazineWeightKg) + (counts.Grenades * GrenadeWeightKg) + ArmourOf(kit).WeightKg;
+			+ (counts.Pistol * PistolMagazineWeightKg) + (counts.Grenades * GrenadeWeightKg);
 	}
 
 	/// <summary>The default kit's weight: the speed line's reference (LR-D19), computed so the default kit is exactly 1.</summary>
 	public static float ReferenceKg(PrimaryParts parts) => WeightKg(DefaultKit, parts);
+
+	/// <summary>The default kit's equipment: the stamina drain's reference, computed so the default kit's equipment factor is exactly 1.</summary>
+	public static float ReferenceEquipmentKg(PrimaryParts parts) => EquipmentKg(DefaultKit, parts);
+
+	/// <summary>
+	/// How a kit lets its carrier move beyond the weight line (docs/ARMOUR_LAYERS.md §4): its
+	/// layer's sprint and slide, and the stamina a tick of sprint drains for its layer and its
+	/// equipment against <paramref name="referenceEquipmentKg"/>.
+	/// </summary>
+	public static Mobility MobilityOf(in LoadoutSelection kit, PrimaryParts parts, float referenceEquipmentKg) =>
+		Mobility.Of(ArmourLayers.LayerOf(kit), EquipmentKg(kit, parts), referenceEquipmentKg);
 
 	/// <summary>The primary's spare rounds when full: its spares on the rig × what one holds (LR-D15: a pool).</summary>
 	public static int PrimaryReserve(in LoadoutSelection kit, PrimaryParts parts) =>
@@ -465,10 +469,11 @@ public static class Loadout
 			return false;
 		}
 
-		int tier = Array.IndexOf(ArmourNames, (armour ?? ArmourNames[0]).ToLowerInvariant());
-		if (tier < 0)
+		// The armour is a layer (docs/ARMOUR_LAYERS.md §6): light, medium or heavy. The old
+		// form's "none" is no longer a kit, and is refused rather than read as one.
+		if (!ArmourLayers.TryParse(armour ?? ArmourLayers.NameOf(ArmourLayers.Default), out BodyArmourTier layer))
 		{
-			error = $"armour is {string.Join(", ", ArmourNames)}, not '{armour}'";
+			error = $"armour is {string.Join(", ", ArmourLayers.Names)}, not '{armour}'";
 			return false;
 		}
 
@@ -495,7 +500,7 @@ public static class Loadout
 			Large = choice == 0 ? NoPrimary : largeWeapons[choice - 1],
 			Magazines = (byte)magazines,
 			Grenades = (byte)grenades,
-			Armour = (BodyArmourTier)tier,
+			Armour = layer,
 		};
 		error = null;
 		return true;

@@ -223,10 +223,11 @@ public static class AiDebugText
 
 	/// <summary>
 	/// A ground player's kit and what is left of it, on a line of its own (docs/LOADOUT_V2.md
-	/// §8): the build, the rig's items, the armour set, then what is left —
-	/// <c>kit .308 · marksman · standard stock · sniper · 10 · 5 mags · 1 grenade · 2 pistol mags · standard helmet · no vest · neck collar
-	/// · rounds 10 + 50 · pistol 24 · grenades 1 · helmet 30 · neck collar 20</c>.
-	/// Nothing for anything else.
+	/// §8): the build, the rig's items, the armour layer (docs/ARMOUR_LAYERS.md §2), then what
+	/// is left —
+	/// <c>kit .308 · marksman · standard stock · sniper · 10 · 5 mags · 1 grenade · 2 pistol mags · light armour
+	/// · rounds 10 + 50 · pistol 24 · grenades 1 · helmet 30 · vest 35</c>.
+	/// Pieces that are no layer's are listed one by one. Nothing for anything else.
 	/// </summary>
 	private static void AppendKit(StringBuilder text, AiInspect inspect)
 	{
@@ -262,15 +263,23 @@ public static class AiDebugText
 
 		text.Append(" · ").Append(Many(counts.Grenades, "grenade"));
 		text.Append(" · ").Append(Many(counts.Pistol, "pistol mag"));
-		text.Append(helmet == BodyArmourTier.None ? " · no helmet"
-			: helmet == BodyArmourTier.Heavy ? " · heavy helmet" : " · standard helmet");
 		bool worn = vest > 0 && (int)vest < Loadout.ArmourNames.Length;
-		text.Append(worn ? $" · {Loadout.ArmourNames[(int)vest]} vest" : " · no vest");
-		foreach (HitRegion region in ModuleRegions)
+		bool layered = ArmourLayers.IsLayer(vest) && helmet == ArmourLayers.HelmetOf(vest) && modules == ArmourLayers.ModulesOf(vest);
+		if (layered)
 		{
-			if ((modules & ModuleOf(region)) != 0)
+			text.Append($" · {ArmourLayers.NameOf(vest)} armour");
+		}
+		else
+		{
+			text.Append(helmet == BodyArmourTier.None ? " · no helmet"
+				: helmet == BodyArmourTier.Heavy ? " · heavy helmet" : " · standard helmet");
+			text.Append(worn ? $" · {Loadout.ArmourNames[(int)vest]} vest" : " · no vest");
+			foreach (HitRegion region in ModuleRegions)
 			{
-				text.Append(" · ").Append(LockerSupply.PieceName(region));
+				if ((modules & ModuleOf(region)) != 0)
+				{
+					text.Append(" · ").Append(LockerSupply.PieceName(region));
+				}
 			}
 		}
 

@@ -1,13 +1,13 @@
 {
-  "name": "a still seat shot by a rifleman at chest, head and leg height takes each in its region, the head at 2.15 times the round",
+  "name": "a still seat in light armour shot by a rifleman at chest, head and leg height takes each in its region, the head at 2.15 times the round: the vest takes 7 of 20, the helmet 22 of 43, the bare thigh nothing",
   "seeds": [6, 7],
   "duration_ticks": 600,
   "warmup_ticks": 60,
   "roster": { "ground": 2, "strategists": 0 },
 
   "seats": [
-    { "id": "rifleman", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/regions_chest_head_legs.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
-    { "id": "target", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+    { "id": "rifleman", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/regions_chest_head_legs.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "target", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
   ],
 
   "spawns": [
@@ -23,10 +23,12 @@
     { "metric": "events.damage[victim=@target,region=5].count", "op": "==", "value": 1 },
     { "metric": "events.damage[victim=@target].region.first", "op": "==", "value": 2 },
     { "metric": "events.damage[victim=@target].region.last", "op": "==", "value": 5 },
-    { "metric": "events.damage[victim=@target,region=2].amount.max", "op": "==", "value": 20 },
-    { "metric": "events.damage[victim=@target,region=0].amount.max", "op": "==", "value": 43, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@target,region=2].amount.max", "op": "==", "value": 13 },
+    { "metric": "events.damage[victim=@target,region=2].absorbed.max", "op": "==", "value": 7 },
+    { "metric": "events.damage[victim=@target,region=0].amount.max", "op": "==", "value": 21, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@target,region=0].absorbed.max", "op": "==", "value": 22, "tolerance": 0.01 },
     { "metric": "events.damage[victim=@target,region=5].amount.max", "op": "==", "value": 20 },
-    { "metric": "events.damage[victim=@target].absorbed.max", "op": "==", "value": 0 },
+    { "metric": "events.damage[victim=@target,region=5].absorbed.max", "op": "==", "value": 0 },
     { "metric": "events.damage[victim=@target].penetration.max", "op": "==", "value": 1 },
     { "metric": "observation.target.self.alive.min", "op": "==", "value": 1 }
   ]

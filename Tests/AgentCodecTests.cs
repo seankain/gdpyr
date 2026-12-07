@@ -235,11 +235,11 @@ public class AgentCodecTests
 	{
 		Assert.True(AgentJson.TryReadKit(Json("{}"), out string primary, out int magazines, out int grenades,
 			out string armour, out _));
-		Assert.Equal(("rifle", 5, 3, "none"), (primary, magazines, grenades, armour));
+		Assert.Equal(("rifle", 5, 3, "light"), (primary, magazines, grenades, armour));
 
 		Assert.True(AgentJson.TryReadKit(Json("""{"magazines":0,"grenades":0}"""), out primary, out magazines,
 			out grenades, out armour, out _));
-		Assert.Equal(("rifle", 0, 0, "none"), (primary, magazines, grenades, armour));
+		Assert.Equal(("rifle", 0, 0, "light"), (primary, magazines, grenades, armour));
 
 		Assert.True(AgentJson.TryReadKit(Json("""{"primary":"launcher","magazines":3,"grenades":2,"armour":"medium"}"""),
 			out primary, out magazines, out grenades, out armour, out _));
@@ -276,5 +276,31 @@ public class AgentCodecTests
 		Assert.True(AgentJson.TryReadKit(root.GetProperty("kit"), out string primary, out int magazines,
 			out int grenades, out string armour, out _));
 		Assert.Equal(("dmr", 4, 1, "heavy"), (primary, magazines, grenades, armour));
+	}
+
+	/// <summary>
+	/// The client's kit left as it is, is the server's default kit (docs/ARMOUR_LAYERS.md §6): the
+	/// light layer, which the server takes, not the old form's no vest, which it refuses.
+	/// </summary>
+	[Fact]
+	public void TheClientsDefaultKit_IsTheServersDefaultKit()
+	{
+		var buffer = new System.Buffers.ArrayBufferWriter<byte>(128);
+		using (var writer = new System.Text.Json.Utf8JsonWriter(buffer))
+		{
+			writer.WriteStartObject();
+			Gdpyr.AgentClient.GdpyrConnection.WriteKit(writer, new Gdpyr.AgentClient.GdpyrKit());
+			writer.WriteEndObject();
+		}
+
+		System.Text.Json.JsonElement root = System.Text.Json.JsonDocument.Parse(buffer.WrittenMemory).RootElement;
+		Assert.True(AgentJson.TryReadKit(root.GetProperty("kit"), out string primary, out int magazines,
+			out int grenades, out string armour, out _));
+		Assert.Equal(("rifle", 5, 3, "light"), (primary, magazines, grenades, armour));
+		Assert.True(Loadout.TryParse(primary, magazines, grenades, armour, new byte[] { 2, 3, 4 }, out LoadoutSelection kit,
+			out string error), error);
+		Assert.Equal(ArmourLayers.Default, kit.Armour);
+		Assert.False(Loadout.TryParse(primary, magazines, grenades, "none", new byte[] { 2, 3, 4 }, out _, out error));
+		Assert.Contains("armour", error);
 	}
 }

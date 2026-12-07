@@ -450,7 +450,9 @@ public sealed partial class BotPilot
 			useDown: tapUse && BotBrain.UseDown(tick, _tapSinceTick),
 			kickPitch: kickPitch,
 			kickYaw: kickYaw,
-			burstPause: burstPause);
+			burstPause: burstPause,
+			stamina: character.Stamina.Fraction,
+			sprinting: character.IsSprinting);
 
 		// Standing in its spot behind cover it means to stay put, target or no: a bot that
 		// counted as wanting to move there was "stuck" every half second, and jumped —

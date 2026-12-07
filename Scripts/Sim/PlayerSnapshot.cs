@@ -3,8 +3,8 @@ using Godot;
 namespace Gdpyr.Sim;
 
 /// <summary>
-/// One player's authoritative state at a server tick (docs/NETCODE.md §7), record v3
-/// (docs/LOADOUT_V2.md §10.1).
+/// One player's authoritative state at a server tick (docs/NETCODE.md §7), record v4
+/// (docs/LOADOUT_V2.md §10.1, docs/ARMOUR_LAYERS.md §7).
 ///
 /// <see cref="LastInputTick"/> is the acknowledgement the whole prediction scheme
 /// turns on: it tells the owning client which of its inputs this state already
@@ -14,10 +14,11 @@ public struct PlayerSnapshot
 {
 	/// <summary>
 	/// Bytes on the wire: 4 + 6 + 6 + 2 + 2 + 4 + 1 + 1 + 1 + 1 + 1 for the body and the
-	/// weapon byte, and since record v3 (LR-D20) 13 for the kit (<see cref="KitFlags"/>): the
-	/// build 2, the spare rounds and grenades 3, the armour tiers 1 and points 4, the rig 3.
+	/// weapon byte; since record v3 (LR-D20) 13 for the kit (<see cref="KitFlags"/>): the
+	/// build 2, the spare rounds and grenades 3, the armour tiers 1 and points 4, the rig 3;
+	/// and since record v4 3 for the stamina meter: what is left 2 and its rest 1.
 	/// </summary>
-	public const int SizeBytes = 42;
+	public const int SizeBytes = 45;
 
 	public int PeerId;
 	public Vector3 Position;
@@ -75,6 +76,13 @@ public struct PlayerSnapshot
 	/// <summary>The chest rig's ten slots (LR-D11), as taken; what of it is spent the counts above say.</summary>
 	public Rig Rig;
 
+	/// <summary>
+	/// The stamina meter and its rest (docs/ARMOUR_LAYERS.md §3), whole: part of the character's
+	/// simulated state, which the owning client predicts and is corrected to, and what its HUD
+	/// draws. Everyone else's is carried too, as the rest of the record is.
+	/// </summary>
+	public StaminaState Stamina;
+
 	public readonly bool IsAlive => Health > 0;
 
 	public readonly int EquippedSlot => Sim.WeaponFlags.Slot(WeaponFlags);
@@ -89,5 +97,6 @@ public struct PlayerSnapshot
 		Yaw = Yaw,
 		Pitch = Pitch,
 		StateId = StateId,
+		Stamina = Stamina,
 	};
 }

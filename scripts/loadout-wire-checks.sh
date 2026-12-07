@@ -5,7 +5,7 @@
 # through tools/EngineChecks/LoadoutWireChecks.cs on a copy of the tree with that file added as an
 # autoload. The client asks for a kit by the widened request and plays a minute; host and client
 # must agree on the reserves, the grenades, the speed and the rig at every input tick both hold.
-# The host records the minute into a demo (version 8), which a third process plays back.
+# The host records the minute into a demo (version 9), which a third process plays back.
 #
 #   ./scripts/loadout-wire-checks.sh            # prints [checks] lines; exit = parts that failed
 #   KEEP=1 ./scripts/loadout-wire-checks.sh     # keep the copy and its logs

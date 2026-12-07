@@ -29,15 +29,15 @@ namespace Gdpyr.EngineChecks;
 /// standard helmet, a light vest and the neck collar — through the widened next-spawn request.
 /// Then plays a minute: bursts and reloads of the drum, the pistol emptied and reloaded from
 /// its magazines, a grenade, walking and sprinting. Every tick it writes what it predicts —
-/// the input tick, both reserves, the grenades, the kit's speed scale, the body's, the rig and
-/// the build — to <c>client.csv</c>.</item>
+/// the input tick, both reserves, the grenades, the kit's speed scale, the body's, the rig, the
+/// build, the magazine and the stamina meter (docs/ARMOUR_LAYERS.md §7) — to <c>client.csv</c>.</item>
 /// <item><c>host</c>: the server. Checks the request arrived whole, equips it as a spawn would,
 /// and every tick writes the same for the client's player, against the input tick it has
 /// consumed, to <c>host.csv</c>. When the client is done, compares the two by input tick. The
-/// minute is recorded into a demo, version 8, which a copy with its version byte set to 7
+/// minute is recorded into a demo, version 9, which a copy with its version byte set to 8
 /// does not open, saying why.</item>
 /// <item><c>playback</c>: <c>--playdemo</c> of that demo. The journal re-simulates the client's
-/// walk at the speed its v3 record's kit allows, every keyframe.</item>
+/// walk at the speed its v4 record's kit allows, every keyframe.</item>
 /// </list>
 ///
 /// One line per fact, <c>PASS</c> or <c>FAIL</c>, and <c>[checks] measured …</c> lines; each
@@ -61,7 +61,10 @@ public partial class LoadoutWireChecks : Node
 	private StreamWriter _log;
 	private int _watched;
 
-	/// <summary>The kit the client asks for (docs/LOADOUT_V2.md §4.3): what the record has to carry whole.</summary>
+	/// <summary>
+	/// The kit the client asks for (docs/LOADOUT_V2.md §4.3): what the record has to carry whole.
+	/// Its armour is the medium layer (docs/ARMOUR_LAYERS.md §2), which has pieces in five regions.
+	/// </summary>
 	internal static LoadoutSelection AskedKit()
 	{
 		var rig = Rig.Of(2, 0, 0, drums: true);
@@ -71,15 +74,12 @@ public partial class LoadoutWireChecks : Node
 		rig[Rig.W4] = RigItem.Pistol;
 		rig[Rig.W5] = RigItem.Grenade;
 		rig[Rig.W6] = RigItem.Grenade;
-		return new LoadoutSelection
+		return ArmourLayers.Wear(new LoadoutSelection
 		{
 			Build = PrimaryBuild.Rifle(PrimaryBuild.Receiver556, PrimaryBuild.BarrelStandard, PrimaryBuild.StockStandard,
 				PrimaryBuild.OpticReflex, PrimaryBuild.MagazineDrum, FireMode.Auto),
-			Helmet = BodyArmourTier.Light,
-			Armour = BodyArmourTier.Light,
-			Modules = ArmourModules.Neck,
 			Rig = rig,
-		};
+		}, BodyArmourTier.Medium);
 	}
 
 	public override void _Ready()
@@ -228,7 +228,7 @@ public partial class LoadoutWireChecks : Node
 	/// <summary>
 	/// One line of what this process holds for the watched player after this tick: the input
 	/// tick it stands for, the primary's and the pistol's spare rounds, the grenades, the kit's
-	/// speed scale and the body's, the rig and the build.
+	/// speed scale and the body's, the rig, the build, the magazine and the stamina meter.
 	/// </summary>
 	private void Sample()
 	{
@@ -249,7 +249,8 @@ public partial class LoadoutWireChecks : Node
 			F(combat.Character.MoveSpeedScale, "0.0000"),
 			combat.Loadout.Rig.Bits.ToString(CultureInfo.InvariantCulture),
 			KitFlags.PackBuildWithPlatform(combat.Loadout.Build).ToString(CultureInfo.InvariantCulture),
-			primary.Ammo.ToString(CultureInfo.InvariantCulture)));
+			primary.Ammo.ToString(CultureInfo.InvariantCulture),
+			combat.Character.Stamina.Amount.ToString(CultureInfo.InvariantCulture)));
 	}
 
 	private void StartLog(string name)
@@ -294,14 +295,19 @@ public partial class LoadoutWireChecks : Node
 			yield return true;
 		}
 
-		Fact(!_timedOut, $"the record v3 says the kit: {WeaponCatalog.Describe(local.Loadout)}");
+		Fact(!_timedOut, $"the record v4 says the kit: {WeaponCatalog.Describe(local.Loadout)}");
 		Fact(local.Weapons[SimConfig.LargeSlot].Reserve == 400 && local.Weapons[SimConfig.LargeSlot].Ammo == 200,
 			$"two drums spare and one loaded: {local.Weapons[SimConfig.LargeSlot].Ammo} + {local.Weapons[SimConfig.LargeSlot].Reserve}");
 		Fact(local.Weapons[SimConfig.SidearmSlot].Reserve == 48, $"four pistol magazines spare: {local.Weapons[SimConfig.SidearmSlot].Reserve}");
 		Fact(local.Grenades.Count == 2, $"two grenades: {local.Grenades.Count}");
-		Fact(local.Armour.Helmet.Tier == BodyArmourTier.Light && local.Armour.Vest.Tier == BodyArmourTier.Light
-			&& local.Armour.Neck.Points == 20 && local.Armour.Legs.Tier == BodyArmourTier.None,
-			$"a standard helmet, a light vest and the collar, full: {local.Armour.Helmet.Points}, {local.Armour.Vest.Points}, {local.Armour.Neck.Points}");
+		Fact(local.Armour.Helmet.Tier == BodyArmourTier.Light && local.Armour.Vest.Tier == BodyArmourTier.Medium
+			&& local.Armour.Vest.Points == 60 && local.Armour.Neck.Points == 20 && local.Armour.Groin.Points == 20
+			&& local.Armour.Legs.Points == 40 && local.Armour.Arms.Tier == BodyArmourTier.None,
+			$"the medium layer — a standard helmet, a medium vest, the collar, the groin plate and the thigh guards — full: "
+			+ $"{local.Armour.Helmet.Points}, {local.Armour.Vest.Points}, {local.Armour.Neck.Points}, {local.Armour.Groin.Points}, {local.Armour.Legs.Points}");
+		Mobility expectedMobility = WeaponCatalog.MobilityOf(asked);
+		Fact(local.Mobility == expectedMobility && local.Mobility.Layer == BodyArmourTier.Medium,
+			$"the medium layer's sprint and stamina drain: {local.Mobility} (expected {expectedMobility})");
 		float expectedScale = Loadout.SpeedScale(Loadout.WeightKg(asked, WeaponCatalog.Parts), WeaponCatalog.ReferenceWeightKg);
 		Fact(Mathf.IsEqualApprox(local.LoadScale, expectedScale) && local.LoadScale < 1f,
 			$"the speed its v2 weight allows: {F(local.LoadKg, "0.00")} kg, {F(local.LoadScale)} (expected {F(expectedScale)})");
@@ -355,7 +361,12 @@ public partial class LoadoutWireChecks : Node
 		foreach (bool _ in Tap("weapon_large")) yield return true;
 		foreach (bool _ in Wait(Second)) yield return true;
 		foreach (bool _ in Hold("fire", 2 * Second)) yield return true;
+
+		// Walking first: a sprint starts on a press the walking state sees, and from standing
+		// the first tick of a walk is still the idle state's. Held to the end of the minute, the
+		// sprint empties the stamina meter and ends there (docs/ARMOUR_LAYERS.md §3.1).
 		Input.ActionPress("move_forward");
+		foreach (bool _ in Wait(Second / 4)) yield return true;
 		Input.ActionPress("sprint");
 		while (Engine.GetPhysicsFrames() - start < PlayTicks)
 		{
@@ -425,9 +436,9 @@ public partial class LoadoutWireChecks : Node
 	}
 
 	/// <summary>
-	/// The demo the minute went into: version 8, player records 42 bytes; the same bytes with
-	/// the version 7 do not open, saying why (D34 (a)). Leaves the peer and the speed its kit
-	/// allows for the playback.
+	/// The demo the minute went into: version 9, player records 45 bytes (docs/ARMOUR_LAYERS.md
+	/// §7); the same bytes with the version 8 do not open, saying why (D34 (a)). Leaves the peer
+	/// and the speed its kit allows for the playback.
 	/// </summary>
 	private void RecordedDemo(PlayerCombat player)
 	{
@@ -439,19 +450,19 @@ public partial class LoadoutWireChecks : Node
 			read = stream != null && DemoSummary.TryRead(stream, out summary, out error);
 		}
 
-		Fact(read && summary.Header.Version == 8 && DemoFormat.Version == 8 && summary.PlayerSnapshots > 0,
-			$"the minute is a version-8 demo ({(read ? $"version {summary.Header.Version}, {summary.PlayerSnapshots} player records" : error)})");
+		Fact(read && summary.Header.Version == 9 && DemoFormat.Version == 9 && summary.PlayerSnapshots > 0,
+			$"the minute is a version-9 demo ({(read ? $"version {summary.Header.Version}, {summary.PlayerSnapshots} player records" : error)})");
 
 		byte[] bytes = file == null ? Array.Empty<byte>() : File.ReadAllBytes(file);
 		if (bytes.Length > DemoFormat.MagicBytes)
 		{
-			bytes[DemoFormat.MagicBytes] = 7;
+			bytes[DemoFormat.MagicBytes] = 8;
 		}
 
 		using var old = new MemoryStream(bytes);
 		bool opened = DemoReader.TryOpen(old, out DemoReader reader, out string reason);
 		reader?.Dispose();
-		Fact(!opened && reason == "demo format version 7; this build reads 8", $"a version-7 demo is refused: {reason}");
+		Fact(!opened && reason == "demo format version 8; this build reads 9", $"a version-8 demo is refused: {reason}");
 
 		Mark("demo", string.Join(",", _watched.ToString(CultureInfo.InvariantCulture),
 			player.LoadScale.ToString("R", CultureInfo.InvariantCulture)));
@@ -522,7 +533,8 @@ public partial class LoadoutWireChecks : Node
 		Measured($"{host.Count} host ticks, {client.Count} client ticks, {both.Length} in both");
 		Fact(both.Length >= PlayTicks * 3 / 4, $"most of the minute is in both logs ({both.Length} ticks)");
 
-		string[] names = { "tick", "rifle reserve", "pistol reserve", "grenades", "kit speed scale", "body speed scale", "rig", "build", "magazine" };
+		string[] names = { "tick", "rifle reserve", "pistol reserve", "grenades", "kit speed scale", "body speed scale", "rig", "build", "magazine",
+			"stamina meter" };
 		float minScale = both.Length == 0 ? 0f : both.Min(t => float.Parse(host[t][5], CultureInfo.InvariantCulture));
 		float maxScale = both.Length == 0 ? 0f : both.Max(t => float.Parse(host[t][5], CultureInfo.InvariantCulture));
 		Measured($"the body's speed scale over the minute: {F(minScale)} to {F(maxScale)}");
@@ -530,6 +542,13 @@ public partial class LoadoutWireChecks : Node
 		int pistol = both.Select(t => host[t][2]).Distinct().Count();
 		Measured($"{reserves} rifle reserves and {pistol} pistol reserves seen");
 		Fact(reserves >= 3 && pistol >= 2, "the reserves moved during the minute");
+
+		// The sprints spend the stamina meter and the walks between refill it (docs/ARMOUR_LAYERS.md
+		// §3); the last sprint, held to the end of the minute, empties it.
+		int leastStamina = both.Length == 0 ? -1 : both.Min(t => int.Parse(host[t][9], CultureInfo.InvariantCulture));
+		int staminas = both.Select(t => host[t][9]).Distinct().Count();
+		Measured($"the stamina meter over the minute: {staminas} values, the least {leastStamina}");
+		Fact(staminas >= 100 && leastStamina == 0, "the sprints spent the stamina meter, the last to empty");
 
 		for (int i = 1; i < names.Length; i++)
 		{
@@ -589,7 +608,7 @@ public partial class LoadoutWireChecks : Node
 		foreach (string line in File.ReadAllLines(Path.Combine(_dir, name)))
 		{
 			string[] fields = line.Split(',');
-			if (fields.Length == 9 && uint.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint tick)
+			if (fields.Length == 10 && uint.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint tick)
 				&& tick != 0)
 			{
 				rows[tick] = fields;

@@ -1,17 +1,17 @@
 {
-  "name": "the standard 12 ga's nine pellets, aimed at a standing player's chest: 9 hit at 10 m, 5 at 20 m and 3 at 30 m",
+  "name": "the standard 12 ga's nine pellets, aimed at the chest of a standing player in light armour: 9 hit at 10 m, 5 at 20 m and 3 at 30 m; the vest takes 4 of a pellet's 12, the helmet 13 of 25.8",
   "seeds": [6, 7],
   "duration_ticks": 400,
   "warmup_ticks": 60,
   "roster": { "ground": 6, "strategists": 0 },
 
   "seats": [
-    { "id": "pump10", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_lane_10m.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } },
-    { "id": "pump20", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_lane_20m.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } },
-    { "id": "pump30", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_lane_30m.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } },
-    { "id": "at10", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
-    { "id": "at20", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
-    { "id": "at30", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": { "helmet": "none", "vest": "none", "modules": [] }, "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
+    { "id": "pump10", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_lane_10m.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } },
+    { "id": "pump20", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_lane_20m.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } },
+    { "id": "pump30", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/pump_lane_30m.json", "kit": { "build": { "platform": "pump", "receiver": "12ga", "barrel": "standard", "stock": "full", "tube": "full" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", null, null, null, null, null, null] } },
+    { "id": "at10", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "at20", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } },
+    { "id": "at30", "team": "ground", "policy": "ground", "step_mul": 4, "script": "scripts/hold_still.json", "kit": { "build": { "platform": "rifle", "receiver": "556", "barrel": "standard", "stock": "telescoping", "optic": "reflex", "magazine": "standard", "mode": "auto" }, "armour": "light", "rig": ["primary", "primary", "primary", "primary", "primary", "grenade", "grenade", "grenade", "pistol", "pistol"] } }
   ],
 
   "spawns": [
@@ -30,12 +30,14 @@
     { "metric": "events.damage[victim=@at30].count", "op": "==", "value": 3 },
     { "metric": "events.damage[attacker=@pump10].weapon.min", "op": "==", "value": 24 },
     { "metric": "events.damage[attacker=@pump10].weapon.max", "op": "==", "value": 24 },
-    { "metric": "events.damage[victim=@at20].amount.min", "op": "==", "value": 12 },
+    { "metric": "events.damage[victim=@at20].amount.min", "op": "==", "value": 8 },
     { "metric": "events.damage[victim=@at20,region=0].count", "op": "==", "value": 1 },
-    { "metric": "events.damage[victim=@at20,region=0].amount.max", "op": "==", "value": 25.8, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@at20,region=0].amount.max", "op": "==", "value": 12.8, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@at20,region=0].absorbed.max", "op": "==", "value": 13, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@at20,region=2].absorbed.max", "op": "==", "value": 4, "tolerance": 0.01 },
     { "metric": "events.damage[victim=@at20,region=3].count", "op": "==", "value": 2 },
     { "metric": "events.damage[victim=@at20].penetration.max", "op": "==", "value": 0 },
-    { "metric": "events.damage[victim=@at30].amount.sum", "op": "==", "value": 49.8, "tolerance": 0.01 },
+    { "metric": "events.damage[victim=@at30].amount.sum", "op": "==", "value": 32.8, "tolerance": 0.01 },
     { "metric": "observation.pump10.weapon.magazine.last", "op": "==", "value": 0.875, "tolerance": 0.001 }
   ]
 }

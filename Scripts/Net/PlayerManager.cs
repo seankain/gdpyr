@@ -846,11 +846,14 @@ public partial class PlayerManager : Node
 				player.Character.RestoreState(snapshot.ToCharacterState());
 
 				// The journal re-simulates the walk until the next keyframe, at the speed
-				// this one's kit allows — its v2 weight, from the v3 record's build, armour and
+				// this one's kit allows — its v2 weight, from the record's build, armour and
 				// rig (docs/LOADOUT_V2.md §10.3) — or a heavy player would be dragged back at
-				// every keyframe (docs/LOADOUT.md §6.3). What anyone carried in their arms is
-				// not recorded, and is left out as before.
-				player.Character.MoveSpeedScale = WeaponCatalog.SpeedScaleOf(WeaponCatalog.RecordedKit(snapshot));
+				// every keyframe (docs/LOADOUT.md §6.3), and with its armour layer's sprint and
+				// stamina drain (docs/ARMOUR_LAYERS.md §7), from the meter the record restored.
+				// What anyone carried in their arms is not recorded, and is left out as before.
+				LoadoutSelection recorded = WeaponCatalog.RecordedKit(snapshot);
+				player.Character.MoveSpeedScale = WeaponCatalog.SpeedScaleOf(recorded);
+				player.Character.Mobility = WeaponCatalog.MobilityOf(recorded);
 			}
 			else
 			{
@@ -987,8 +990,10 @@ public partial class PlayerManager : Node
 		// What they are carrying decides how fast they walk, and it has to be in
 		// place before the step rather than after it — on the server and on the
 		// owning client alike, which is what keeps the two predicting the same walk
-		// (docs/IMPLEMENTATION_PLAN.md §M5).
+		// (docs/IMPLEMENTATION_PLAN.md §M5). So does the armour layer's sprint, slide and
+		// stamina drain (docs/ARMOUR_LAYERS.md §4).
 		player.Character.MoveSpeedScale = MoveScaleOf(player.PeerId);
+		player.Character.Mobility = MobilityOf(player.PeerId);
 
 		player.Character.Simulate(frame);
 
@@ -1011,6 +1016,13 @@ public partial class PlayerManager : Node
 	private static float MoveScaleOf(int peerId) =>
 		(EmplacementManager.Instance?.MoveScaleOf(peerId) ?? 1f)
 		* (CombatManager.Instance?.Find(peerId)?.LoadScale ?? 1f);
+
+	/// <summary>
+	/// How a character's kit lets it sprint and slide, and what a sprint drains from its
+	/// stamina meter (docs/ARMOUR_LAYERS.md §4): from the kit, which the server and the owning
+	/// client both hold, as <see cref="MoveScaleOf"/>'s weight is.
+	/// </summary>
+	private static Mobility MobilityOf(int peerId) => CombatManager.Instance?.Find(peerId)?.Mobility ?? Mobility.Default;
 
 	/// <summary>
 	/// Sends every peer the roster it is allowed to have
@@ -1126,6 +1138,7 @@ public partial class PlayerManager : Node
 				StateId = character.StateId,
 				InputBufferDepth = (byte)Mathf.Clamp(player.Queue?.Depth ?? 0, 0, byte.MaxValue),
 				Health = (byte)SimConfig.MaxHealth,
+				Stamina = character.Stamina,
 			};
 
 			// The weapon byte and the kit (docs/LOADOUT_V2.md §10.1): the combat state's to say.
@@ -1421,8 +1434,9 @@ public partial class PlayerManager : Node
 		// At the scale in force now, which takes in a kit the record has only just said:
 		// every input being replayed reaches the server after it took that kit, so this
 		// replay is the server's walk rather than one more correction behind it
-		// (docs/LOADOUT.md §7.1).
+		// (docs/LOADOUT.md §7.1). The layer's sprint and stamina drain likewise.
 		character.MoveSpeedScale = MoveScaleOf(_local.PeerId);
+		character.Mobility = MobilityOf(_local.PeerId);
 
 		for (uint tick = decision.FromTick; tick <= decision.ToTick; tick++)
 		{
@@ -1841,6 +1855,10 @@ public partial class PlayerManager : Node
 		}
 
 		player.Character.Teleport(SpawnTransform(player.SpawnIndex + variation));
+
+		// A new life starts rested (docs/ARMOUR_LAYERS.md §3.1). The owning client is told by
+		// the record, whose meter it is corrected to with the rest of the respawn.
+		player.Character.RefillStamina();
 		return true;
 	}
 

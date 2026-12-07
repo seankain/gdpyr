@@ -251,11 +251,18 @@ public static class WeaponCatalog
 
 	/// <summary>
 	/// What the default kit weighs: L-D4's reference, at which a player moves at the
-	/// speeds their movement states author — 11.2 kg since LR-D19. Computed from
+	/// speeds their movement states author — 14.2 kg since the armour layers made the
+	/// default kit's armour the light layer (docs/ARMOUR_LAYERS.md §2). Computed from
 	/// <see cref="Parts"/> rather than written down, so the default kit's speed is exactly 1
 	/// however the weights are tuned.
 	/// </summary>
 	public static float ReferenceWeightKg { get; private set; } = Loadout.ReferenceKg(PrimaryParts.Plan);
+
+	/// <summary>
+	/// What the default kit's equipment weighs — all but its armour, 9.8 kg: the stamina
+	/// drain's reference (docs/ARMOUR_LAYERS.md §3.2), computed as <see cref="ReferenceWeightKg"/> is.
+	/// </summary>
+	public static float ReferenceEquipmentKg { get; private set; } = Loadout.ReferenceEquipmentKg(PrimaryParts.Plan);
 
 	/// <summary>
 	/// The parts table every build is computed from (docs/LOADOUT_V2.md §4.1, LR-D3):
@@ -323,6 +330,7 @@ public static class WeaponCatalog
 		Carry = carry;
 		Parts = LoadParts(definitions);
 		ReferenceWeightKg = Loadout.ReferenceKg(Parts);
+		ReferenceEquipmentKg = Loadout.ReferenceEquipmentKg(Parts);
 		IsLoaded = true;
 
 		foreach (byte id in Receivers())
@@ -591,9 +599,10 @@ public static class WeaponCatalog
 	}
 
 	/// <summary>
-	/// Reads a kit spelt out by name in the old form — <c>rifle 5 3 none</c>, <c>dmr</c>,
+	/// Reads a kit spelt out by name in the old form — <c>rifle 5 3 light</c>, <c>dmr</c>,
 	/// <c>launcher</c> — into the v2 kit this build spawns (<see cref="FromV1"/>), or says which
-	/// rule it breaks (<see cref="Loadout.TryParse"/>).
+	/// rule it breaks (<see cref="Loadout.TryParse"/>). The armour is a layer's name
+	/// (docs/ARMOUR_LAYERS.md §6); <c>none</c> is refused.
 	/// </summary>
 	public static bool TryParseKit(string primary, int magazines, int grenades, string armour,
 		out LoadoutSelection kit, out string error)
@@ -607,7 +616,7 @@ public static class WeaponCatalog
 		return true;
 	}
 
-	/// <summary>Why a kit cannot be taken as it stands (<see cref="Loadout.Check"/>): a bad build, a rig that does not fit, armour with no piece; none when it can.</summary>
+	/// <summary>Why a kit cannot be taken as it stands (<see cref="Loadout.Check"/>): a bad build, a rig that does not fit, armour that is not one of the three layers; none when it can.</summary>
 	public static KitRefusal KitFault(in LoadoutSelection kit) => Loadout.Check(kit, Parts);
 
 	/// <summary>Whether a kit's choices are already ones this build can spawn.</summary>
@@ -624,7 +633,13 @@ public static class WeaponCatalog
 	public static float SpeedScaleOf(in LoadoutSelection kit) => Loadout.SpeedScale(WeightOf(kit), ReferenceWeightKg);
 
 	/// <summary>
-	/// The kit a player record v3 says (docs/LOADOUT_V2.md §10.1): its build, its armour
+	/// How a kit lets its carrier move beyond the weight line (docs/ARMOUR_LAYERS.md §4): its
+	/// layer's sprint and slide, and the stamina a sprint drains for its layer and its equipment.
+	/// </summary>
+	public static Mobility MobilityOf(in LoadoutSelection kit) => Loadout.MobilityOf(kit, Parts, ReferenceEquipmentKg);
+
+	/// <summary>
+	/// The kit a player record v4 says (docs/LOADOUT_V2.md §10.1): its build, its armour
 	/// pieces and its rig. What a client's prediction and a demo's playback both weigh and arm
 	/// from, so neither needs more than the record.
 	/// </summary>
@@ -666,7 +681,8 @@ public static class WeaponCatalog
 	/// Kit tab's hits to kill (§7.1). The authored walk and sprint are the character's
 	/// (<c>fps_controller.AuthoredSpeed</c>), or the scene's 5 and 8 m/s from the main menu.
 	/// </summary>
-	public static EditorCatalog EditorCatalogFor(float walkSpeed = AuthoredWalk, float sprintSpeed = AuthoredSprint)
+	public static EditorCatalog EditorCatalogFor(float walkSpeed = AuthoredWalk, float sprintSpeed = AuthoredSprint,
+		float slideSeconds = EditorCatalog.PlanSlideSeconds)
 	{
 		var rounds = new ReferenceRound[Parts.RifleReceivers.Length];
 		for (int i = 0; i < rounds.Length; i++)
@@ -676,7 +692,7 @@ public static class WeaponCatalog
 		}
 
 		return new EditorCatalog(Parts, DefaultLoadout, walkSpeed > 0f ? walkSpeed : AuthoredWalk,
-			sprintSpeed > 0f ? sprintSpeed : AuthoredSprint, SlideMinSpeed, rounds);
+			sprintSpeed > 0f ? sprintSpeed : AuthoredSprint, SlideMinSpeed, rounds, slideSeconds: slideSeconds);
 	}
 
 	/// <summary>The round a build fires (its receiver's), for the bench's drop curve; the 5.56's for no primary.</summary>
@@ -685,24 +701,22 @@ public static class WeaponCatalog
 
 	/// <summary>
 	/// A kit in one line, for a log, the console or a death screen:
-	/// <c>5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 5 mags · 3 grenades · 2 pistol mags · standard helmet · no vest</c>.
+	/// <c>5.56 mm / .223 · standard · telescoping stock · reflex · 30 · 5 mags · 3 grenades · 2 pistol mags · light armour</c>.
 	/// </summary>
 	public static string Describe(in LoadoutSelection kit)
 	{
 		RigCounts counts = Rig.Counts(kit.Rig, kit.Build);
-		string modules = kit.Modules == ArmourModules.None ? string.Empty : $" · {kit.Modules.ToString().ToLowerInvariant()}";
 		return PrimaryBuild.Describe(kit.Build, Parts)
 			+ (kit.Build.HasPrimary ? $" · {Many(counts.Primary, kit.Build.HasDrum ? "drum" : kit.Build.Platform == Platform.Pump ? "carrier" : "mag")}" : string.Empty)
 			+ $" · {Many(counts.Grenades, "grenade")} · {Many(counts.Pistol, "pistol mag")}"
-			+ $" · {(kit.Helmet == BodyArmourTier.None ? "no helmet" : kit.Helmet == BodyArmourTier.Heavy ? "heavy helmet" : "standard helmet")}"
-			+ $" · {(kit.Armour == BodyArmourTier.None ? "no vest" : $"{Loadout.ArmourNames[(int)kit.Armour]} vest")}{modules}";
+			+ $" · {ArmourLayers.NameOf(ArmourLayers.LayerOf(kit))} armour";
 	}
 
 	private static string Many(int n, string what) => $"{n} {what}{(n == 1 ? string.Empty : "s")}";
 
 	/// <summary>
 	/// A kit, what it weighs and the speed it leaves, for the console and the death
-	/// screen (docs/LOADOUT.md §7.3): <c>… · 11.2 kg · 100 %</c>.
+	/// screen (docs/LOADOUT.md §7.3): <c>… · 14.2 kg · 100 %</c>.
 	/// </summary>
 	public static string DescribeWithLoad(in LoadoutSelection kit) =>
 		$"{Describe(kit)} · {WeightOf(kit):0.0} kg · {SpeedScaleOf(kit) * 100f:0} %";
@@ -727,7 +741,7 @@ public static class WeaponCatalog
 	/// The kit a player who has not chosen one spawns with, every bot's but for its
 	/// primary, and every agent seat's (docs/LOADOUT_V2.md LR-D10): the default build, four
 	/// magazines on the chest and one on the cummerbund, three grenades, two pistol magazines,
-	/// the standard helmet and no vest — 11.2 kg, the speed line's reference.
+	/// and the light armour layer — 14.2 kg, the speed line's reference (docs/ARMOUR_LAYERS.md §2).
 	/// </summary>
 	public static LoadoutSelection DefaultLoadout => Sanitize(Loadout.DefaultKit);
 }

@@ -61,8 +61,14 @@ public static class AgentProtocol
 	/// pieces' points over its full, the load's scale and the kick over 5° — so the ground
 	/// vector is 156 floats. Every offset before the block is where <c>-3</c> put it; the
 	/// strategist layout is unchanged.
+	///
+	/// Bumped to <c>-6</c> by docs/ARMOUR_LAYERS.md §8: a sprint now spends a stamina meter, so
+	/// the ground vector gained <c>kit.stamina</c>, the meter over full, at its end — 157 floats —
+	/// and the extras gained <c>self.armour_layer</c>, <c>self.stamina</c> and
+	/// <c>self.stamina_drain</c> at theirs. Every offset before them is where <c>-5</c> put it;
+	/// the strategist layout is unchanged.
 	/// </summary>
-	public const string SchemaVersion = "gdpyr-agent-obs-5";
+	public const string SchemaVersion = "gdpyr-agent-obs-6";
 
 	/// <summary>The u32 length prefix itself.</summary>
 	public const int LengthBytes = 4;

@@ -22,8 +22,9 @@ namespace Gdpyr.EngineChecks;
 ///
 /// <list type="bullet">
 /// <item><c>menu</c> — the main menu over a corrupt file: start-up is not blocked; the Loadout
-/// button opens the screen on the saved kit; the Kit tab's mockup kit is built by keys and
-/// again by mouse and reads 17.7 kg, 87 %, 4.4 / 7.0 m/s; the rig's three drag states; a
+/// button opens the screen on the saved kit; the Kit tab's mockup kit — in the medium armour
+/// layer (docs/ARMOUR_LAYERS.md §5) — is built by keys and again by mouse and reads 20.1 kg, 88 %,
+/// 4.4 / 7.1 m/s, 10.4 s of stamina; a layer previews under the pointer; the rig's three drag states; a
 /// build change's conversion message; every rifle and pump option by keys and by mouse; the
 /// battle rifle's figures; the 12 ga pattern; a refused option says why; presets kept,
 /// renamed and saved as; the file written.</item>
@@ -365,12 +366,13 @@ public partial class LoadoutScreenChecks : Node
 		Fact(!screen.Wide && screen.LayoutWidth <= 1300f, $"at {F(window.X, "0")} × {F(window.Y, "0")} the Kit tab stacks into two columns");
 		Fact(screen.Footer.Confirm.Text.StartsWith("SAVE", StringComparison.Ordinal), $"the mode's action is Save: {screen.Footer.Confirm.Text}");
 
-		// The Kit tab's mockup kit by keys (#127): medium vest, neck, groin; W1 W2 pistol, W3 empty, W5 a grenade, W6 empty.
+		// The Kit tab's mockup kit by keys (#127): the medium layer (docs/ARMOUR_LAYERS.md §5), one
+		// V from the default kit's light; W1 W2 pistol, W3 empty, W5 a grenade, W6 empty.
 		LoadoutSelection rifleman = LoadoutStore.Seed(0).Kit;
-		foreach (Key key in new[] { Key.V, Key.V, Key.N, Key.G })
-		{
-			foreach (bool _ in Press(key)) yield return true;
-		}
+		Fact(ArmourLayers.LayerOf(editor.Kit) == BodyArmourTier.Light, $"the saved kit is the default's light layer: {Kit(editor.Kit)}");
+		foreach (bool _ in Press(Key.V)) yield return true;
+		Fact(ArmourLayers.LayerOf(editor.Kit) == BodyArmourTier.Medium && ArmourLayers.IsWorn(editor.Kit),
+			$"V: the medium layer, whole — {ArmourLayers.DescribePieces(editor.Kit.Helmet, editor.Kit.Armour, editor.Kit.Modules)}");
 
 		foreach (bool _ in Press(Key.Right)) yield return true;
 		foreach (bool _ in Press(Key.Right)) yield return true;
@@ -387,22 +389,44 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in Press(Key.Right)) yield return true;
 		foreach (bool _ in Press(Key.Delete)) yield return true;
 		Fact(SameKit(editor.Kit, rifleman), $"the mockup's kit built by keys: {Kit(editor.Kit)}");
-		Fact(screen.Footer.LoadText == "17.7 kg", $"the footer reads {screen.Footer.LoadText}");
-		Fact(screen.Footer.SpeedText == "87 %" && screen.Footer.SpeedSideText == "4.4 / 7.0 m/s",
+		Fact(screen.Footer.LoadText == "20.1 kg", $"the footer reads {screen.Footer.LoadText}");
+		Fact(screen.Footer.SpeedText == "88 %" && screen.Footer.SpeedSideText == "4.4 / 7.1 m/s",
 			$"and {screen.Footer.SpeedText}, {screen.Footer.SpeedSideText}, {screen.Footer.SlideText}");
+		Fact(screen.Footer.StaminaText == "stamina 10.4 s of sprint", $"and {screen.Footer.StaminaText}");
 		string[] hits = { screen.Weapons.HitsText(0), screen.Weapons.HitsText(1), screen.Weapons.HitsText(2), screen.Weapons.HitsText(3) };
-		Fact(string.Join(" / ", hits) == "5.6 / 4.3 / 1.8 / 1.0",
-			$"hits to kill {string.Join(" / ", hits)} (§4.2's measured row; the mockup's 6.7 / 5.2 / 2.1 / 1.0 is the plan's assumed spread)");
+		Fact(string.Join(" / ", hits) == "6.8 / 5.0 / 1.9 / 1.0",
+			$"hits to kill {string.Join(" / ", hits)} (the medium layer on §4.2's measured spread)");
 		foreach (bool _ in ShotAfterDraw("01-kit-tab")) yield return true;
 
-		// The same by mouse: back to the default kit, then the chips, the tray and right-clicks.
+		// The layer table compares the three on this kit: light 13.3 kg, medium 20.1, heavy 27.3 —
+		// the sprint from the weight line and the layer's factor, the stamina from the layer's drain.
+		Fact(screen.Doll.CellText("sprint", BodyArmourTier.Light) == "9.0 m/s"
+			&& screen.Doll.CellText("sprint", BodyArmourTier.Medium) == "7.1 m/s"
+			&& screen.Doll.CellText("sprint", BodyArmourTier.Heavy) == "5.0 m/s",
+			$"the layers' sprint: {screen.Doll.CellText("sprint", BodyArmourTier.Light)}, "
+			+ $"{screen.Doll.CellText("sprint", BodyArmourTier.Medium)}, {screen.Doll.CellText("sprint", BodyArmourTier.Heavy)}");
+		Fact(screen.Doll.CellText("stamina", BodyArmourTier.Light) == "14.9 s"
+			&& screen.Doll.CellText("stamina", BodyArmourTier.Medium) == "10.4 s"
+			&& screen.Doll.CellText("stamina", BodyArmourTier.Heavy) == "6.5 s",
+			$"the layers' stamina: {screen.Doll.CellText("stamina", BodyArmourTier.Light)}, "
+			+ $"{screen.Doll.CellText("stamina", BodyArmourTier.Medium)}, {screen.Doll.CellText("stamina", BodyArmourTier.Heavy)}");
+
+		// The pointer over a layer previews the kit wearing it, in the footer; off it, the preview goes.
+		Move(Centre(screen.Doll.SegmentFor(BodyArmourTier.Heavy)));
+		foreach (bool _ in Wait(3)) yield return true;
+		Fact(editor.Preview is { } heavier && ArmourLayers.LayerOf(heavier) == BodyArmourTier.Heavy
+			&& screen.Footer.StaminaText.Contains("→", StringComparison.Ordinal),
+			$"the pointer over HEAVY previews it: {screen.Footer.LoadText}, {screen.Footer.StaminaText}");
+		Move(Centre(screen.Footer.Confirm));
+		foreach (bool _ in Wait(3)) yield return true;
+		Fact(editor.Preview == null && SameKit(editor.Kit, rifleman), "off the layers, the preview goes and the kit is as it was");
+
+		// The same by mouse: back to the default kit, then the layer's segment, the tray and right-clicks.
 		foreach (bool _ in Press(Key.D)) yield return true;
 		Fact(SameKit(editor.Kit, Loadout.DefaultKit), "D is the default kit");
-		foreach (bool _ in Click(screen.Doll.SegmentFor(HitRegion.Torso, BodyArmourTier.Medium))) yield return true;
-		foreach (bool _ in Click(screen.Doll.ToggleFor(HitRegion.Neck))) yield return true;
-		foreach (bool _ in Click(screen.Doll.ToggleFor(HitRegion.Groin))) yield return true;
-		Fact(editor.Kit.Armour == BodyArmourTier.Medium && editor.Kit.Modules == (ArmourModules.Neck | ArmourModules.Groin),
-			$"the vest's segment and the modules' toggles by mouse: {editor.Kit.Armour}, {editor.Kit.Modules}");
+		foreach (bool _ in Click(screen.Doll.SegmentFor(BodyArmourTier.Medium))) yield return true;
+		Fact(ArmourLayers.LayerOf(editor.Kit) == BodyArmourTier.Medium && ArmourLayers.IsWorn(editor.Kit),
+			$"the MEDIUM segment by mouse wears the medium layer whole: {editor.Kit.Armour}, {editor.Kit.Modules}");
 
 		RigCarrier carrier = screen.Rig.Carrier;
 		Vector2 Slot(int slot) => At(carrier, carrier.SlotCentre(slot));
@@ -956,9 +980,12 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in Until(() => screen.IsOpen, 30)) yield return true;
 		Fact(screen.IsOpen && screen.Editor.Mode == EditorMode.TakeNow, $"the locker's E opens the screen in take-now mode: {screen.Editor?.Mode}");
 		Fact(screen.Footer.Confirm.Text.StartsWith("TAKE KIT", StringComparison.Ordinal), $"its action: {screen.Footer.Confirm.Text}");
+		BodyArmourTier worn = ArmourLayers.LayerOf(local.Loadout);
 		foreach (bool _ in Press(Key.V)) yield return true;
 		LoadoutSelection edited = screen.Editor.Kit;
-		Fact(edited.Armour == BodyArmourTier.Light, "V: a light vest, not yet taken");
+		BodyArmourTier next = LoadoutEditor.NextLayer(worn);
+		Fact(ArmourLayers.LayerOf(edited) == next && ArmourLayers.LayerOf(local.Loadout) == worn,
+			$"V: the {ArmourLayers.NameOf(next)} layer, not yet taken (wearing {ArmourLayers.NameOf(worn)})");
 
 		// Out of reach and back with the screen open: the mode follows, the edit stays (LR-D23).
 		local.Character.Teleport(new Transform3D(Basis.Identity, away));
@@ -973,7 +1000,8 @@ public partial class LoadoutScreenChecks : Node
 
 		// Take-now applies and closes; a second kit within the quarter-second is refused and says why.
 		foreach (bool _ in Press(Key.Enter)) yield return true;
-		Fact(!screen.IsOpen && local.Loadout.Armour == BodyArmourTier.Light, $"Enter takes the kit and closes: {Kit(local.Loadout)}");
+		Fact(!screen.IsOpen && ArmourLayers.LayerOf(local.Loadout) == next && local.Mobility.Layer == next,
+			$"Enter takes the kit and closes, and the layer moves the player: {Kit(local.Loadout)}; {local.Mobility}");
 		hud.OpenLocker(local);
 		foreach (bool _ in Press(Key.V)) yield return true;
 		foreach (bool _ in Press(Key.Enter)) yield return true;
@@ -983,7 +1011,7 @@ public partial class LoadoutScreenChecks : Node
 		foreach (bool _ in ShotAfterDraw("11-refused")) yield return true;
 		foreach (bool _ in Wait(20)) yield return true;
 		foreach (bool _ in Press(Key.Enter)) yield return true;
-		Fact(!screen.IsOpen && local.Loadout.Armour == BodyArmourTier.Medium, "asked again a moment later: taken");
+		Fact(!screen.IsOpen && ArmourLayers.LayerOf(local.Loadout) == LoadoutEditor.NextLayer(next), "asked again a moment later: taken");
 
 		// Death closes take-now (D51) …
 		foreach (bool _ in Press(Key.E)) yield return true;
@@ -1035,10 +1063,10 @@ public partial class LoadoutScreenChecks : Node
 		ArmourSet armour = local.Armour;
 		string gauges = string.Join(", ", Array.ConvertAll(new[] { HitRegion.Head, HitRegion.Neck, HitRegion.Torso, HitRegion.Groin, HitRegion.Arms, HitRegion.Legs },
 			r => $"{r} {KitReadouts.Gauge(r, armour[r])}"));
-		Fact(gauges == "Head Full, Neck Full, Torso Worn, Groin Worn, Arms Uncovered, Legs Uncovered",
-			$"the doll: {gauges}; HP {local.Health}");
+		Fact(gauges == "Head Full, Neck Full, Torso Worn, Groin Worn, Arms Uncovered, Legs Full",
+			$"the doll, the medium layer's thigh guards on: {gauges}; HP {local.Health}");
 		Label status = Private<Label>(hud, "_status");
-		Fact(local.Health == 72 && status != null && status.Text.StartsWith("load 17.7 kg · 87 %", StringComparison.Ordinal),
+		Fact(local.Health == 72 && status != null && status.Text.StartsWith("load 20.1 kg · 88 %", StringComparison.Ordinal),
 			$"the load line: {status?.Text.Replace('\n', ' ')}");
 		string title = HudAmmoPanel.WeaponTitle(local);
 		string chips = string.Join(" ", HudAmmoPanel.ChipsOf(local));
