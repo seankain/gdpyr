@@ -919,10 +919,10 @@ public partial class GameConsole : CanvasLayer
 
 		if (Session.InGame && PlayerManager.Instance is { IsDemoSession: false })
 		{
-			// A live round cannot be torn down from here: the roster, the clock and the
-			// prediction ledger are all built around this process's place in it, and
-			// none of them is rebuilt by loading a file (see NetworkManager
-			// .AbandonConnection). A map this process opened to watch demos in has none
+			// A live round is not torn down by loading a file: the roster, the clock and
+			// the prediction ledger are all built around this process's place in it, and
+			// only the pause menu's Quit to main menu rebuilds them (Core.RoundExit,
+			// docs/LAN.md §4.3). A map this process opened to watch demos in has none
 			// of that, so a second demo goes straight over the first.
 			return ConsoleResult.Failed("quit to the main menu to watch a demo");
 		}

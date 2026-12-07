@@ -23,6 +23,19 @@ public partial class Bootstrap : Node
 	/// </summary>
 	public static bool IsDedicatedServer => OS.HasFeature("dedicated_server");
 
+	/// <summary>
+	/// The command line's own round has been played and left for the main menu
+	/// (docs/LAN.md §4.3): from here the menu decides what this process does, as it does
+	/// for a launch with no flags (<see cref="LaunchOptions.ForMenu"/>). Without it the
+	/// menu would pass straight through again on a <c>--listen</c>, and the next round's
+	/// managers would open the port, the demo and the agent channel the first one did.
+	/// </summary>
+	public static void UseMenuOptions()
+	{
+		Options = Options.ForMenu();
+		GD.Print($"[boot] back to the menu: {Options}");
+	}
+
 	public override void _Ready()
 	{
 		var options = LaunchOptions.Parse(OS.GetCmdlineUserArgs(), IsDedicatedServer);

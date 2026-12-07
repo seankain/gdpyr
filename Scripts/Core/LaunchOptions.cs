@@ -242,6 +242,39 @@ public sealed class LaunchOptions
 
 	public bool HasLocalPlayer => Mode is LaunchMode.Client or LaunchMode.Listen or LaunchMode.Offline;
 
+	/// <summary>
+	/// The options the main menu works from once the player has left a round for it
+	/// (docs/LAN.md §4.3): what a launch with no flags parses to, with every setting that
+	/// configures a round kept.
+	///
+	/// A command line says two kinds of thing. Some say what this launch does: the mode
+	/// and its address, a demo to watch or to record, a spectator's seat, a practice round,
+	/// its map, the agent channel, the map editor. Those have been done — the round they
+	/// opened is the one that has just been left — and the menu chooses what comes next.
+	/// The rest say how this process plays whatever it plays: its bots, what they decide
+	/// with and carry, the units' autonomy and pacing, the AI debugger, the name it
+	/// answers discovery with and whether it answers at all. Those hold for the next
+	/// round as they did for the first.
+	///
+	/// The port is the one value of the first kind that is kept, and only for a launch
+	/// that listened on it: the port a host was told to use is where its menu hosts
+	/// again. A client's was its server's, and the menu hosts on the default.
+	/// </summary>
+	public LaunchOptions ForMenu() => new()
+	{
+		Mode = LaunchMode.Offline,
+		Port = IsServer ? Port : DefaultPort,
+		GroundBots = GroundBots,
+		StrategistBots = StrategistBots,
+		BotAi = BotAi,
+		BotKits = BotKits,
+		UnitAutonomy = UnitAutonomy,
+		UnitPacing = UnitPacing,
+		ServerName = ServerName,
+		Advertise = Advertise,
+		AiDebug = AiDebug,
+	};
+
 	public override string ToString()
 	{
 		string mode = Mode switch
@@ -821,7 +854,8 @@ public sealed class LaunchOptions
 		{
 			// A map is taken, and the next one named, by the dedicated server: the process that
 			// can exit for its supervisor to start it on another map (docs/LEVEL_EDITOR.md §9.5).
-			// A listen host's map is picked in its menu, and leaving it is quitting its game.
+			// A listen host's map is picked in its menu, the next one after Quit to main menu
+			// (docs/LAN.md §4.3).
 			return Failure("--map-upload-token needs --server: it is the dedicated server that takes a map");
 		}
 

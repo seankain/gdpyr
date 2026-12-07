@@ -224,7 +224,7 @@ Each read in the source at `cd0c558`.
 | The physics engine is pinned to GodotPhysics3D; the renderer is GL Compatibility | `project.godot:296`, `:300` |
 | The transport is ENet behind `TransportFactory`, made with the default channel count. No RPC names a transfer channel. Nothing in `Scripts/` compresses or hashes | `Scripts/Net/TransportFactory.cs:19`; searched |
 | What a player's process writes lives under `user://`: demos, through an engine-free name parser, a reader that is total, and `System.IO`. A demo's header names its map by scene path | `Scripts/Net/DemoFiles.cs`; `Scripts/Sim/Demo/DemoFormat.cs:119`, `:153`; `Scripts/Net/DemoRecorder.cs:85` |
-| There is no way back from a round to the menu: leaving is quitting the process | LAN.md §4, §9 |
+| The pause menu's Quit to main menu leaves a round for the menu in the same process: the link closed, the map unloaded, the round's six autoloads replaced with new nodes | LAN.md §4.3; `Scripts/Core/RoundExit.cs` |
 | The dedicated server is one export preset, resources stripped, `include_filter` empty. Its unit runs `--server 7777` with `HOME=/var/lib/gdpyr`, `Restart=always`, and that directory the only writable one. There is no `--map` flag | `export_presets.cfg`; `deploy/gdpyr-server.service`; MAPS.md §1 |
 | A stripped server has no mesh data to read, which is why the bake reads colliders | `UnitManager.cs:2790` |
 | UI is built in code; the decisions behind it are engine-free and unit-tested where they can be | `MainMenu.Build`, `MainMenu.cs:566`; `Scripts/Ui/StrategistCards.cs`; `Scripts/Core/ConsoleCommands.cs` |
@@ -2523,7 +2523,8 @@ does not change: its cover boxes are MAPS.md §3.2's, and its 4x4 the road vehic
 - **Curved or branching bridge sections; road junctions** beyond ends that share a connector.
 - **Props, foliage, lighting and sky per map**; a minimap.
 - **Importing a heightmap image.** About half a day on LE4: the document is one array.
-- **Changing map without a restart; rotation; votes; a way back to the menu** (LAN.md §9).
+- **Changing map without a restart; rotation; votes** (LAN.md §9). A listen host changes map by
+  Quit to main menu and Start (LAN.md §4.3); a dedicated server does not.
 - **Telling a client why it was dropped** when its server leaves for another map, and joining it
   again for it. **Going back to a scene map by a request**: `maps/active` names a hash, and a scene
   map has none; deleting the file is how.

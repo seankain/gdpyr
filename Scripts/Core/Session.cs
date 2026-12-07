@@ -127,4 +127,19 @@ public static class Session
 	public static void EnterGame() => Phase = SessionPhase.InGame;
 
 	public static void EnterMenu() => Phase = SessionPhase.Menu;
+
+	/// <summary>
+	/// What a launch with no flags starts with (docs/LAN.md §4.3): the menu, the catalog's
+	/// default map, and no host panel's settings. Called as a round is left for the menu:
+	/// that round was played on what its host or its server chose, and the next one is
+	/// played on what the menu chooses.
+	/// </summary>
+	public static void ResetForMenu()
+	{
+		Phase = SessionPhase.Menu;
+		Map = MapCatalog.Default;
+		Document = null;
+		Bytes = null;
+		Host = null;
+	}
 }
