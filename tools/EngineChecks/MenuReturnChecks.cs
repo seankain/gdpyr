@@ -75,7 +75,9 @@ public partial class MenuReturnChecks : Node
 
 		_sync = System.Environment.GetEnvironmentVariable("MENU_RETURN_SYNC");
 		_launchPort = Bootstrap.Options.Port;
-		_rootOrder = GetTree().Root.GetChildren().Select(child => child.Name.ToString()).ToList();
+		// Up to this node: the root's children are readied together, the main scene among
+		// them, once the last autoload is in.
+		_rootOrder = GetTree().Root.GetChildren().Take(GetIndex() + 1).Select(child => child.Name.ToString()).ToList();
 		ProcessMode = ProcessModeEnum.Always;
 		_run = _phase switch
 		{
@@ -344,7 +346,7 @@ public partial class MenuReturnChecks : Node
 
 		List<string> order = RootOrder();
 		Fact(order.SequenceEqual(_rootOrder) && root.GetChild(root.GetChildCount() - 1) is MainMenu,
-			$"{what}: the root's children are a new process's, then the menu: {string.Join(", ", order)}, {root.GetChild(root.GetChildCount() - 1).Name}");
+			$"{what}: the root's children are a new process's, then the menu: {string.Join(", ", order)}, {root.GetChild(root.GetChildCount() - 1).Name} (a new process: {string.Join(", ", _rootOrder)})");
 
 		// The map, and nothing of the round.
 		Fact(!GodotObject.IsInstanceIdValid(worldId) && GetTree().GetNodesInGroup("player_spawn").Count == 0,
