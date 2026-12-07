@@ -14,6 +14,14 @@ extends (`Loadout.SpeedScale`, `BodyArmour.Absorb`, `Ballistics.Step`) and print
 `python3 docs/loadout-v2/kit_model.py`. The images in §7 are rendered from
 [`loadout-v2/mockups/`](loadout-v2/mockups) (`node docs/loadout-v2/mockups/render.mjs`).
 
+**Superseded in part by [`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) (2026-12-06):** a kit no longer
+chooses its helmet, vest and modules one by one (§1 items 2–4, §4.2's choice, §7.1's armour panel,
+§9's armour object); it chooses one of three layers — light, medium or heavy — each a fixed set of
+the pieces §4.2 defines, which hits are still resolved against. The default kit wears the light
+layer (14.2 kg, the weight line's new reference); a sprint spends a stamina meter; the player record
+is v4 (45 B) and demos are format 9. The tables below that name other armour kits are the record of
+what was measured before.
+
 Companion documents: [`LOADOUT.md`](LOADOUT.md) (the kit, body armour, weight, the locker panel,
 resupply — this plan replaces its §4.1 primary choice, §4.3 single vest, §7.2 panel and §7.3 death
 screen line), [`NETCODE.md`](NETCODE.md) §4 (projectiles), §7 (the player record),

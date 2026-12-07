@@ -1,5 +1,5 @@
 {
-  "name": "the default kit in each armour layer sprints and slides: light's slide starts 1.20 times its 8.8 m/s sprint and lasts 105 ticks, medium's starts at its 6.912 m/s and lasts 75, heavy's 4.896 m/s sprint is under the 6 m/s a slide needs",
+  "name": "each layer's default kit sprints, then slides: light's slide starts at 1.20 × its 8.8 m/s and lasts 104 ticks, medium's at 6.912 m/s for 75; heavy's 4.896 m/s sprint is under the 6 m/s a slide needs (2 observations a tick)",
   "seeds": [6, 7],
   "duration_ticks": 304,
   "warmup_ticks": 60,
@@ -37,8 +37,10 @@
     { "metric": "observation.light.self.movement_state.4.max", "op": "==", "value": 1 },
     { "metric": "observation.medium.self.movement_state.4.max", "op": "==", "value": 1 },
     { "metric": "observation.heavy.self.movement_state.4.max", "op": "==", "value": 0 },
-    { "metric": "observation.light.self.movement_state.4.sum", "op": "between", "value": [100, 110] },
-    { "metric": "observation.medium.self.movement_state.4.sum", "op": "between", "value": [70, 80] },
+    { "metric": "observation.light.self.movement_state.4.sum", "op": "between", "value": [196, 210] },
+    { "metric": "observation.medium.self.movement_state.4.sum", "op": "between", "value": [140, 152] },
+    { "metric": "observation.light.self.movement_state.4.sum", "op": "between", "value": [1.3, 1.5],
+      "relative_to": "observation.medium.self.movement_state.4.sum" },
     { "metric": "observation.light.self.velocity.2.min", "op": "between", "value": [-0.6666, -0.6534] },
     { "metric": "observation.medium.self.velocity.2.min", "op": "between", "value": [-0.4364, -0.4276] },
     { "metric": "observation.heavy.self.velocity.2.min", "op": "between", "value": [-0.3091, -0.3029] }

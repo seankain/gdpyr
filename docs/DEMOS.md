@@ -344,4 +344,8 @@ Stated rather than discovered:
   record is v3, 42 bytes — the build, both spare-round pools, the grenades, every armour piece and the
   rig ([`LOADOUT_V2.md`](LOADOUT_V2.md) §10.1) — and journal playback walks each body at the speed its
   record's kit allows. A version-7 demo's 32-byte records would misread, so it is refused, saying
-  "demo format version 7; this build reads 8".
+  "demo format version 7; this build reads 8". Version 9 is the eighth: the player record is v4,
+  45 bytes — the stamina meter and its rest after the kit ([`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §7)
+  — and journal playback moves each body with its record's armour layer's sprint and stamina drain,
+  from the meter the record restored. A version-8 demo's 42-byte records would misread from the
+  second record on, so it is refused, saying "demo format version 8; this build reads 9".

@@ -211,6 +211,43 @@ public class ArmourLayersTests
 		Assert.Equal(slides, speed > 6f);
 	}
 
+	/// <summary>
+	/// No heavy kit slides with the authored speeds (docs/ARMOUR_LAYERS.md §4.2): the lightest
+	/// one — no primary, an empty rig, 2.0 kg of equipment and 18.4 kg of armour — sprints at
+	/// 8 × 0.876 × 0.85 = 5.957 m/s, under the 6 m/s a slide needs. Pinned because it is close:
+	/// 0.3 kg less of it would slide.
+	/// </summary>
+	[Fact]
+	public void NoHeavyKit_Slides_TheLightestSprintsUnderTheSlidesSixMetresASecond()
+	{
+		PrimaryParts parts = PrimaryParts.Plan;
+		LoadoutSelection kit = Loadout.DefaultKit;
+		kit.Build = PrimaryBuild.None;
+		kit.Rig = Rig.Empty;
+		kit = ArmourLayers.Wear(kit, BodyArmourTier.Heavy);
+
+		Assert.Equal(KitRefusal.None, Loadout.Check(kit, parts));
+		Assert.Equal(2.0f, Loadout.EquipmentKg(kit, parts), 3);
+		Assert.Equal(20.4f, Loadout.WeightKg(kit, parts), 3);
+
+		float speed = 8f * Loadout.SpeedScale(Loadout.WeightKg(kit, parts), Loadout.ReferenceKg(parts))
+			* ArmourLayers.SprintFactor(BodyArmourTier.Heavy);
+		Assert.Equal(5.957f, speed, 3);
+		Assert.True(speed < 6f);
+	}
+
+	/// <summary>
+	/// Every light kit slides (docs/ARMOUR_LAYERS.md §4.2): its slowest sprint, at the weight
+	/// line's floor, is 8 × 0.70 × 1.10 = 6.16 m/s, over the 6 m/s a slide needs.
+	/// </summary>
+	[Fact]
+	public void EveryLightKit_Slides_EvenAtTheWeightLinesFloor()
+	{
+		float slowest = 8f * Loadout.MinSpeedScale * ArmourLayers.SprintFactor(BodyArmourTier.Light);
+		Assert.Equal(6.16f, slowest, 3);
+		Assert.True(slowest > 6f);
+	}
+
 	[Fact]
 	public void TheDefaultKitsLayer_IsLight()
 	{

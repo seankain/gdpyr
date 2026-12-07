@@ -1,5 +1,5 @@
 {
-  "name": "the default kit in each armour layer sprints in a circle until its stamina is spent: light 859 ticks, medium 601, heavy 376; pressed again on tick 965, light's sprint does not start 42 ticks after it emptied and medium's and heavy's do",
+  "name": "each layer's default kit sprints in a circle until its meter is empty: light 859 ticks, medium 601, heavy 376; pressed again on tick 965, 42 ticks after light's emptied, only medium and heavy start (2 observations a tick)",
   "seeds": [6, 7],
   "duration_ticks": 1085,
   "warmup_ticks": 60,
@@ -43,9 +43,9 @@
     { "metric": "observation.light.self.stamina.min", "op": "==", "value": 0 },
     { "metric": "observation.medium.self.stamina.min", "op": "==", "value": 0 },
     { "metric": "observation.heavy.self.stamina.min", "op": "==", "value": 0 },
-    { "metric": "observation.light.self.movement_state.2.sum", "op": "between", "value": [857, 861] },
-    { "metric": "observation.medium.self.movement_state.2.sum", "op": "between", "value": [719, 723] },
-    { "metric": "observation.heavy.self.movement_state.2.sum", "op": "between", "value": [494, 498] },
+    { "metric": "observation.light.self.movement_state.2.sum", "op": "between", "value": [1714, 1722] },
+    { "metric": "observation.medium.self.movement_state.2.sum", "op": "between", "value": [1438, 1446] },
+    { "metric": "observation.heavy.self.movement_state.2.sum", "op": "between", "value": [987, 995] },
     { "metric": "observation.light.self.stamina.last", "op": "==", "value": 25250 },
     { "metric": "observation.medium.self.stamina.last", "op": "==", "value": 48100 },
     { "metric": "observation.heavy.self.stamina.last", "op": "==", "value": 40960 }

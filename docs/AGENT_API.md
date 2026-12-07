@@ -15,12 +15,12 @@ through · [`DEPLOYMENT.md`](DEPLOYMENT.md) — the box this must never be expos
 > planes (§6.3), the strategist action (§7.4), the playtest harness (§9) and the Python client
 > (§9.3) shipped in M7; `list_units` (§7.5) was added with the strategist learner in M7.5, because
 > a policy cannot name a unit it has only seen. Deviations are recorded inline below rather than smoothed over. The
-> observation schema is now `gdpyr-agent-obs-5`: M7 added a second observation, the planes and
+> observation schema is now `gdpyr-agent-obs-6`: M7 added a second observation, the planes and
 > the command vocabulary to what `welcome` publishes (`-2`), TACTICS T8 each unit's
 > micro-autonomy to the strategist vector (`-3`, §6.2), LOADOUT L8 the kit's five floats to the
-> end of the ground vector (`-4`, §6.1), and LOADOUT_V2 LR9 made those five eleven — the pistol,
-> every armour piece and the kick (`-5`, §6.1); a client decodes by the published schema rather
-> than by this document (§4).
+> end of the ground vector (`-4`, §6.1), LOADOUT_V2 LR9 made those five eleven — the pistol,
+> every armour piece and the kick (`-5`, §6.1), and ARMOUR_LAYERS the stamina meter twelve (`-6`,
+> §6.1); a client decodes by the published schema rather than by this document (§4).
 
 ---
 
@@ -351,9 +351,9 @@ that hid the teammate in the doorway would be lying.
 | Contacts | 8 × 11 | per contact: is-player, is-unit, hostile, bearing sin/cos, elevation, distance, closing speed, lateral speed, health fraction, ticks since seen |
 | Rays | 16 | a horizontal fan ±60° about the look direction, normalized hit distance — the cheap "can I walk that way" signal an FPS policy otherwise has to learn from collisions |
 | Objective | 6 | bearing sin/cos (2) and distance to the nearest enemy barracks, nodes held by each side (2), nodes contested |
-| Kit | 11 | the primary's and the pistol's spare rounds as fractions of what the rig holds, grenades / 4, each of the six armour pieces' points as a fraction of its full, the load's speed scale / 1.12, the kick / 5° — since `gdpyr-agent-obs-5` (five floats at `-4`) |
+| Kit | 12 | the primary's and the pistol's spare rounds as fractions of what the rig holds, grenades / 4, each of the six armour pieces' points as a fraction of its full, the load's speed scale / 1.12, the kick / 5°, the stamina meter over full — since `gdpyr-agent-obs-6` (eleven floats at `-5`, five at `-4`) |
 
-**156 floats, 624 bytes** since `gdpyr-agent-obs-5`; 150 and 600 at `-4`, 145 and 580 before it,
+**157 floats, 628 bytes** since `gdpyr-agent-obs-6`; 156 and 624 at `-5`, 150 and 600 at `-4`, 145 and 580 before it,
 and the sketch above said 144. The movement-state one-hot is seven wide,
 not six: the shipped FSM has idle, walking, sprinting, crouching, sliding, jumping and falling, so
 the self block is 20. Recorded rather than rounded — a client decodes by the schema `welcome`
@@ -427,13 +427,28 @@ it (`{"platform":"rifle","receiver":"308","barrel":"marksman","stock":"standard"
 the platform alone for no primary), and `self.rig`, the ten slots' items C1 first — `primary`,
 `pistol`, `grenade` or `empty`.
 
+**The stamina meter, since ARMOUR_LAYERS.md (`gdpyr-agent-obs-6`).** A kit's armour is one of three
+layers and a sprint spends a stamina meter ([`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §3, §8). One float
+is appended to the vector after `kit.kick`, so every float before it is where obs-5 put it:
+
+| Field | Is | Range |
+|---|---|---|
+| `kit.stamina` | the meter over full (60 000): a sprint starts at 0.2 or more and ends at 0 | 0–1 |
+
+and three extras after obs-5's thirty: `self.armour_layer` (1 light, 2 medium, 3 heavy),
+`self.stamina` (the meter, 0–60 000) and `self.stamina_drain` (what a tick of sprint drains for this
+kit: 100 × the layer's factor × the equipment's, 1–320; ARMOUR_LAYERS §3.2). The six pieces' floats
+and extras stay: a layer is its pieces, and each piece still loses points to hits. A ground
+checkpoint trained on obs-5's 156 inputs does not fit obs-6's 157, and a client built before it
+refuses today's server (§4).
+
 Contacts are the eight nearest the seat has actually acquired, ordered by
 distance, zero-padded. A ray fan is 16 physics queries per seat per decision; at `step_mul` 4 and
 six seats that is 1,440 queries a second, which is small next to the fog's own ray budget
 (`SimConfig.FogLineOfSightCandidates`) but is staggered across seats anyway.
 
-**A seat in a crew vehicle** ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11) reads the same 156
-floats. The server pins a seated body to its seat every tick, so `self`'s position is the seat's and
+**A seat in a crew vehicle** ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11) reads the same 157
+floats (156 at obs-5). The server pins a seated body to its seat every tick, so `self`'s position is the seat's and
 its velocity the vehicle's; the contacts and the rays are taken from there. The weapon block is the
 seat's own weapons: at the 4x4's gun `weapon.mounted` stays 0 — it is an emplacement's — and the
 gun's box is in no field. Who sits where, and the vehicle's health and speed, are `list_vehicles`'
@@ -571,7 +586,7 @@ obtained by cheating is not a result about this game.
 | `step` | → ← | stepped mode: advance N ticks, return each attached seat's observation |
 | `reset` | → ← | end the round now and start a fresh one. The `seed` labels the episode and is echoed on `round_start`; it does not determine it (§3.1). Every attached ground seat respawns in the kit it was attached with (§2). `strategist_points`, 0 or more, is the strategist's balance when the round it starts begins, in place of the game mode's, and is echoed; the next round without one starts as the game mode says ([`SQUADS.md`](SQUADS.md) SQ7; a scenario's `strategist_points`, §9.1). Scenarios are M7 |
 | `spawn` | → ← | place one of this session's seats, or a unit, where a scenario asked for it (§9.1). M7. A strategist unit may start in a squad, `"squad": 1`–`8`, joined as `"seat"`, a strategist seat this session holds, who owns the squad from then unless somebody already did; refused `not_attached` for any other seat and `not_joined` for a unit that cannot be in one, an aircraft ([`SQUADS.md`](SQUADS.md) §9). A crew vehicle too, free and outside the kiosk's cap — `{"op":"spawn","vehicle":"4x4","at":[x,y,z],"yaw":0,"health":600}`, answered with its slot — and a seat placement may sit in one, `"vehicle_seat":{"vehicle":0,"role":"gunner"}`, seated by the server directly ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
-| `loadout` | → ← | a kit for one of this session's ground seats: `{"op":"loadout","seat":3,"kit":{"primary":"launcher","magazines":3,"grenades":2,"armour":"medium"},"when":"locker"}`. `locker` (the default) takes it at the weapon locker the seat stands at, through the one validator a person's request and a bot's go through; `spawn` keeps it for the next spawn. The answer is `"applied": true`, or `false` with `refusal` — `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`, `too_soon` ([`LOADOUT.md`](LOADOUT.md) §5.3, §6.2) — which is an answer, not an error; a kit of the wrong shape is `bad_request`, one that breaks a loadout rule `invalid`, as for `spawn`. **The kit's v2 form** ([`LOADOUT_V2.md`](LOADOUT_V2.md) §9, since LR3) is accepted beside the old one: `"kit":{"build":{"platform":"rifle","receiver":"308","barrel":"marksman","stock":"standard","optic":"sniper","magazine":"standard","mode":"semi"},"armour":{"helmet":"standard","vest":"medium","modules":["neck"]},"rig":["primary","primary","primary","primary","pistol","pistol","grenade",null,null,null]}` — a pump takes `tube` for `optic` and `magazine`; what is left out is the default kit's. A v2 kit that breaks a rule is refused with the validator's own code, `bad_build`, `rig_full` or `invalid` (LR-D21), at the locker as an answer and elsewhere as the error. The old form is worn as the builds its primaries' jobs went to: the rifle the default build, `dmr` the marksman build, `launcher` the HESH pump, with the default kit's standard helmet and two pistol magazines. Every answer that echoes a kit gives `kit` in the old form and, additively, `kit_v2` in the new |
+| `loadout` | → ← | a kit for one of this session's ground seats: `{"op":"loadout","seat":3,"kit":{"primary":"launcher","magazines":3,"grenades":2,"armour":"medium"},"when":"locker"}`. `locker` (the default) takes it at the weapon locker the seat stands at, through the one validator a person's request and a bot's go through; `spawn` keeps it for the next spawn. The answer is `"applied": true`, or `false` with `refusal` — `dead`, `not_at_locker`, `mounted`, `carrying`, `invalid`, `too_soon` ([`LOADOUT.md`](LOADOUT.md) §5.3, §6.2) — which is an answer, not an error; a kit of the wrong shape is `bad_request`, one that breaks a loadout rule `invalid`, as for `spawn`. **The kit's v2 form** ([`LOADOUT_V2.md`](LOADOUT_V2.md) §9, since LR3) is accepted beside the old one: `"kit":{"build":{"platform":"rifle","receiver":"308","barrel":"marksman","stock":"standard","optic":"sniper","magazine":"standard","mode":"semi"},"armour":"medium","rig":["primary","primary","primary","primary","pistol","pistol","grenade",null,null,null]}` — a pump takes `tube` for `optic` and `magazine`; what is left out is the default kit's. `armour` is a layer's name, `light`, `medium` or `heavy`, in either form ([`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §6); the pieces object written before the layers, `{"helmet":"standard","vest":"medium","modules":["neck"]}`, still reads, and is refused as `invalid` unless it is exactly one layer's pieces. A name that is no layer's, `"none"` included, is `invalid` in the old form and `bad_request` in the v2 form. A v2 kit that breaks a rule is refused with the validator's own code, `bad_build`, `rig_full` or `invalid` (LR-D21), at the locker as an answer and elsewhere as the error. The old form is worn as the builds its primaries' jobs went to: the rifle the default build, `dmr` the marksman build, `launcher` the HESH pump, in the armour layer it names, with two pistol magazines. Every answer that echoes a kit gives `kit` in the old form and, additively, `kit_v2` in the new |
 | `vehicle` | → ← | a crew vehicle asked for at the vehicle kiosk by one of this session's ground seats: `{"op":"vehicle","seat":3,"kind":"4x4"}`, through the validator a person's panel goes through (`KioskRules.Check`), paced the same way, and a `vehicle_requested` event either way. The answer's `taken` says whether it went on its pad — then `vehicle` is its slot — and `answer` is `taken` or the refusal's code (`not_at_kiosk`, `out`, `not_ready`, …): an answer, not an error ([`GROUND_VEHICLES.md`](GROUND_VEHICLES.md) §11, GV7) |
 | `list_vehicles` | → ← | every crew vehicle — `slot`, `type`, `x`, `y`, `z`, `yaw`, `health`, `speed`, `destroyed`, `airborne`, `from_kiosk`, and its `seats`' `role` and `peer` — as the vehicle record carries them, and each kind's line at the kiosk (`ready`, `out`, `counting` with `seconds_left`, `disabled`). Named for a strategist seat this session holds, only what its side sees, unless the server is omniscient; with no seat, every one, the control plane's view as `state_hash`'s is (GV7) |
 | `events` | → ← | every event since a tick (§8) |
@@ -838,7 +853,7 @@ from position deltas and gets it slightly wrong.
 |---|---|
 | `round_start` / `round_end` | seed, outcome, duration, the whole `RoundSummary` |
 | `kill` / `death` | attacker, victim, weapon, distance, rounds_fired — the rounds a player victim's large slot fired in the life the kill ended, a locker's kit included; −1 for a unit or a structure ([`LOADOUT.md`](LOADOUT.md) L0) |
-| `kit` | peer, primary (its catalog id; −1 for none), armour (the vest's tier, 0 none to 3 heavy), magazines, grenades — a player took a kit at a weapon locker: a person's request, a bot's locker run, or a policy's `loadout` op ([`LOADOUT.md`](LOADOUT.md) §5.3). A kit kept for the next spawn is not one |
+| `kit` | peer, primary (its catalog id; −1 for none), armour (the armour layer, its vest's tier: 1 light, 2 medium, 3 heavy — [`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §2), magazines, grenades — a player took a kit at a weapon locker: a person's request, a bot's locker run, or a policy's `loadout` op ([`LOADOUT.md`](LOADOUT.md) §5.3). A kit kept for the next spawn is not one |
 | `resupply` | peer, rounds, grenades, armour, since_hurt, pistol — a weapon locker's resupply gave a player within a metre of it something on this tick, per rig item ([`LOADOUT_V2.md`](LOADOUT_V2.md) §5.3): a primary magazine's or shell carrier's rounds every half second, a drum's every second (to the reserve, not the magazine), a pistol magazine's rounds every half second (`pistol`), a grenade every second, armour points at 30 a second into the pieces vest first, then helmet, neck, groin, arms and legs — or several at once, never past the kit; `since_hurt` is the ticks since anything last hurt the player, −1 for never this life, and is never under 180 — the three seconds after a hit, in which nothing is given ([`LOADOUT.md`](LOADOUT.md) L-D7, §5.4). At most a record every tenth of a second per player, and none once the kit is full |
 | `damage` | attacker, victim, weapon, amount, remaining, absorbed, region, penetration — `amount` is the health lost, `absorbed` what the armour piece over the region a player victim was hit on took on top of it ([`LOADOUT.md`](LOADOUT.md) §4.3, [`LOADOUT_V2.md`](LOADOUT_V2.md) §4.2); 0 with no piece there, and for a unit or a structure. `region` is where a player was hit — 0 head, 1 neck, 2 torso, 3 arms, 4 groin, 5 legs; a swing and a blast are the torso — and −1 for a unit or a structure; `amount + absorbed` is the round's damage times the region's multiplier (head 2.15, neck 1.5). `penetration` is the round's (LR-D9: 9 mm and buckshot 0, 5.56 1.0, .300 1.5, .308 3.0, .50 5.0), 0 for a unit or a structure. With `fire_taken` and `unit_fire`, the only kinds with seven and eight fields; `squad_command` alone has nine |
 | `unit_built` / `unit_lost` | unit id, tier, barracks, position — a unit a sniper tower or pillbox trained has `barracks` = −(slot + 1) ([`NETCODE.md`](NETCODE.md) §10.8) |
@@ -966,8 +981,9 @@ of assertions. It is checked into the repo beside the tests.
 ```
 
 **A ground seat can carry a kit** (LOADOUT.md §9): `"kit": {"primary": "rifle", "magazines": 0,
-"grenades": 0, "armour": "none"}`, any field left out being the default kit's (rifle, five
-magazines, three grenades, no vest) — or, since [`LOADOUT_V2.md`](LOADOUT_V2.md) LR3, the kit's v2 form
+"grenades": 0, "armour": "light"}`, any field left out being the default kit's (rifle, five
+magazines, three grenades, the light armour layer; `armour` is `light`, `medium` or `heavy`,
+[`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §6) — or, since [`LOADOUT_V2.md`](LOADOUT_V2.md) LR3, the kit's v2 form
 (`build`, `armour`, `rig`, §7.1's `loadout`), sent as written and checked by the server
 (`Tests/Scenarios/weight_speed_v2.json`). It is checked when the file is read — a primary or vest there
 is none of, more than three grenades, more than nine pouches, or magazines with no primary — and
@@ -1170,7 +1186,7 @@ passes `--agent-api` (§4.1).
 | `observation.<field>` | an observation field by its published name, for the scenario's first seat |
 | `observation.<field>.<n>` | element *n* of a field that is a run — `observation.contacts.6` is the nearest contact's distance |
 | `observation.<seat id>.<field>` | the same, for a named seat, when a scenario holds more than one |
-| `observation.<field>.<agg>` | an aggregate over the episode, with the tick the extremum happened on |
+| `observation.<field>.<agg>` | an aggregate over the episode, with the tick the extremum happened on. It is over the observation frames the harness read, the warmup's included: in stepped mode a seat at `step_mul` 1 gets two a tick — the one pushed on its decision tick and the one after the step's answer (§5.2, §5.3) — so its `sum` and `count` are twice its ticks (`stamina_sprint.json`, [`ARMOUR_LAYERS.md`](ARMOUR_LAYERS.md) §9). A ratio of two such seats' sums is not affected |
 | `round.ticks`, `round.seconds` | how long the measured window ran |
 | `counters.pilot_fallbacks` | ticks a bot had to cover for, because the script had not acted (§2.1) |
 | `counters.loadouts_applied`, `counters.loadouts_refused[.<code>]` | a script's kit requests and their answers |
@@ -1305,6 +1321,7 @@ The same rule the rest of the codebase follows: the interesting part is engine-f
 | `unit_task`'s goal 33, escorting a builder; a script's `construct`, and each malformed one as a sentence | `Tests/AgentEventTests.cs`, `Tests/EscortTests.cs`, `Tests/ScenarioTests.cs` | TACTICS T9 |
 | The strategist vector's `autonomy`, the last of a unit's 15 floats, and 1,156 floats in all (`gdpyr-agent-obs-3`); the client and the server name one schema version | `Tests/AgentObservationTests.cs`, `Tests/AgentInteropTests.cs` | TACTICS T8 |
 | The ground vector's kit block, the last eleven of 156 floats (`gdpyr-agent-obs-5`): in obs-4's five's place, the kit normalized, the primary's and the pistol's reserves whatever is in the hands and no spares empty, every piece, grenades over four, the kick held at 5°, the load's cap and floor; the extras' pistol, kick and pieces, raw; `self.build` and `self.rig` named in JSON and read back as a kit; the .NET client, the Python client and the server name one schema version | `Tests/AgentObservationTests.cs`, `Tests/AgentInteropTests.cs` | LOADOUT L8, LOADOUT_V2 LR9 |
+| `kit.stamina`, the 157th float (`gdpyr-agent-obs-6`), the meter over full; the extras' `self.armour_layer`, `self.stamina` and `self.stamina_drain`, raw, with the drain's published maximum 320; every earlier offset where obs-5 put it; the clients and the server name one schema version | `Tests/AgentObservationTests.cs`, `Tests/AgentInteropTests.cs`, `Tests/Scenarios/stamina_sprint.json` | ARMOUR_LAYERS §8 |
 | A scenario's `map`, and each malformed one as a sentence; every checked-in scenario's map is one the catalog has | `Tests/ScenarioTests.cs` | LEVEL_EDITOR LE3 |
 | The seven `vehicle_*` kinds appended as 23–29; a vehicle's kind named `type`, since every record has a `kind` | `Tests/AgentEventTests.cs` | GROUND_VEHICLES GV4 |
 | `unit_strike`, `operative` and `covering_fire` appended as 30–32, `covering_fire` the last; `outpost` the fourth structure name, `strike` the sixth order name | `Tests/OutpostTests.cs`, `Tests/AgentEventTests.cs` | OUTPOST |

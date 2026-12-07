@@ -75,7 +75,13 @@ dedicated-server authoritative.
   bots in their roles' builds who pull down against their own kick and fire bursts at range, and the
   agent observation `gdpyr-agent-obs-5`; and LR10's measurement of it all in bot-only rounds — rounds
   per life by build, time to kill per armour kit on the re-measured hit spread, the marksman build
-  against the DMR and the .50's lethality. Mockups in `docs/loadout-v2/`
+  against the DMR and the .50's lethality. Mockups in `docs/loadout-v2/`. Its armour choice of
+  helmet, vest and modules is replaced by ARMOUR_LAYERS below
+- [`docs/ARMOUR_LAYERS.md`](docs/ARMOUR_LAYERS.md) — armour as three layers, light, medium and
+  heavy, each a fixed set of the pieces; a stamina meter that a sprint drains at a rate graded by the
+  layer and the rest of the kit's weight; the light layer's faster sprint, faster and longer slide
+  and slower drain, and the heavy layer's slower sprint; the player record v4 with the meter, demo
+  format 9, and the agent observation `gdpyr-agent-obs-6`
 - [`docs/CONTROL_POINTS.md`](docs/CONTROL_POINTS.md) — what the resource nodes do besides pay:
   a node the strategist holds is a door for its barracks (forward deployment, which the computer
   strategist uses), and a node can carry a perk for the ground force — the FPV drone, flown by
