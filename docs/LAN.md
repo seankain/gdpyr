@@ -282,8 +282,41 @@ The round opens by asking which side you want, and holds you off the field until
 ground and `F2` strategist are the same answer and keep working afterwards. `` ` `` is the net HUD,
 `Esc` pause and quit. The rest of the controls are in the README.
 
-Leaving a round is still quitting the process: the menu is the way in, not a lobby to come back to
-(§9).
+### 4.3 Back to the menu
+
+`Esc` opens the pause menu: **Resume**, **Loadout**, **Quit to main menu** and **Quit to desktop**.
+Quit to main menu leaves the round and brings up the main menu in the same process:
+
+| Who leaves | What happens |
+|---|---|
+| A client | It disconnects at once; the host frees its seat on the next frame rather than when the link times out. The menu lists the servers again. |
+| A listen host | The round ends for everybody. The port is closed and each client is told at once; a client that was dropped stays on its map until it quits too. |
+| Practice offline, or the strategist's chair | The round ends. |
+
+The menu that comes up is the one a launch with no flags gets, whatever the command line said:
+`--listen`, `--client`, `--practice`, `--spectate`, `--playdemo`, `--record`, `--map`, `--edit`,
+`--map-upload-token` and the `--agent-*` flags are forgotten, so nothing reopens a port, dials a
+server or starts a round on its own. What describes a
+round rather than a way into one is kept for the host panel — the bots (`--bots`, `--no-bots`,
+`--bot-ai`, `--bot-kits`), `--unit-autonomy`, `--unit-pacing`, `--name`, `--no-advertise`,
+`--ai-debug` — and so is the port a `--listen` or `--server` launch named; any other launch falls
+back to 7777. `Bootstrap.Options` prints the result as `[boot] back to the menu: …`.
+
+A round is not a scene. The map is one, but the roster, the clock, the prediction ledger, the round,
+the economy, the units, the guns and the crew vehicles are held by the six round autoloads, which
+outlast every scene change. So `Scripts/Core/RoundExit.cs` does not reset them field by field: it
+closes the link, unloads the map, frees each of them and builds a new node of the same class in the
+same place under the root, in the order the engine built the first ones. The next round starts from
+the state a new process starts from. Which autoloads are the round's and which are the process's is
+`Scripts/Core/Autoloads.cs`; an autoload added to `project.godot` without being put in one of its
+two lists fails `Tests/MenuReturnTests.cs`.
+
+Spectating (**Watch the bots**, `--spectate`) and demo playback have no pause menu and leave as they
+always have, by quitting. A dedicated server has no menu to return to.
+
+`scripts/menu-return-checks.sh` runs the whole path in the engine: Practice offline, Quit to main
+menu and a second round on fresh managers, in a window; a listen host and its client, headless, each
+leaving for the menu and finding the other again from it.
 
 ---
 
@@ -423,7 +456,6 @@ on is not the server a training run steps, and it says so rather than quietly ru
 - **Handing out an IP gets old** → on one network it already has: §4's browser fills the list by
   broadcast. Off it, Steam lobbies and the Steam Datagram Relay are M9, and the transport sits
   behind `Scripts/Net/TransportFactory.cs` for that reason.
-- **People want to come back to a menu rather than quit** → the menu is the way into a session and
-  not out of one. Tearing a round down in place means unwinding the roster, the clock, the
-  prediction ledger, the units and the economy on five autoloads, and it is worth doing when
-  somebody actually wants a rematch button rather than in the change that added the menu.
+- **People want a rematch without the menu** → Quit to main menu (§4.3) is the way back to the menu
+  today, and the host's Start the way into the next round. A rematch button would put the round's
+  autoloads back the same way without unloading the map, and keep the link open while it does.

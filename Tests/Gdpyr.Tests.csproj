@@ -18,6 +18,11 @@
          below (docs/IMPLEMENTATION_PLAN.md §3). -->
     <Compile Include="../Scripts/Sim/**/*.cs" />
     <Compile Include="../Scripts/Core/LaunchOptions.cs" />
+    <!-- Which autoloads hold a round and are built again when one is left for the main
+         menu (docs/LAN.md §4.3): held to project.godot's list, so that a new autoload has
+         to be said to be the process's or a round's. RoundExit, which does the leaving,
+         is left out. -->
+    <Compile Include="../Scripts/Core/Autoloads.cs" />
     <!-- The console's command table and line parser (docs/DEMOS.md §3). What
          `record game.demo` parses to, what an unknown command says back and what
          tab completes to are questions with an answer, and answering them by

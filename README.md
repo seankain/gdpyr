@@ -390,6 +390,10 @@ and again when a round starts, and the server holds you off the field until you 
 spawned into a side they did not pick. Answering with `F1` / `F2` is the same answer as clicking;
 the two keys keep working mid-round for changing your mind.
 
+`Esc` opens the pause menu: **Resume**, **Loadout**, **Quit to main menu** and **Quit to desktop**.
+Quit to main menu leaves the round for the main menu without restarting the game; a host's round
+ends with it, for everybody connected ([`docs/LAN.md`](docs/LAN.md) §4.3).
+
 Two strategists at a time — or one, if the host's panel said so; a request for a full chair lands
 on the ground, and you find that out from the HUD rather than from a second menu. A strategist's body
 leaves the field and the camera moves above the map.

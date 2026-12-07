@@ -1839,6 +1839,20 @@ public partial class PlayerManager : Node
 	}
 
 	/// <summary>
+	/// Drops what the main menu asked the next round for and no round took: a demo the
+	/// console opened (<see cref="BeginPlaybackOf"/>) and "Watch the bots"
+	/// (<see cref="SpectateOnStart"/>). Both are static, so that they outlast the scene
+	/// change into the map; for the same reason they would outlast this node. Called as a
+	/// round is left for the menu (docs/LAN.md §4.3), which has not asked for anything yet.
+	/// </summary>
+	public static void ForgetPending()
+	{
+		_pendingPlayback?.Dispose();
+		_pendingPlayback = null;
+		_pendingSpectate = false;
+	}
+
+	/// <summary>
 	/// Puts a character back on a spawn point. Server-side, called by the combat
 	/// manager on respawn: spawn points belong to the map and the roster, which are
 	/// this class's business, not combat's.

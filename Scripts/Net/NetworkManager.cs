@@ -256,7 +256,8 @@ public partial class NetworkManager : Node
 	///
 	/// Only ever called before the map is loaded: once it is there is a roster, a clock
 	/// and a prediction ledger built around this peer, and none of them is torn down
-	/// here. Leaving a round you are in is still quitting the process (docs/LAN.md §4).
+	/// here. Leaving a round you are in is <see cref="Core.RoundExit"/>'s, which closes the
+	/// link with <see cref="CloseLink"/> and builds every manager again (docs/LAN.md §4.3).
 	/// </summary>
 	public void AbandonConnection()
 	{
@@ -286,6 +287,45 @@ public partial class NetworkManager : Node
 		ServerMapNonce = null;
 		MapTransfer?.ForgetFetch();
 		MapTransfer?.ForgetUpload();
+	}
+
+	/// <summary>
+	/// Closes the link as a round is left for the main menu (docs/LAN.md §4.3): a host's
+	/// port, and every client on it with it; a client's connection to its server. The
+	/// other end hears it now rather than when the silence times out — a host's clients
+	/// are told their server has gone, and a client's server that it has left.
+	///
+	/// This node's handlers come off the tree's multiplayer first, so the disconnections
+	/// the close raises reach nothing in a round that is being taken down. The tree is
+	/// then handed back the peer a new process starts with, an offline one, for the
+	/// NetworkManager that replaces this one. The discovery socket closes with this node.
+	/// </summary>
+	public void CloseLink()
+	{
+		if (IsServer)
+		{
+			Multiplayer.PeerConnected -= OnPeerConnected;
+			Multiplayer.PeerDisconnected -= OnPeerDisconnected;
+		}
+		else if (IsClient)
+		{
+			Multiplayer.ConnectedToServer -= OnConnectedToServer;
+			Multiplayer.ConnectionFailed -= OnConnectionFailed;
+			Multiplayer.ServerDisconnected -= OnServerDisconnected;
+		}
+
+		if (Multiplayer.MultiplayerPeer is { } peer and not OfflineMultiplayerPeer)
+		{
+			int peers = Multiplayer.GetPeers().Length;
+			peer.Close();
+			GD.Print(IsServer
+				? $"[net] closed the port: dropped {peers} connected peer(s)"
+				: "[net] left the server");
+		}
+
+		Multiplayer.MultiplayerPeer = new OfflineMultiplayerPeer();
+		Mode = LaunchMode.Offline;
+		Connected = false;
 	}
 
 	/// <summary>A round on your own, against the bots: no peer, no packets (docs/NETCODE.md §9).</summary>
