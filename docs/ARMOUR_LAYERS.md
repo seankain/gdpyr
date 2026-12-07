@@ -225,8 +225,8 @@ Measured on this branch with Godot 4.6 .NET, headless on Linux x86-64, and .NET 
 
 ### 9.1 Unit tests
 
-`dotnet test Tests/`: **5 244 passed, 0 failed** (the full run after the scenario changes below is
-pending), of them `ArmourLayersTests` (27) and `StaminaTests` (41): the layers' pieces, weights and factors, the validator's refusals,
+`dotnet test Tests/`: **5 244 passed, 0 failed**, of them `ArmourLayersTests` (27) and
+`StaminaTests` (41): the layers' pieces, weights and factors, the validator's refusals,
 §3.2's drain table, §3.1's rules to the unit, that no heavy kit slides and every light kit does
 (§4.2), the player record v4 and demo format 9.
 
@@ -275,6 +275,32 @@ or changed, over their two seeds (identical in both unless a range is given):
   within 0.25 %; it moves only along z there, and a heavy rifle kit (4.896 m/s) and a medium one
   match that step in the same lane. Before the layers it sprinted at 5.6 m/s and lost no ground
   there. `weight_speed` and `weight_speed_v2` start their heavy seat at x = −45.
+- **A unit's round hits a player as the player stands up.** `pacing_hit_tokens` claims that no
+  unit hits a player it holds no hit token on (`hit_token` act 2, [`ENGAGEMENT.md`](ENGAGEMENT.md)
+  E2), and in seed 1 one does. The light vest keeps the east seat alive through the heavy gunner's
+  110.9 (19 absorbed, 8 left), which killed the vestless default kit; 1–4 ticks after the seat next
+  rises from its crouch (`peek_over_wall`), a rifleman with no token on it hits it, and it dies.
+  Three runs: up on tick 932, hit on 935 (head); up on 947, hit on 951; and at `76450c9`, before
+  this change, with the seats in a standard helmet and a light vest, up on 933, hit on 934 (torso).
+  At `76450c9` in its own default kit the seat dies to the gunner on tick 748 and the claim holds.
+  The guard keeps a round aimed beside a player 0.2 m off the player's capsule as it is when the
+  round is fired (`UnitManager.TokenAimOf`, `MissRing.Aim`); standing up is applied on one tick
+  (`PlayerCrouchingState`), the capsule's top going from 0.9 m to 2.0 m over the feet, and a rifle
+  round is in the air for up to 10 ticks inside a unit's engage range (`TokenFlightTicks`). It is
+  a third fault of the kind E2 fixed two of (the round's fall, fire at a place); this change does
+  not touch the guard. Guarding a crouched player's standing capsule would close it, at the cost of
+  every round now aimed to pass just over a crouched head; that is left for decision, and the
+  scenario fails until it is made.
+- **Three scenarios fail before this change.** At `76450c9`, with its own harness and scenario
+  files, each fails as it does here:
+  - `htn_commander_trains` stops at its setup: `structure_refused: no sniper_tower at (120, -80):
+    the ground is too steep`.
+  - `tactics_move_to_node` enters no drill phase past holding the point (2) in any of its three
+    seeds, so its claim of a bound (phase 5) fails. In both builds the drill starts on the same
+    ticks (approach on 80, 7 880 and 15 680; holding the point on 750, 8 550 and 16 350), and the
+    squad takes the node in every seed.
+  - `vehicle_4x4_small_arms` counts 58 hull hits in seed 1 and 73 in seed 2, in two runs of each
+    build, against its claim of at least 60.
 
 ## 10. Files
 
@@ -287,4 +313,4 @@ or changed, over their two seeds (identical in both unless a range is given):
 | Bots | `Scripts/Sim/BotBrain.cs`, `Scripts/Bots/BotPilot.cs`, `Scripts/Sim/BotKits.cs` |
 | Agent | `Scripts/Sim/Agent/AgentJson.cs`, `AgentObservation.cs`, `AgentProtocol.cs`, `Scripts/Agent/AgentServerOps.cs`, `AgentGroundView.cs`, `tools/Gdpyr.AgentClient`, `tools/gdpyr_env/gdpyr_env.py`, `tools/Gdpyr.Playtest/Scenario.cs` |
 | Tests | `Tests/ArmourLayersTests.cs`, `Tests/StaminaTests.cs` (new); the loadout, codec, demo, ledger, agent and bot tests updated |
-| Engine | `tools/EngineChecks/{BodyKit,LoadoutWire,LoadoutScreen,PrimaryCatalog}Checks.cs`; scenarios `stamina_sprint.json`, `slide_layers.json` (new), `weight_speed.json`, `weight_speed_v2.json`, `armour_vs_rifleman.json`, `armour_regions.json`, `pump_pattern.json`, `penetration_vs_vest.json`, `vehicle_tank_direct_hit.json`, `vehicle_wreck_ejects.json` and the scenarios whose kits named `"armour": "none"` updated (§9.3) |
+| Engine | `tools/EngineChecks/{BodyKit,LoadoutWire,LoadoutScreen,PrimaryCatalog}Checks.cs`; scenarios `stamina_sprint.json`, `slide_layers.json` (new), `weight_speed.json`, `weight_speed_v2.json`, `armour_vs_rifleman.json`, `armour_regions.json`, `pump_pattern.json`, `penetration_vs_vest.json`, `vehicle_tank_direct_hit.json`, `vehicle_wreck_ejects.json`, `bot_kits_role_seat_default.json` and the scenarios whose kits named `"armour": "none"` updated (§9.3) |
