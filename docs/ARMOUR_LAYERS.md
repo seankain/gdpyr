@@ -254,6 +254,7 @@ or changed, over their two seeds (identical in both unless a range is given):
 | `pump_pattern.json` | 9, 5 and 3 pellets hit at 10, 20 and 30 m as before; on its light layer the vest takes 4 of a pellet's 12 and the helmet 13 of 25.8 |
 | `penetration_vs_vest.json` | the medium vest takes 18 of a .308's 60 and 10 of a 5.56's 20 |
 | `vehicle_tank_direct_hit.json`, `vehicle_wreck_ejects.json` | the wreck's 50 to a driver in the light layer, 9 of it to the vest |
+| `bot_kits_role_seat_default.json` | a seat on the rifle bot's slot starts in the default kit, now in the light layer: armour tier 1 and 35 armour, where it wore none |
 
 ### 9.4 Found while measuring
 
