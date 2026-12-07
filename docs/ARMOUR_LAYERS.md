@@ -237,12 +237,15 @@ Measured on this branch with Godot 4.6 .NET, headless on Linux x86-64, and .NET 
 | `primary-catalog-checks.sh` | 37 of 37 | the default kit in the light layer weighs 14.20 kg, its equipment 9.80 kg |
 | `loadout-wire-checks.sh` | 32 of 32 | a client in the medium layer (drain 129 a tick, for its kit) and the host step its meter alike at every tick both hold, over a minute in which the meter took 702 values and the last sprint emptied it; the minute is a version-9 demo (1 893 player records) and a version-8 copy is refused: `demo format version 8; this build reads 9` |
 | `loadout-screen-checks.sh` | 108 of 108 | the kit tab's layers for the check's kit: sprint 9.0, 7.1 and 5.0 m/s, 14.9, 10.4 and 6.5 s of stamina; `V` and the mouse wear the medium layer whole; the pointer over HEAVY previews 20.1 → 27.3 kg and 10.4 → 6.5 s; presets survive a restart; on a listen host, Enter takes the default kit in the medium layer and the player's mobility becomes that layer's (sprint × 1.00, drain 100 a tick), and a preset taken at the locker arrives whole |
-| `body-kit-checks.sh` | 16 of 17, beside the scenario suite (a run alone is pending) | each layer's pieces drawn on the host, the client, a demo's playback and three bodies side by side; the fact that failed is a latency fact: the client first saw the host's three kit changes in snapshots 12, 7 and 2 ticks after them, where the check wants the first snapshot (one every 2 ticks) |
+| `body-kit-checks.sh` | 17 of 17, run alone | each layer's pieces drawn on the host, the client, a demo's playback and three bodies side by side; the client sees each of the host's three kit changes in the first snapshot after it, 2, 1 and 2 ticks later (one every 2 ticks). Beside other engine runs the same fact failed twice, the client seeing the changes 12, 7 and 2 ticks after them, then 1, 20 and 1 |
 
 ### 9.3 Scenarios
 
-`./scripts/playtest.sh Tests/Scenarios/*.json`: **the full run is in progress**. The scenarios this change added
-or changed, over their two seeds (identical in both unless a range is given):
+`./scripts/playtest.sh Tests/Scenarios/*.json`, the 93 files in nine shards run side by side: **86 pass, 6 fail
+and 1 is refused at setup**. The re-pinned scenarios below were each run again after their change and pass.
+Of the seven others, `pacing_hit_tokens` fails on a fault the light vest exposes, and the other six fail
+at `76450c9`, before this change, on the same claims (§9.4). The scenarios this change added or changed,
+over their two seeds (identical in both unless a range is given):
 
 | Scenario | Measured |
 |---|---|
@@ -291,8 +294,10 @@ or changed, over their two seeds (identical in both unless a range is given):
   not touch the guard. Guarding a crouched player's standing capsule would close it, at the cost of
   every round now aimed to pass just over a crouched head; that is left for decision, and the
   scenario fails until it is made.
-- **Three scenarios fail before this change.** At `76450c9`, with its own harness and scenario
-  files, each fails as it does here:
+- **Six scenarios fail before this change.** At `76450c9`, with its own harness and scenario
+  files, each fails as it does here. All six are among the eight [`ENGAGEMENT.md`](ENGAGEMENT.md)
+  records failing at its E0 suite; the other two, `htn_locker_runner_kit` and `htn_squad_retreats`,
+  pass here.
   - `htn_commander_trains` stops at its setup: `structure_refused: no sniper_tower at (120, -80):
     the ground is too steep`.
   - `tactics_move_to_node` enters no drill phase past holding the point (2) in any of its three
@@ -301,6 +306,17 @@ or changed, over their two seeds (identical in both unless a range is given):
     squad takes the node in every seed.
   - `vehicle_4x4_small_arms` counts 58 hull hits in seed 1 and 73 in seed 2, in two runs of each
     build, against its claim of at least 60.
+  - `htn_strategist_digs_in`: in seed 2, the second episode of the run, the builder places one
+    pillbox, on tick 17 146, and nothing more, so no sandbags go down at home. Run alone, seed 2
+    lays them in either build.
+  - `operative_covering_fire`: in seed 3 an `operative` record has act 1 and the mark lives.
+  - `locker_resupply_under_fire`: in seed 1 the wearer dies and no unit is lost, so no armour comes
+    back, and seed 3 ends with 50 armour of 60. The seat's `"armour": "medium"` now wears the
+    medium layer, whose modules take hits the vest alone did not: in seed 1 the rifleman's rounds
+    strike the legs and groin, the modules take 8 of 20 from each of the first seven and 4 from the
+    eighth, and the wearer dies to that eighth, on tick 459; at `76450c9` it absorbed nothing and
+    died to its 5th hit, on tick 182. So here the claim of at most 7 hits fails as well, and the
+    claim that something is absorbed passes.
 
 ## 10. Files
 
