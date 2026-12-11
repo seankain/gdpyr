@@ -523,6 +523,12 @@ public class MapEditorControlsTests
 		Connector end = BridgeRules.Free(document)[1];
 		SectionCheck joined = BridgeRules.Check(document, BridgeRules.Attach(span.Id, 0, end, true), -1, end);
 		Assert.Equal("bridge_span on section 0's end: ok, 1 pier", MapEditorControls.SectionGhost(span, joined, 4f));
+
+		// A ramp on the span's end says which way it goes from it.
+		SectionCheck down = BridgeRules.Check(document, BridgeRules.Attach(ramp.Id, 1, end, true), -1, end);
+		Assert.Equal("bridge_ramp on section 0's end, going down: ok, 1 pier", MapEditorControls.SectionGhost(ramp, down, 4f));
+		SectionCheck up = BridgeRules.Check(document, BridgeRules.Attach(ramp.Id, 0, end, true), -1, end);
+		Assert.Equal("bridge_ramp on section 0's end, going up: ok, 1 pier", MapEditorControls.SectionGhost(ramp, up, 4f));
 	}
 
 	[Fact]

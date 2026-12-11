@@ -764,8 +764,11 @@ boxes on layer 1 under `Geometry`: bodies, wheels, rounds and the navigation bak
 they meet any wall. A ramp's tilt is in its prefab; its pose is still a point and a yaw.
 
 - **Connecting.** A section being placed takes the pose that puts one of its connectors on the
-  nearest free connector within 3 m of the cursor — the same point, the opposite heading. `Tab`
-  turns it end for end, which for a ramp is up or down. A road's end is a connector like any other.
+  nearest free connector within 3 m of the cursor — the same point, the opposite heading. A span
+  joins by its −Z end. A ramp joins by the end that suits the connector: on a ramp's end it carries
+  on that ramp's slope, and on a level end, a span's or a road's, it goes down, unless its low end
+  would then be more than 0.5 m under the ground and going up would bury it less. `Tab` turns it end
+  for end from that, which for a ramp is the other way up. A road's end is a connector like any other.
 - **Free-floating.** With no connector near, the section goes where the cursor is, at the height
   of the last section placed; `PgUp` and `PgDn` move it by 0.25 m. Before one is placed, it floats
   with its −Z end on the ground, so that a ramp's low end meets the ground and moves none of it.
@@ -823,6 +826,19 @@ skirt the least change can reach past the deck's width, since it makes no edge s
 A section can be moved (§8.5): it keeps its place in the file, its connectors are left out of those
 it may join, and a neighbour left on nothing at a joint it leaves is given a pier there in the same
 step (`Underpin`), as taking it up does.
+
+*Changed after LE6* (`BridgeRules.JoiningEnd`, `RiseTo`, `RiseFrom`, `MapEditorControls.SectionGhost`).
+A section joined a ring by its −Z end unless `Tab` was on, so a ramp put on either end of a span
+climbed away from it, 1.5 m above the deck, and a ramp down from a deck to the ground was only to be
+had by remembering `Tab`. Now a ramp's joining end is chosen for each ring: down from a level end,
+on along a ramp's slope, up where going down would put its low end more than a landing's 0.5 m under
+the ground. A span 3 m over level ground takes a ramp down at each end, their low ends 1.5 m up and
+open for the next; a ramp on a ramp's high end climbs on; one on a span flush with the ground goes
+up. `Tab` turns the choice over, and a span still joins by its −Z end, or by its +Z end with `Tab`,
+as before. The ghost of a ramp on a ring says which way it goes from it: `going up` or `going down`.
+`BridgeRulesTests` holds a ramp on either end of a span above the ground, with supports and without,
+on a ramp's either end, on a level end on the ground and 0.9 and 1 m over it, and a span on a ramp's
+either end; `le6_mutations.py` breaks the choice four ways and the ghost's word one, each caught.
 
 ### 6.8 The document and the file — `MapDocument.cs`, `MapFile.cs`
 

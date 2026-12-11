@@ -8,8 +8,9 @@ namespace Gdpyr.MapEditor;
 /// <summary>
 /// The bridge tool (docs/LEVEL_EDITOR.md §8.5, §6.7, LE6): pick a section, toggle supports, click.
 /// Free connectors are drawn as rings, and the one a section would take is lit; near one, the
-/// section's ghost takes the pose that joins it there, by its −Z end or, turned end for end with
-/// <c>Tab</c>, by its +Z end. With none near it floats under the mouse, turned as <c>R</c> turns it:
+/// section's ghost takes the pose that joins it there, by the end that suits the ring — a ramp on
+/// along a ramp's slope, down from a level end (<see cref="BridgeRules.JoiningEnd"/>) — or, turned end
+/// for end with <c>Tab</c>, by its other end. With none near it floats under the mouse, turned as <c>R</c> turns it:
 /// at the height of the last section placed, which <c>PgUp</c> and <c>PgDn</c> move a quarter metre,
 /// or, before one is placed, with its −Z end on the ground.
 ///
@@ -32,7 +33,7 @@ public partial class MapEditorRoot
 	/// <summary>Whether a section placed stands on piers (§6.7).</summary>
 	public bool Supports { get; private set; } = true;
 
-	/// <summary><c>Tab</c>: a section joins a connector by its +Z end, not its −Z end; a ramp goes down from it, not up.</summary>
+	/// <summary><c>Tab</c>: a section joins a connector by the other end from the one that suits it (§6.7); a ramp goes the other way up.</summary>
 	public bool EndForEnd { get; private set; }
 
 	/// <summary>The deck's top a floating section is put at [m]: the last section placed's; null for its −Z end on the ground.</summary>
@@ -90,7 +91,9 @@ public partial class MapEditorRoot
 	{
 		EndForEnd = !EndForEnd;
 		_sectionChanges = -1;
-		Say(EndForEnd ? "joining by the section's +Z end" : "joining by the section's -Z end");
+		Say(EndForEnd
+			? "end for end: a ramp joins a ring the other way up"
+			: "a ramp joins a ring on along a ramp's slope, or down from a level end");
 		RefreshBridgePanel();
 	}
 

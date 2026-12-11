@@ -186,6 +186,95 @@ public sealed class BridgeRulesTests
 		Assert.Equal(1f, floating.Yaw);
 	}
 
+	/// <summary>The section a snap asks for, as it would be stored, and the rise from its end at the connector to its other end [m].</summary>
+	private static float SnappedRise(MapDocument document, ushort id, bool endForEnd, in Connector ring, bool supports,
+		out SectionCheck check)
+	{
+		PlacementRequest request = BridgeRules.Snap(document, id, endForEnd, ring.Point.X, ring.Point.Z, 0f, 0f, supports, -1,
+			out Connector? target);
+		Assert.NotNull(target);
+		Near(ring.Point, target.Value.Point);
+		check = BridgeRules.Check(document, request, -1, target);
+		Assert.True(check.IsOk, check.Result.ToString());
+		Near(ring.Point, BridgeRules.EndPoint(check.Placement.Object, BridgeRules.JoiningEnd(document, id, ring, endForEnd)));
+		return BridgeRules.RiseFrom(check.Placement.Object, ring);
+	}
+
+	[Theory]
+	[InlineData(0, false)]
+	[InlineData(1, false)]
+	[InlineData(0, true)]
+	[InlineData(1, true)]
+	public void ARampSnappedToEitherEndOfASpanAboveTheGround_GoesDownFromIt_AndEndForEndUp(int spanEnd, bool supports)
+	{
+		MapDocument document = LevelMaps.Empty();
+		document.Objects.Add(BridgeRules.Check(document, Span(0f, 0f, East, 3f, supports)).Placement.Object);
+		Connector ring = BridgeRules.Free(document).Single(c => c.End == spanEnd);
+		Assert.Equal(-1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, ring, supports, out SectionCheck down), 2);
+		Assert.Equal(1, BridgeRules.JoiningEnd(document, PrefabSpecs.BridgeRamp, ring, false));
+		Assert.Equal(0, down.Landed);
+		Assert.Equal(1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, true, ring, supports, out _), 2);
+		Assert.Equal(0, BridgeRules.JoiningEnd(document, PrefabSpecs.BridgeRamp, ring, true));
+
+		// Both ends of the span take a ramp down: a bridge from the ground and back to it, its ends 1.5 m up, open.
+		document.Objects.Add(down.Placement.Object);
+		Connector other = BridgeRules.Free(document).Single(c => c.Object == 0);
+		Assert.Equal(-1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, other, supports, out SectionCheck second), 2);
+		document.Objects.Add(second.Placement.Object);
+		List<Connector> free = BridgeRules.Free(document);
+		Assert.Equal(2, free.Count);
+		Assert.All(free, c => Assert.Equal(1.5f, c.Point.Y, 2));
+		Assert.All(free, c => Assert.Equal(0, c.End));
+	}
+
+	[Fact]
+	public void ARampSnappedToARamp_CarriesOnItsSlope_UpFromItsHighEnd_DownFromItsLowEnd()
+	{
+		MapDocument document = LevelMaps.Empty();
+		document.Objects.Add(MapObject.At(PrefabSpecs.BridgeRamp, new Vector3(0f, 3f, 0f), East));
+		Connector low = BridgeRules.Free(document).Single(c => c.End == 0);
+		Connector high = BridgeRules.Free(document).Single(c => c.End == 1);
+		Assert.Equal(-1.5f, BridgeRules.RiseTo(document, low), 3);
+		Assert.Equal(1.5f, BridgeRules.RiseTo(document, high), 3);
+		Assert.Equal(1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, high, false, out _), 2);
+		Assert.Equal(-1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, low, false, out _), 2);
+		Assert.Equal(-1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, true, high, false, out _), 2);
+		Assert.Equal(1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, true, low, false, out _), 2);
+	}
+
+	[Fact]
+	public void ARampSnappedToALevelEndOnTheGround_GoesUp_NotUnderIt()
+	{
+		// A span flush with level ground: a ramp down would end 1.5 m under it, past a landing's reach.
+		MapDocument document = LevelMaps.Empty();
+		document.Objects.Add(MapObject.At(PrefabSpecs.BridgeSpan, new Vector3(0f, 0f, 0f), East));
+		Connector ring = BridgeRules.Free(document).Single(c => c.End == 1);
+		Assert.Equal(0f, BridgeRules.RiseTo(document, ring));
+		Assert.Equal(1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, ring, false, out _), 2);
+
+		// A span 1 m up: down ends half a metre under the ground, which a landing reaches; 0.9 m up ends 0.6 m under, which it does not.
+		document.Objects[0] = MapObject.At(PrefabSpecs.BridgeSpan, new Vector3(0f, 1f, 0f), East);
+		ring = BridgeRules.Free(document).Single(c => c.End == 1);
+		Assert.Equal(-1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, ring, false, out SectionCheck landed), 2);
+		Assert.Equal(1, landed.Landed);
+		document.Objects[0] = MapObject.At(PrefabSpecs.BridgeSpan, new Vector3(0f, 0.9f, 0f), East);
+		ring = BridgeRules.Free(document).Single(c => c.End == 1);
+		Assert.Equal(1.5f, SnappedRise(document, PrefabSpecs.BridgeRamp, false, ring, false, out _), 2);
+	}
+
+	[Fact]
+	public void ASpanSnapped_JoinsByItsMinusZEnd_OrEndForEndByItsPlusZEnd_WhereverItIs()
+	{
+		MapDocument document = LevelMaps.Empty();
+		document.Objects.Add(MapObject.At(PrefabSpecs.BridgeRamp, new Vector3(0f, 3f, 0f), East));
+		foreach (Connector ring in BridgeRules.Free(document))
+		{
+			Assert.Equal(0, BridgeRules.JoiningEnd(document, PrefabSpecs.BridgeSpan, ring, false));
+			Assert.Equal(1, BridgeRules.JoiningEnd(document, PrefabSpecs.BridgeSpan, ring, true));
+			Assert.Equal(0f, SnappedRise(document, PrefabSpecs.BridgeSpan, false, ring, false, out _), 2);
+		}
+	}
+
 	// ---- three spans over a river -------------------------------------------------------------------------
 
 	/// <summary>Three spans with supports, each put on the last's free end as the bridge tool puts them: 36 m from bank to bank.</summary>

@@ -76,8 +76,10 @@ public sealed class SectionCheck
 /// <list type="bullet">
 /// <item><b>Connecting.</b> A section being placed takes the pose that puts one of its connectors
 /// on the nearest free connector within <see cref="SnapMeters"/> of the cursor — the same point,
-/// the opposite heading. Turned end for end, it joins by its other end, which for a ramp is up or
-/// down. A road's end is a connector like any other.</item>
+/// the opposite heading. A ramp joins by whichever of its ends suits the connector
+/// (<see cref="JoiningEnd"/>): on along a ramp's slope, down from a level end. Turned end for end,
+/// it joins by its other end, which for a ramp is the other way up. A road's end is a connector like
+/// any other.</item>
 /// <item><b>Free-floating.</b> With no connector near, the section goes where the cursor is, at a
 /// height it is given: the last section placed's, moved <see cref="NudgeMeters"/> at a time.</item>
 /// <item><b>Piers.</b> A section with supports on has a pier under each end that is not joined to a
@@ -105,6 +107,9 @@ public static class BridgeRules
 
 	/// <summary>A triangle's corner with less share than this of the ground's height on an end's line is not one it hangs from.</summary>
 	private const float ShareEpsilon = 1e-4f;
+
+	/// <summary>A section with less rise than this between its ends is level, a span [m].</summary>
+	private const float SlopeEpsilon = 1e-3f;
 
 	/// <summary>How far under the lowest ground beneath it a pier's foot is [m].</summary>
 	public const float PierFootMeters = 0.5f;
@@ -300,14 +305,74 @@ public static class BridgeRules
 		return new PlacementRequest(prefabId, origin.X, origin.Z, yaw, origin.Y, Supports(supports));
 	}
 
+	/// <summary>
+	/// Which of a section's ends joins <paramref name="target"/> (§6.7): 0 its −Z end, 1 its +Z end.
+	/// A span joins by its −Z end. A ramp joined to a ramp's end carries on its slope: up from its high
+	/// end, down from its low end. Joined to a level end, a span's or a road's, it goes down. Either way
+	/// it goes the other way up where its far end would be more than <see cref="LandingReachMeters"/>
+	/// under the ground, the most a landing reaches, and less far under it the other way.
+	/// <paramref name="endForEnd"/> turns the section end for end from that.
+	/// </summary>
+	public static int JoiningEnd(MapDocument document, ushort prefabId, in Connector target, bool endForEnd)
+	{
+		int flip = endForEnd ? 1 : 0;
+		PrefabSpec spec = PrefabSpecs.Get(prefabId);
+		float rise = spec.Connectors.Count < 2 ? 0f : spec.Connectors[1].Local.Y - spec.Connectors[0].Local.Y;
+		if (MathF.Abs(rise) < SlopeEpsilon)
+		{
+			return flip;
+		}
+
+		// Joined by its low end it climbs away from the target; by its high end it goes down.
+		int climbs = rise > 0f ? 0 : 1;
+		int preferred = RiseTo(document, target) > SlopeEpsilon ? climbs : 1 - climbs;
+		int other = 1 - preferred;
+		int chosen = Buried(document, prefabId, other, target) < Buried(document, prefabId, preferred, target) ? other : preferred;
+		return chosen ^ flip;
+	}
+
+	/// <summary>How far a connector's section rises to it from its other end [m]: a ramp's high end +1.5, its low end −1.5; 0 for a span's or a road's end.</summary>
+	public static float RiseTo(MapDocument document, in Connector target)
+	{
+		if (target.IsRoad || target.Object < 0 || target.Object >= document.Objects.Count)
+		{
+			return 0f;
+		}
+
+		MapObject section = document.Objects[target.Object];
+		if (!PrefabSpecs.TryGet(section.PrefabId, out PrefabSpec spec) || spec.Connectors.Count < 2)
+		{
+			return 0f;
+		}
+
+		int end = Math.Clamp(target.End, 0, 1);
+		return spec.Connectors[end].Local.Y - spec.Connectors[1 - end].Local.Y;
+	}
+
+	/// <summary>How far a section rises from its end at <paramref name="target"/> to its other end [m]: a ramp +1.5 going up from it, −1.5 going down; 0 for a span.</summary>
+	public static float RiseFrom(MapObject section, in Connector target)
+	{
+		Vector3 a = EndPoint(section, 0);
+		Vector3 b = EndPoint(section, 1);
+		return (a - target.Point).LengthSquared() <= (b - target.Point).LengthSquared() ? b.Y - a.Y : a.Y - b.Y;
+	}
+
+	/// <summary>How far under the ground, past a landing's reach, a section joined to <paramref name="target"/> by end <paramref name="which"/> puts its other end [m]; 0 where it does not.</summary>
+	private static float Buried(MapDocument document, ushort prefabId, int which, in Connector target)
+	{
+		MapObject provisional = Provisional(Attach(prefabId, which, target, false), false);
+		Vector3 far = EndPoint(provisional, 1 - which);
+		return MathF.Max(0f, document.Terrain.Sample(far.X, far.Z) - LandingReachMeters - far.Y);
+	}
+
 	/// <summary>A section that floats: where the cursor is, turned by <paramref name="yaw"/>, its deck's top at its −Z end at <paramref name="height"/>.</summary>
 	public static PlacementRequest Float(ushort prefabId, float x, float z, float yaw, float height, bool supports) =>
 		new(prefabId, x, z, Wrap(yaw), height, Supports(supports));
 
 	/// <summary>
 	/// Where a section being placed goes (§6.7): on the nearest free connector within
-	/// <see cref="SnapMeters"/> of (x, z) by its −Z end, or by its +Z end turned end for end; else
-	/// floating there at <paramref name="height"/> and <paramref name="yaw"/>.
+	/// <see cref="SnapMeters"/> of (x, z) by the end <see cref="JoiningEnd"/> gives, or by its other end
+	/// turned end for end; else floating there at <paramref name="height"/> and <paramref name="yaw"/>.
 	/// </summary>
 	public static PlacementRequest Snap(MapDocument document, ushort prefabId, bool endForEnd, float x, float z, float yaw,
 		float height, bool supports, int replacing, out Connector? target)
@@ -328,7 +393,7 @@ public static class BridgeRules
 		if (Nearest(Free(document, replacing), from, direction, SnapMeters, out Connector found))
 		{
 			target = found;
-			return Attach(prefabId, endForEnd ? 1 : 0, found, supports);
+			return Attach(prefabId, JoiningEnd(document, prefabId, found, endForEnd), found, supports);
 		}
 
 		return Float(prefabId, x, z, yaw, height, supports);

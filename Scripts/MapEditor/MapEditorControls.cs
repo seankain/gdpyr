@@ -870,7 +870,7 @@ public static class MapEditorControls
 		}
 
 		string where = check.Target is { } target
-			? $"on {(target.IsRoad ? $"road {target.Road}'s end" : $"section {target.Object}'s end")}"
+			? $"on {(target.IsRoad ? $"road {target.Road}'s end" : $"section {target.Object}'s end")}{Way(check.Placement.Object, target)}"
 			: $"floating at {F(height)} m";
 		string piers = check.Piers switch { 0 => "no pier", 1 => "1 pier", _ => $"{check.Piers} piers" };
 		string landed = check.Landed switch { 0 => string.Empty, 1 => ", 1 end landed", _ => $", {check.Landed} ends landed" };
@@ -880,6 +880,13 @@ public static class MapEditorControls
 		}
 
 		return $"{spec.Name} {where}: {PrefabPlacement.Describe(check.Result)}, {piers}{landed}";
+	}
+
+	/// <summary>Which way a section joined to a connector goes from it: up or down for a ramp; nothing for a span.</summary>
+	private static string Way(MapObject placed, in Connector target)
+	{
+		float rise = placed == null ? 0f : BridgeRules.RiseFrom(placed, target);
+		return MathF.Abs(rise) < 0.01f ? string.Empty : rise > 0f ? ", going up" : ", going down";
 	}
 
 	/// <summary>A free connector's ring, lit, and how near it in plan a click puts the section on it rather than selecting the section the mouse is over [m] (§8.5).</summary>
