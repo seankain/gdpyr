@@ -77,6 +77,9 @@ public partial class MapEditorRoot : Node3D
 	/// <summary>Where the cursor meets the ground, by §6.1's ray; null when it does not.</summary>
 	public Vector3? Cursor { get; private set; }
 
+	/// <summary>The ray through the mouse, from the camera; null over the panels. What the bridge tool picks and snaps with (§8.5).</summary>
+	public (Vector3 From, Vector3 Direction)? MouseRay { get; private set; }
+
 	/// <summary>The last thing the editor said: under the view, and in the log.</summary>
 	public string Message { get; private set; } = string.Empty;
 
@@ -259,6 +262,7 @@ public partial class MapEditorRoot : Node3D
 		FloatHeight = null;
 		SectionCheck = null;
 		_sectionChanges = -1;
+		ForgetHeld();
 
 		BuildWorld();
 		float highest = Terrain.MaxHeight;
@@ -442,6 +446,7 @@ public partial class MapEditorRoot : Node3D
 		{
 			// An index may name another object now; whoever replaced one selects it again.
 			Selected = -1;
+			ForgetHeld();
 		}
 
 		if (outcome.ObjectsChanged || edge)
@@ -518,6 +523,7 @@ public partial class MapEditorRoot : Node3D
 		}
 
 		Tool = tool;
+		ForgetHeld();
 		Select(-1);
 		if (tool != EditorTool.Roads)
 		{
@@ -831,6 +837,7 @@ public partial class MapEditorRoot : Node3D
 			: 0f;
 		DrawRing();
 		UpdateGhost();
+		TrackBridgeDrag();
 		UpdateSectionGhost();
 		DrawRoadPreview();
 		RefreshStatus();
@@ -869,6 +876,10 @@ public partial class MapEditorRoot : Node3D
 			else if (_strokeFromMouse)
 			{
 				EndStroke();
+			}
+			else if (Tool == EditorTool.Bridges && button.ButtonIndex == MouseButton.Left)
+			{
+				ReleaseBridge();
 			}
 
 			GetViewport().SetInputAsHandled();
@@ -938,6 +949,13 @@ public partial class MapEditorRoot : Node3D
 				_camera.LookStraightDown();
 				break;
 			case EditorAction.Cancel:
+				if (Held >= 0)
+				{
+					// The section being moved goes back where it was, and stays selected; a second Esc drops that.
+					DropHeld();
+					break;
+				}
+
 				Cancel();
 				Select(-1);
 				DropRoad();
@@ -950,10 +968,7 @@ public partial class MapEditorRoot : Node3D
 				}
 				else if (Tool == EditorTool.Bridges)
 				{
-					// A floating section's ghost: a placed section is taken up and placed again, not turned.
-					GhostYaw = MapEditorControls.Turn(GhostYaw, action == EditorAction.TurnLeft ? 1 : -1);
-					_sectionChanges = -1;
-					Say($"a floating section turned to {Mathf.RadToDeg(GhostYaw):0}°");
+					TurnSection(action == EditorAction.TurnLeft ? 1 : -1);
 				}
 
 				break;
@@ -968,7 +983,7 @@ public partial class MapEditorRoot : Node3D
 			case EditorAction.LowerSection:
 				if (Tool == EditorTool.Bridges)
 				{
-					NudgeSection(action == EditorAction.RaiseSection ? 1 : -1);
+					RaiseSection(action == EditorAction.RaiseSection ? 1 : -1);
 				}
 
 				break;
@@ -976,6 +991,13 @@ public partial class MapEditorRoot : Node3D
 				if (Tool == EditorTool.Bridges)
 				{
 					SetSupports(!Supports);
+				}
+
+				break;
+			case EditorAction.MoveSection:
+				if (Tool == EditorTool.Bridges)
+				{
+					PickUpSelected();
 				}
 
 				break;
@@ -1059,6 +1081,7 @@ public partial class MapEditorRoot : Node3D
 	/// <summary>Where the ray through the mouse meets the ground, by §6.1's walk: not the physics server's, which a stroke has not told yet.</summary>
 	private Vector3? UnderMouse()
 	{
+		MouseRay = null;
 		Viewport viewport = GetViewport();
 		Camera3D camera = viewport.GetCamera3D();
 		if (camera == null || OverUi())
@@ -1069,6 +1092,7 @@ public partial class MapEditorRoot : Node3D
 		Vector2 mouse = viewport.GetMousePosition();
 		Vector3 from = camera.ProjectRayOrigin(mouse);
 		Vector3 direction = camera.ProjectRayNormal(mouse);
+		MouseRay = (from, direction);
 		return Editing.Document.Terrain.Raycast(from, direction, 4000f, out Vector3 hit) ? hit : null;
 	}
 

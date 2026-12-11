@@ -59,6 +59,9 @@ public enum EditorAction : byte
 	/// <summary><c>Del</c>: take up what is selected (LE5).</summary>
 	TakeUp,
 
+	/// <summary><c>M</c>: the selected bridge section picked up, to be put down elsewhere (§8.5).</summary>
+	MoveSection,
+
 	/// <summary><c>O</c>: the next overlay.</summary>
 	NextOverlay,
 
@@ -74,6 +77,25 @@ public enum EditorAction : byte
 
 	/// <summary><c>Esc</c>: drop a ramp's first click, or a stroke under way.</summary>
 	Cancel,
+}
+
+/// <summary>What a click with the bridge tool does (§8.5): <see cref="MapEditorControls.ClickOf"/>.</summary>
+public enum BridgeClick : byte
+{
+	/// <summary>The section is placed where its ghost is.</summary>
+	Place,
+
+	/// <summary>The section under the mouse is selected.</summary>
+	Select,
+
+	/// <summary>The selected section, under the mouse, is picked up to be moved.</summary>
+	PickUp,
+
+	/// <summary>The section being moved is put down where its ghost is.</summary>
+	PutDown,
+
+	/// <summary>The selection is dropped, and nothing is placed.</summary>
+	Deselect,
 }
 
 /// <summary>A setting of a brush: a slider in the terrain tool's panel (§8.3).</summary>
@@ -233,6 +255,7 @@ public static class MapEditorControls
 		new(Key.KpEnter, false, false, EditorAction.Apply),
 		new(Key.U, false, false, EditorAction.ToggleSupports),
 		new(Key.Delete, false, false, EditorAction.TakeUp),
+		new(Key.M, false, false, EditorAction.MoveSection),
 		new(Key.O, false, false, EditorAction.NextOverlay),
 		new(Key.Z, true, false, EditorAction.Undo),
 		new(Key.Y, true, false, EditorAction.Redo),
@@ -836,7 +859,8 @@ public static class MapEditorControls
 
 	/// <summary>
 	/// What the section's ghost says (§8.5): the section, §6.5's answer, where it goes — on the connector
-	/// it joins, or floating at its height — and its piers and the ends it lands.
+	/// it joins, or floating at its height — its piers, the ends it lands, and the most its landings
+	/// move the ground, which is none for ends that meet it flush.
 	/// </summary>
 	public static string SectionGhost(PrefabSpec spec, SectionCheck check, float height)
 	{
@@ -850,8 +874,57 @@ public static class MapEditorControls
 			: $"floating at {F(height)} m";
 		string piers = check.Piers switch { 0 => "no pier", 1 => "1 pier", _ => $"{check.Piers} piers" };
 		string landed = check.Landed switch { 0 => string.Empty, 1 => ", 1 end landed", _ => $", {check.Landed} ends landed" };
+		if (check.Landed > 0)
+		{
+			landed += check.MovedMeters > 0f ? $", ground moved up to {F(check.MovedMeters)} m" : ", no ground moved";
+		}
+
 		return $"{spec.Name} {where}: {PrefabPlacement.Describe(check.Result)}, {piers}{landed}";
 	}
+
+	/// <summary>A free connector's ring, lit, and how near it in plan a click puts the section on it rather than selecting the section the mouse is over [m] (§8.5).</summary>
+	public const float RingMeters = 1.2f;
+
+	/// <summary>How far the mouse moves with the button down on a selected section before it is dragged [pixels] (§8.5).</summary>
+	public const float DragPixels = 6f;
+
+	/// <summary>
+	/// What a click with the bridge tool does (§8.5), from what is under the mouse: a section being
+	/// moved is put down; a section the mouse is over is selected — or picked up to move, when it is
+	/// the one selected — unless the mouse is within <see cref="RingMeters"/> of the free connector a
+	/// new section would be put on. Otherwise, with a section selected, the click drops the selection
+	/// and places nothing; with none, the section is placed.
+	/// </summary>
+	public static BridgeClick ClickOf(bool holding, int over, int selected, float ringPlan)
+	{
+		if (holding)
+		{
+			return BridgeClick.PutDown;
+		}
+
+		if (over >= 0 && !(ringPlan <= RingMeters))
+		{
+			return over == selected ? BridgeClick.PickUp : BridgeClick.Select;
+		}
+
+		return selected >= 0 ? BridgeClick.Deselect : BridgeClick.Place;
+	}
+
+	/// <summary>
+	/// What a section being moved says (§8.5): the same as a new section's ghost, as the section it is,
+	/// and how to put it down or back.
+	/// </summary>
+	public static string HeldGhost(PrefabSpec spec, int index, SectionCheck check, float height) =>
+		$"moving {spec.Name} {index}: {SectionGhost(spec, check, height)}; click puts it down, Esc puts it back";
+
+	/// <summary>What the bridge panel says with the mouse over a placed section that a click would select (§8.5).</summary>
+	public static string SectionToSelect(PrefabSpec spec, int index) => $"{spec.Name} {index} under the mouse: a click selects it";
+
+	/// <summary>What selecting a section says (§8.5): what can be done with it, by its keys.</summary>
+	public static string SectionSelected(PrefabSpec spec, int index, MapObject placed) =>
+		$"selected {spec.Name} {index}, deck at {F(placed.Position.Y)} m: drag it, or click it or {KeyOf(EditorAction.MoveSection)}, to move it;"
+		+ $" {KeyOf(EditorAction.TurnLeft)} {KeyOf(EditorAction.TurnRight)} turn it, {KeyOf(EditorAction.RaiseSection)}"
+		+ $" {KeyOf(EditorAction.LowerSection)} raise and lower it, {KeyOf(EditorAction.TakeUp)} takes it up";
 
 	// ---- the test process --------------------------------------------------------------------------
 

@@ -372,7 +372,7 @@ public partial class MapEditorRoot
 		foreach (Connector connector in free)
 		{
 			bool on = lit is { } l && l.Point == connector.Point;
-			float radius = on ? 1.2f : 0.8f;
+			float radius = on ? MapEditorControls.RingMeters : 0.8f;
 			Color colour = on ? Colors.Yellow : new Color(0.5f, 0.8f, 1f);
 			mesh.SurfaceBegin(Mesh.PrimitiveType.LineStrip);
 			for (int i = 0; i <= Segments; i++)

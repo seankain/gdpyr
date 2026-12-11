@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 
 namespace Gdpyr.Sim.Level;
 
@@ -34,8 +35,9 @@ public enum ConformResult : byte
 
 /// <summary>
 /// Levelling ground to a shape (docs/LEVEL_EDITOR.md §6.3): one operator for a
-/// prefab's pad, a road's ribbon, a ramp's strip and a bridgehead. Given anchors q,
-/// each with a target S(q), and a skirt grade k:
+/// prefab's pad, a road's ribbon and a ramp's strip, and its least form for a bridge's
+/// end (<see cref="Least"/>). Given anchors q, each with a target S(q), and a skirt
+/// grade k:
 ///
 /// <code>
 ///   L(p) = max over q of  S(q) − k · d(p, q)
@@ -185,6 +187,108 @@ public static class TerrainConform
 		finally
 		{
 			ArrayPool<float>.Shared.Return(targets);
+		}
+	}
+
+	/// <summary>
+	/// The least change that puts samples on one height (§6.3, §6.7): a bridge's end landed.
+	/// For each edge of the collider's triangles (<see cref="HeightEdge"/>) let
+	/// <c>c(a, b) = max(|h(a) − h(b)|, k · |ab|)</c>, the steeper of what the edge is and the
+	/// grade over its length, and let D(p) be the least sum of c along edges from an anchor to p:
+	///
+	/// <code>
+	///   h'(p) = clamp(h(p), level − D(p), level + D(p))
+	/// </code>
+	///
+	/// Every ground that has the anchors at the level and no edge steeper than c lies in that
+	/// interval at p — add c up along the path — and h' is such a ground — a clamp of
+	/// functions that each keep to c keeps to it — so h' moves every sample as little as any
+	/// such ground can, all at once. In particular never further than <see cref="Apply"/>
+	/// with the same anchors, whose ground keeps to c too. Ground already within D of the
+	/// level is not touched; and the way from an anchor to a sample that moves is all samples
+	/// that move, so D is grown out from the anchors and stops at the first ground that does
+	/// not. Doing it twice changes nothing; the level is a stored step, so neither does
+	/// rounding what it touched and doing it again. Each is a test (<c>TerrainLeastTests</c>).
+	/// </summary>
+	/// <returns>The rectangle of the samples that moved, not rounded.</returns>
+	public static SampleRect Least(HeightField field, IReadOnlyList<(int X, int Z)> anchors, float level, float grade)
+	{
+		if (!(grade > 0f))
+		{
+			throw new ArgumentOutOfRangeException(nameof(grade), "a skirt has a grade over 0");
+		}
+
+		double at = HeightField.ToMeters(HeightField.ToSample(level));
+		int width = field.Width;
+		float[] heights = field.Heights;
+		double run = grade;
+		double diagonal = grade * Math.Sqrt(2d);
+		var reached = new Dictionary<int, double>();
+		var done = new HashSet<int>();
+		var queue = new PriorityQueue<int, double>();
+		foreach ((int x, int z) in anchors)
+		{
+			if (field.Bounds.Contains(x, z))
+			{
+				int i = (z * width) + x;
+				reached[i] = 0d;
+				queue.Enqueue(i, 0d);
+			}
+		}
+
+		// The heights are the ground's as it was until every D is known: an edge's c is its own, not the moved ground's.
+		// D is summed in doubles from the stored floats, so that on ground this left, D is never short of how far a
+		// sample is from the level, by the triangle inequality, and doing it again finds nothing to move.
+		var moved = new List<(int Index, float Height)>();
+		while (queue.TryDequeue(out int i, out double d))
+		{
+			if (!done.Add(i))
+			{
+				continue;
+			}
+
+			double off = heights[i] - at;
+			if (Math.Abs(off) <= d + 1e-9)
+			{
+				continue;
+			}
+
+			moved.Add((i, (float)(off > 0d ? at + d : at - d)));
+			int x = i % width;
+			int z = i / width;
+			Reach(field, reached, queue, i, x - 1, z, d, run);
+			Reach(field, reached, queue, i, x + 1, z, d, run);
+			Reach(field, reached, queue, i, x, z - 1, d, run);
+			Reach(field, reached, queue, i, x, z + 1, d, run);
+			Reach(field, reached, queue, i, x - 1, z + 1, d, diagonal);
+			Reach(field, reached, queue, i, x + 1, z - 1, d, diagonal);
+		}
+
+		SampleRect touched = SampleRect.Empty;
+		foreach ((int index, float height) in moved)
+		{
+			heights[index] = height;
+			touched = touched.With(index % width, index / width);
+		}
+
+		return touched;
+	}
+
+	/// <summary>One edge of <see cref="Least"/>'s growth: D at the far end, if the way through <paramref name="from"/> is shorter.</summary>
+	private static void Reach(HeightField field, Dictionary<int, double> reached, PriorityQueue<int, double> queue, int from,
+		int x, int z, double d, double rise)
+	{
+		if (!field.Bounds.Contains(x, z))
+		{
+			return;
+		}
+
+		int i = (z * field.Width) + x;
+		double through = d + Math.Max(Math.Abs((double)field.Heights[i] - field.Heights[from]), rise);
+		if (!reached.TryGetValue(i, out double best) || through < best)
+		{
+			reached[i] = through;
+			queue.Enqueue(i, through);
 		}
 	}
 

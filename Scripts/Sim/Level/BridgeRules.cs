@@ -54,8 +54,11 @@ public sealed class SectionCheck
 	/// <summary>The free connector the section was put on; null for one that floats.</summary>
 	public Connector? Target { get; internal set; }
 
-	/// <summary>Its ends whose ground was levelled to the deck: 0, 1 or 2.</summary>
+	/// <summary>Its ends that meet the ground, which was put flush with the deck where it was not: 0, 1 or 2.</summary>
 	public int Landed { get; internal set; }
+
+	/// <summary>The most the landings move a sample of the ground [m]: 0 where every landed end was flush already.</summary>
+	public float MovedMeters { get; internal set; }
 
 	/// <summary>Its piers: 0, 1 or 2.</summary>
 	public int Piers { get; internal set; }
@@ -82,9 +85,11 @@ public sealed class SectionCheck
 /// deck's underside to <see cref="PierFootMeters"/> under the lowest ground beneath it. Its length
 /// is written in the file (LE-D14). A pier in another object's box is <c>InTheWay</c>.</item>
 /// <item><b>Landing.</b> An end neither joined nor more than <see cref="LandingReachMeters"/> from
-/// the ground in height is landed when the section is placed: a pad
-/// <see cref="PrefabSpecs.DeckWidthMeters"/> × <see cref="LandingLengthMeters"/> at the deck's top is
-/// levelled beyond it by §6.3, so that the ground meets the deck flush.</item>
+/// the ground in height — the validator's, so an end it lands is one it would not call open — is
+/// landed when the section is placed: the ground along the line across the deck's end is put at the
+/// deck's top by the least change that leaves no edge of the ground steeper than it was or than the
+/// 30° skirt (<see cref="TerrainConform.Least"/>). An end already flush moves nothing; one further
+/// off is left as it is, to be joined, or warned of as open.</item>
 /// </list>
 /// </summary>
 public static class BridgeRules
@@ -95,11 +100,11 @@ public static class BridgeRules
 	/// <summary>What <c>PgUp</c> and <c>PgDn</c> move a free-floating section by [m].</summary>
 	public const float NudgeMeters = 0.25f;
 
-	/// <summary>An end this near the ground in height is landed [m].</summary>
-	public const float LandingReachMeters = 3f;
+	/// <summary>An end this near the ground in height is landed [m]: the validator's, the bake's climb.</summary>
+	public const float LandingReachMeters = MapValidator.LandedEndMeters;
 
-	/// <summary>How far past an end its landing reaches [m].</summary>
-	public const float LandingLengthMeters = 4f;
+	/// <summary>A triangle's corner with less share than this of the ground's height on an end's line is not one it hangs from.</summary>
+	private const float ShareEpsilon = 1e-4f;
 
 	/// <summary>How far under the lowest ground beneath it a pier's foot is [m].</summary>
 	public const float PierFootMeters = 0.5f;
@@ -222,6 +227,62 @@ public static class BridgeRules
 		return any;
 	}
 
+	/// <summary>
+	/// The free connector nearest a ray within <paramref name="within"/>: each measured in plan from
+	/// where the ray crosses the level of its point, which is where a connector under the mouse is
+	/// seen. A ray straight down at (x, z) is <see cref="Nearest(List{Connector}, float, float, float, out Connector)"/>.
+	/// </summary>
+	public static bool Nearest(List<Connector> connectors, Vector3 from, Vector3 direction, float within, out Connector found)
+	{
+		found = default;
+		float best = within;
+		bool any = false;
+		foreach (Connector connector in connectors)
+		{
+			if (!Crosses(from, direction, connector.Point.Y, out Vector3 at))
+			{
+				continue;
+			}
+
+			float plan = Plan(connector.Point, at);
+			if (plan <= best)
+			{
+				best = plan;
+				found = connector;
+				any = true;
+			}
+		}
+
+		return any;
+	}
+
+	/// <summary>Where a ray crosses the level <paramref name="y"/>, ahead of where it starts; false for one that never does.</summary>
+	public static bool Crosses(Vector3 from, Vector3 direction, float y, out Vector3 at)
+	{
+		at = default;
+		if (MathF.Abs(direction.Y) < 1e-6f)
+		{
+			return false;
+		}
+
+		float t = (y - from.Y) / direction.Y;
+		if (t < 0f)
+		{
+			return false;
+		}
+
+		at = from + (direction * t);
+		at.Y = y;
+		return true;
+	}
+
+	/// <summary>A ray straight down onto (x, z), from over anything a map holds: what a point in plan is picked with.</summary>
+	public static void Down(float x, float z, out Vector3 from, out Vector3 direction)
+	{
+		from = new Vector3(x, MapLimits.MaxHeightMeters + 100f, z);
+		direction = Vector3.Down;
+	}
+
 	// ---- a section's pose ---------------------------------------------------------------------------
 
 	/// <summary>
@@ -251,14 +312,39 @@ public static class BridgeRules
 	public static PlacementRequest Snap(MapDocument document, ushort prefabId, bool endForEnd, float x, float z, float yaw,
 		float height, bool supports, int replacing, out Connector? target)
 	{
+		Down(x, z, out Vector3 from, out Vector3 direction);
+		return Snap(document, prefabId, endForEnd, from, direction, x, z, yaw, height, supports, replacing, out target);
+	}
+
+	/// <summary>
+	/// The same, with the connector found from a ray (the mouse's): the nearest free one within
+	/// <see cref="SnapMeters"/> of where the ray crosses its level. With none, the section floats at
+	/// (x, z).
+	/// </summary>
+	public static PlacementRequest Snap(MapDocument document, ushort prefabId, bool endForEnd, Vector3 from, Vector3 direction,
+		float x, float z, float yaw, float height, bool supports, int replacing, out Connector? target)
+	{
 		target = null;
-		if (Nearest(Free(document, replacing), x, z, SnapMeters, out Connector found))
+		if (Nearest(Free(document, replacing), from, direction, SnapMeters, out Connector found))
 		{
 			target = found;
 			return Attach(prefabId, endForEnd ? 1 : 0, found, supports);
 		}
 
 		return Float(prefabId, x, z, yaw, height, supports);
+	}
+
+	/// <summary>
+	/// The height that puts a floating section's −Z end on the ground [m]: the deck's top there, which
+	/// is the section's own height, at the ground under that end. Where a section first floats, so that
+	/// the end a ramp climbs from meets the ground and its landing has nothing to move.
+	/// </summary>
+	public static float GroundUnderEnd(HeightField field, ushort prefabId, float x, float z, float yaw)
+	{
+		PrefabSpec spec = PrefabSpecs.Get(prefabId);
+		Vector3 local = spec.Connectors.Count > 0 ? spec.Connectors[0].Local : Vector3.Zero;
+		Vector3 end = new StructurePose(new Vector3(x, 0f, z), yaw).ToWorld(local);
+		return field.Sample(end.X, end.Z) - local.Y;
 	}
 
 	private static MapParameter[] Supports(bool on) =>
@@ -501,10 +587,12 @@ public static class BridgeRules
 
 	/// <summary>
 	/// What placing a bridge section would do (§6.5, §6.7), without doing it. Its ends are landed
-	/// first — every end neither joined nor more than <see cref="LandingReachMeters"/> off the ground —
-	/// then its piers are worked out on the ground as landed and are among its boxes for §6.5's checks;
-	/// the piers of other sections the landing reached are kept. All of it one edit, not applied. A
-	/// landing that would move a padded object's level ground is <c>DisturbsNeighbour</c>.
+	/// first — every end neither joined nor more than <see cref="LandingReachMeters"/> off the ground,
+	/// by the least change to the ground (<see cref="Land"/>) — then its piers are worked out on the
+	/// ground as landed and are among its boxes for §6.5's checks; the piers of other sections the
+	/// landing reached are kept. With <paramref name="replacing"/>, that section is moved: a neighbour
+	/// that stood on its pier at a joint it leaves is given one of its own. All of it one edit, not
+	/// applied. A landing that would move a padded object's level ground is <c>DisturbsNeighbour</c>.
 	/// </summary>
 	public static SectionCheck Check(MapDocument document, PlacementRequest request, int replacing = -1,
 		Connector? target = null)
@@ -540,6 +628,7 @@ public static class BridgeRules
 		}
 
 		after?.Round(touched);
+		result.MovedMeters = after == null ? 0f : MostMoved(field, after, touched);
 		bool fits = WithPiers(document, after ?? field, ref request, replacing, out int piers);
 		result.Piers = piers;
 		PlacementCheck check = PrefabPlacement.Check(document, request, replacing);
@@ -582,22 +671,243 @@ public static class BridgeRules
 		check.Edit = moving
 			? edit.Replace(replacing, document.Objects[replacing], placed)
 			: edit.Insert(document.Objects.Count, placed);
+		if (moving)
+		{
+			Underpin(document, replacing, check.Edit);
+		}
+
 		return result;
 	}
 
-	/// <summary>The landing beyond an end: a pad at the deck's top, the deck's width and <see cref="LandingLengthMeters"/> long, skirted at 30°.</summary>
-	public static SampleRect Land(HeightField field, in Connector end)
+	/// <summary>
+	/// An end landed (§6.7): the ground along the line across the deck's end put at the deck's top,
+	/// by the least change that leaves no edge of the ground steeper than it was or than the 30° skirt.
+	/// The rectangle of the samples it moved, not rounded; empty for an end that meets the ground flush.
+	/// </summary>
+	public static SampleRect Land(HeightField field, in Connector end) =>
+		TerrainConform.Least(field, EndSamples(field, end), end.Point.Y, TerrainConform.SkirtGrade);
+
+	/// <summary>
+	/// The samples an end's ground hangs from (§6.7): every corner of a collider triangle that the line
+	/// across the deck's end, the deck's width long, passes through and that has a share of the
+	/// ground's height somewhere along it. With them at the deck's top the ground along the whole line
+	/// is the deck's top; with fewer, it is not. A line along a lane of samples hangs from that lane alone.
+	/// </summary>
+	public static List<(int X, int Z)> EndSamples(HeightField field, in Connector end)
 	{
-		Footprint pad = LandingFootprint(end);
-		return TerrainConform.Pad(field, pad, end.Point.Y, 0f, TerrainConform.SkirtGrade);
+		var samples = new List<(int X, int Z)>();
+		var seen = new HashSet<int>();
+		Vector2 out_ = end.Direction;
+		double half = PrefabSpecs.DeckWidthMeters * 0.5;
+		double u0 = end.Point.X - field.OriginX - (out_.Y * half);
+		double v0 = end.Point.Z - field.OriginZ + (out_.X * half);
+		double du = 2d * out_.Y * half;
+		double dv = -2d * out_.X * half;
+		int minX = Math.Max((int)Math.Floor(Math.Min(u0, u0 + du)) - 1, 0);
+		int maxX = Math.Min((int)Math.Floor(Math.Max(u0, u0 + du)) + 1, field.Width - 2);
+		int minZ = Math.Max((int)Math.Floor(Math.Min(v0, v0 + dv)) - 1, 0);
+		int maxZ = Math.Min((int)Math.Floor(Math.Max(v0, v0 + dv)) + 1, field.Depth - 2);
+		Span<double> shares = stackalloc double[3];
+		for (int iz = minZ; iz <= maxZ; iz++)
+		{
+			for (int ix = minX; ix <= maxX; ix++)
+			{
+				// The line in the cell's own frame: (u, v) from its sample (ix, iz).
+				double u = u0 - ix;
+				double v = v0 - iz;
+				for (int second = 0; second < 2; second++)
+				{
+					double t0 = 0d;
+					double t1 = 1d;
+					bool inside = second == 0
+						? Keep(-du, u, ref t0, ref t1) && Keep(-dv, v, ref t0, ref t1) && Keep(du + dv, 1d - u - v, ref t0, ref t1)
+						: Keep(du, 1d - u, ref t0, ref t1) && Keep(dv, 1d - v, ref t0, ref t1) && Keep(-du - dv, u + v - 1d, ref t0, ref t1);
+					if (!inside)
+					{
+						continue;
+					}
+
+					// A share is linear along the line, so its most on the piece in the triangle is at one of the piece's ends.
+					shares.Clear();
+					for (int k = 0; k < 2; k++)
+					{
+						double t = k == 0 ? t0 : t1;
+						double a = u + (du * t);
+						double b = v + (dv * t);
+						if (second == 0)
+						{
+							shares[0] = Math.Max(shares[0], 1d - a - b);
+							shares[1] = Math.Max(shares[1], a);
+							shares[2] = Math.Max(shares[2], b);
+						}
+						else
+						{
+							shares[0] = Math.Max(shares[0], a + b - 1d);
+							shares[1] = Math.Max(shares[1], 1d - b);
+							shares[2] = Math.Max(shares[2], 1d - a);
+						}
+					}
+
+					// The first triangle's corners are (ix, iz), (ix + 1, iz), (ix, iz + 1); the second's (ix + 1, iz + 1), (ix + 1, iz), (ix, iz + 1).
+					Hang(field, samples, seen, shares[0], second == 0 ? ix : ix + 1, second == 0 ? iz : iz + 1);
+					Hang(field, samples, seen, shares[1], ix + 1, iz);
+					Hang(field, samples, seen, shares[2], ix, iz + 1);
+				}
+			}
+		}
+
+		return samples;
 	}
 
-	/// <summary>The rectangle an end's landing levels: beyond it, the deck's width across and <see cref="LandingLengthMeters"/> along.</summary>
-	public static Footprint LandingFootprint(in Connector end)
+	/// <summary>Narrows [t0, t1] to where <c>rate · t ≤ room</c>, a float's worth either way; false when nothing is left.</summary>
+	private static bool Keep(double rate, double room, ref double t0, ref double t1)
 	{
-		Vector2 out_ = end.Direction;
-		Vector3 centre = end.Point + (new Vector3(out_.X, 0f, out_.Y) * (LandingLengthMeters * 0.5f));
-		return new Footprint(centre, end.Heading, PrefabSpecs.DeckWidthMeters * 0.5f, LandingLengthMeters * 0.5f);
+		const double Slack = 1e-9;
+		if (Math.Abs(rate) < 1e-12)
+		{
+			return room >= -Slack;
+		}
+
+		double t = (room + Slack) / rate;
+		if (rate > 0d)
+		{
+			t1 = Math.Min(t1, t);
+		}
+		else
+		{
+			t0 = Math.Max(t0, t);
+		}
+
+		return t0 <= t1;
+	}
+
+	private static void Hang(HeightField field, List<(int X, int Z)> samples, HashSet<int> seen, double share, int x, int z)
+	{
+		if (share > ShareEpsilon && seen.Add((z * field.Width) + x))
+		{
+			samples.Add((x, z));
+		}
+	}
+
+	/// <summary>The most a sample in the rectangle differs between two fields [m].</summary>
+	private static float MostMoved(HeightField before, HeightField after, in SampleRect rect)
+	{
+		float most = 0f;
+		SampleRect inside = rect.Intersect(before.Bounds);
+		for (int z = inside.MinZ; z <= inside.MaxZ; z++)
+		{
+			for (int x = inside.MinX; x <= inside.MaxX; x++)
+			{
+				most = MathF.Max(most, MathF.Abs(after[x, z] - before[x, z]));
+			}
+		}
+
+		return most;
+	}
+
+	/// <summary>
+	/// A section moved (§6.7, §8.5): every section joined to it at a joint where it stood on the moved
+	/// one's pier, and that has supports on, is given a pier of its own there in the same step if the
+	/// joint no longer has one — as taking the section up would. Its length is worked out on the ground
+	/// as the edit leaves it.
+	/// </summary>
+	private static void Underpin(MapDocument document, int moved, MapEdit edit)
+	{
+		MapObject was = document.Objects[moved];
+		var piers = new List<Vector3>(2);
+		for (int end = 0; end < 2; end++)
+		{
+			if (was.Parameter(end == 0 ? PrefabSpecs.PierBackKey : PrefabSpecs.PierFrontKey, 0) > 0)
+			{
+				piers.Add(EndPoint(was, end));
+			}
+		}
+
+		if (piers.Count == 0)
+		{
+			return;
+		}
+
+		MapDocument trial = document.Clone();
+		edit.Apply(trial);
+		for (int i = 0; i < trial.Objects.Count; i++)
+		{
+			MapObject other = trial.Objects[i];
+			if (i == moved || !PrefabSpecs.TryGet(other.PrefabId, out PrefabSpec spec) || spec.Kind != PrefabKind.Bridge
+				|| spec.ValueOf(other, PrefabSpecs.SupportsKey) == 0)
+			{
+				continue;
+			}
+
+			MapObject underpinned = other;
+			for (int end = 0; end < 2; end++)
+			{
+				byte key = end == 0 ? PrefabSpecs.PierBackKey : PrefabSpecs.PierFrontKey;
+				Vector3 at = EndPoint(other, end);
+				if (other.Parameter(key, 0) > 0 || !piers.Exists(p => Plan(p, at) <= JointMeters && MathF.Abs(p.Y - at.Y) <= JointMeters)
+					|| !NeedsPier(trial, other, end, i))
+				{
+					continue;
+				}
+
+				int length = Math.Min(PierCentimeters(trial.Terrain, other, end), PrefabSpecs.MaxPierCentimeters);
+				if (length > 0)
+				{
+					underpinned = WithParameter(underpinned, key, length);
+				}
+			}
+
+			if (!ReferenceEquals(underpinned, other))
+			{
+				edit.Replace(i, other, underpinned);
+			}
+		}
+	}
+
+	// ---- picking a section ------------------------------------------------------------------------------
+
+	/// <summary>
+	/// The bridge section a ray meets first (§8.5): the one with the nearest of its boxes — its deck,
+	/// rails and piers, as they stand — that the ray enters within <paramref name="reach"/> of where it
+	/// starts; −1 for none. What a click with the bridge tool selects: the section seen under the
+	/// mouse, at whatever height it is.
+	/// </summary>
+	public static int PickSection(MapDocument document, Vector3 from, Vector3 direction, float reach, out float distance)
+	{
+		distance = float.MaxValue;
+		int picked = -1;
+		float length = direction.Length();
+		if (!(length > 1e-9f) || !(reach > 0f))
+		{
+			return -1;
+		}
+
+		Vector3 to = from + (direction * (reach / length));
+		var boxes = new List<PlacedBox>(4);
+		for (int i = 0; i < document.Objects.Count; i++)
+		{
+			MapObject placed = document.Objects[i];
+			if (!PrefabSpecs.TryGet(placed.PrefabId, out PrefabSpec spec) || spec.Kind != PrefabKind.Bridge)
+			{
+				continue;
+			}
+
+			boxes.Clear();
+			PrefabSpecs.AddBoxes(placed, boxes);
+			foreach (PlacedBox box in boxes)
+			{
+				var pose = new StructurePose(new Vector3(box.Plan.Center.X, 0f, box.Plan.Center.Z), box.Plan.Yaw);
+				var own = new StructureBox(new Vector3(0f, (box.Bottom + box.Top) * 0.5f, 0f),
+					new Vector3(box.Plan.HalfWidth, (box.Top - box.Bottom) * 0.5f, box.Plan.HalfDepth));
+				if (own.SegmentIntersects(pose.ToLocal(from), pose.ToLocal(to), 0f, out float t) && t * reach < distance)
+				{
+					distance = t * reach;
+					picked = i;
+				}
+			}
+		}
+
+		return picked;
 	}
 
 	/// <summary>

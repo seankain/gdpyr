@@ -59,7 +59,8 @@ public partial class MapEditorRoot
 	private CheckBox _endForEndCheck;
 	private Label _floatLabel;
 	private Label _sectionLabel;
-	private Button _sectionTakeUp;
+	private VBoxContainer _sectionSelectedPanel;
+	private Button _sectionMove;
 
 	private Control _listPanel;
 	private ItemList _maps;
@@ -235,7 +236,8 @@ public partial class MapEditorRoot
 				+ "[ ] radius or a road's width · - = rate, strength or a road's grade · , . core or grade\n"
 				+ "R, Shift+R turn a prefab or a section 15° · G metre grid · Del take up\n"
 				+ "Enter grade a road · Tab a section end for end · PgUp PgDn raise, lower it · U supports\n"
-				+ "Esc drop a stroke, a ramp, a road or a selection\n"
+				+ "M, or a drag, move the selected section; a click puts it down\n"
+				+ "Esc put a section being moved back; drop a stroke, a ramp, a road or a selection\n"
 				+ "Ctrl+Z undo · Ctrl+Y redo · Ctrl+S save · F5 test",
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
 		});
@@ -428,17 +430,43 @@ public partial class MapEditorRoot
 		column.AddChild(heights);
 		_floatLabel = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		heights.AddChild(_floatLabel);
+		// Up and Down move the section being moved, or the selected one, or else a floating section (§8.5).
 		var up = new Button { Text = $"Up ({MapEditorControls.KeyOf(EditorAction.RaiseSection)})", FocusMode = Control.FocusModeEnum.None };
-		up.Pressed += () => NudgeSection(1);
+		up.Pressed += () => RaiseSection(1);
 		heights.AddChild(up);
 		var down = new Button { Text = $"Down ({MapEditorControls.KeyOf(EditorAction.LowerSection)})", FocusMode = Control.FocusModeEnum.None };
-		down.Pressed += () => NudgeSection(-1);
+		down.Pressed += () => RaiseSection(-1);
 		heights.AddChild(down);
 		_sectionLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
 		column.AddChild(_sectionLabel);
-		_sectionTakeUp = new Button { Text = $"Take the section up ({MapEditorControls.KeyOf(EditorAction.TakeUp)})", FocusMode = Control.FocusModeEnum.None, Visible = false };
-		_sectionTakeUp.Pressed += () => TakeUpSelected();
-		column.AddChild(_sectionTakeUp);
+
+		// The selected section: moved, turned where it is, or taken up.
+		_sectionSelectedPanel = new VBoxContainer { Visible = false };
+		column.AddChild(_sectionSelectedPanel);
+		_sectionMove = new Button { FocusMode = Control.FocusModeEnum.None };
+		_sectionMove.Pressed += () =>
+		{
+			if (Held >= 0)
+			{
+				DropHeld();
+			}
+			else
+			{
+				PickUpSelected();
+			}
+		};
+		_sectionSelectedPanel.AddChild(_sectionMove);
+		var turns = new HBoxContainer();
+		_sectionSelectedPanel.AddChild(turns);
+		var left = new Button { Text = $"Turn ↺ ({MapEditorControls.KeyOf(EditorAction.TurnLeft)})", FocusMode = Control.FocusModeEnum.None };
+		left.Pressed += () => TurnSection(1);
+		turns.AddChild(left);
+		var right = new Button { Text = $"Turn ↻ ({MapEditorControls.KeyOf(EditorAction.TurnRight)})", FocusMode = Control.FocusModeEnum.None };
+		right.Pressed += () => TurnSection(-1);
+		turns.AddChild(right);
+		var takeUp = new Button { Text = $"Take the section up ({MapEditorControls.KeyOf(EditorAction.TakeUp)})", FocusMode = Control.FocusModeEnum.None };
+		takeUp.Pressed += () => TakeUpSelected();
+		_sectionSelectedPanel.AddChild(takeUp);
 	}
 
 	/// <summary>The bridge tool's panel as its settings and the selection are.</summary>
@@ -456,12 +484,15 @@ public partial class MapEditorRoot
 
 		_supportsCheck.SetPressedNoSignal(Supports);
 		_endForEndCheck.SetPressedNoSignal(EndForEnd);
-		_floatLabel.Text = FloatHeight is float height ? $"floating at {height:0.00} m" : "floating at the ground's height";
-		_sectionTakeUp.Visible = Selected >= 0;
-		if (Selected >= 0)
+		_floatLabel.Text = FloatHeight is float height ? $"floating at {height:0.00} m" : "floating with its -Z end on the ground";
+		bool selected = SelectedSection(out MapObject placed);
+		_sectionSelectedPanel.Visible = selected;
+		_sectionMove.Text = Held >= 0
+			? $"Put it back ({MapEditorControls.KeyOf(EditorAction.Cancel)})"
+			: $"Move it ({MapEditorControls.KeyOf(EditorAction.MoveSection)}, or drag it)";
+		if (selected && Held < 0)
 		{
-			MapObject placed = Editing.Document.Objects[Selected];
-			_sectionLabel.Text = $"selected: {PrefabSpecs.Get(placed.PrefabId).Name} {Selected}, deck at {placed.Position.Y:0.00} m";
+			_sectionLabel.Text = MapEditorControls.SectionSelected(PrefabSpecs.Get(placed.PrefabId), Selected, placed);
 			_sectionLabel.Modulate = Colors.White;
 		}
 	}

@@ -103,15 +103,66 @@ public sealed class BridgeRulesTests
 	[Fact]
 	public void ASectionsJoinedEnd_IsNotLanded_ThoughItIsNearTheGround()
 	{
-		// A span a metre over level ground lands both its ends; one put on its free end lands only its own other end.
+		// A span a quarter metre over level ground lands both its ends; one put on its free end lands only its own other end.
 		MapDocument document = LevelMaps.Empty();
 		var session = new MapEditSession(document);
-		SectionCheck first = session.PlaceSection(Span(0f, 0f, East, 1f, false), -1, out _);
+		SectionCheck first = session.PlaceSection(Span(0f, 0f, East, 0.25f, false), -1, out _);
 		Assert.Equal(2, first.Landed);
 		Connector end = BridgeRules.Free(document).Single(c => c.End == 1);
 		SectionCheck second = session.PlaceSection(BridgeRules.Attach(PrefabSpecs.BridgeSpan, 0, end, false), -1, out _, end);
 		Assert.True(second.IsOk);
 		Assert.Equal(1, second.Landed);
+	}
+
+	[Fact]
+	public void ARampPutOnLevelGround_MovesNoGround_ItsLowEndFlush_AndItsHighEndLeftToBeJoined()
+	{
+		MapDocument document = LevelMaps.Empty();
+		var session = new MapEditSession(document);
+		short[] before = document.Terrain.ToSamples();
+		SectionCheck ramp = session.PlaceSection(BridgeRules.Float(PrefabSpecs.BridgeRamp, 0f, 0f, East, 0f, true), -1, out _);
+		Assert.True(ramp.IsOk, ramp.Result.ToString());
+		Assert.Equal(1, ramp.Landed);
+		Assert.Equal(0f, ramp.MovedMeters);
+		Assert.True(ramp.Placement.Edit.Rect.IsEmpty);
+		Assert.Equal(before, document.Terrain.ToSamples());
+
+		// Its high end, 1.5 m up, is no mound: it is open until a section is put on it, and that one moves no ground either.
+		Assert.True(MapValidator.Validate(document).TryGet(MapIssueCode.OpenBridgeEnd, out MapIssue open));
+		Near(new Vector3(6f, 1.5f, 0f), open.Where);
+		Connector high = BridgeRules.Free(document).Single(c => c.End == 1);
+		SectionCheck span = session.PlaceSection(BridgeRules.Attach(PrefabSpecs.BridgeSpan, 0, high, true), -1, out _, high);
+		Assert.True(span.IsOk, span.Result.ToString());
+		Assert.Equal(0, span.Landed);
+		Assert.Equal(before, document.Terrain.ToSamples());
+	}
+
+	[Fact]
+	public void AFloatingSectionAtTheGroundUnderItsMinusZEnd_SitsOnASlopeItsOwnGrade_WithNoGroundMoved()
+	{
+		// Ground rising 1 in 8 to the east, a ramp's own grade.
+		MapDocument document = LevelMaps.Empty();
+		HeightField field = document.Terrain;
+		for (int z = 0; z < field.Depth; z++)
+		{
+			for (int x = 0; x < field.Width; x++)
+			{
+				field[x, z] = 0.125f * field.WorldX(x);
+			}
+		}
+
+		field.Round(field.Bounds);
+		float height = BridgeRules.GroundUnderEnd(field, PrefabSpecs.BridgeRamp, 20f, 5f, East);
+		Assert.Equal(1.75f, height, 4);
+		SectionCheck ramp = BridgeRules.Check(document, BridgeRules.Float(PrefabSpecs.BridgeRamp, 20f, 5f, East, height, false));
+		Assert.True(ramp.IsOk, ramp.Result.ToString());
+		Assert.Equal(2, ramp.Landed);
+		Assert.Equal(0f, ramp.MovedMeters);
+		Assert.True(ramp.Placement.Edit.Rect.IsEmpty);
+
+		// At the ground under its middle instead, both its ends are three quarters of a metre up: neither is landed.
+		SectionCheck middle = BridgeRules.Check(document, BridgeRules.Float(PrefabSpecs.BridgeRamp, 20f, 5f, East, field.Sample(20f, 5f), false));
+		Assert.Equal(0, middle.Landed);
 	}
 
 	[Fact]
@@ -179,11 +230,13 @@ public sealed class BridgeRulesTests
 					continue;
 				}
 
-				// Its top at the deck's underside; its foot at least half a metre under the lowest ground beneath it, by no more than a centimetre.
+				// Its top at the deck's underside; its foot at least half a metre under the lowest ground beneath it, by no more than a
+				// centimetre — less the hundredth of a millimetre PierCentimeters leaves for a float's rounding (the west bank's
+				// edge under the first pier samples at -1.2000008 m).
 				float top = BridgeRules.EndPoint(section, end).Y - PrefabSpecs.DeckThicknessMeters;
 				float foot = top - (length / 100f);
 				float lowest = BridgeRules.LowestUnder(field, BridgeRules.PierFootprint(section, end));
-				Assert.InRange(lowest - foot, BridgeRules.PierFootMeters, BridgeRules.PierFootMeters + 0.0101f);
+				Assert.InRange(lowest - foot, BridgeRules.PierFootMeters - 1e-5f, BridgeRules.PierFootMeters + 0.0101f);
 			}
 		}
 
@@ -191,12 +244,14 @@ public sealed class BridgeRulesTests
 		Assert.Equal(new[] { true, true, false, true, false, true },
 			document.Objects.SelectMany(o => new[] { o.Parameter(PrefabSpecs.PierBackKey, 0) > 0, o.Parameter(PrefabSpecs.PierFrontKey, 0) > 0 }));
 
-		// The banks meet the decks flush; a bank steeper than the skirt was cut back to it by the landing,
-		// and the river's middle is as deep as it was.
+		// The banks meet the decks flush as they were: the two landed ends moved no ground, and the banks,
+		// steeper than the skirt, and the river's middle are as they were.
 		Assert.Equal(0f, field.Sample(-18f, 0f), 2);
 		Assert.Equal(0f, field.Sample(18f, 0f), 2);
+		Assert.Equal(new[] { 0f, 0f, 0f }, checks.Select(c => c.MovedMeters));
+		Assert.Equal(River().Terrain.ToSamples(), field.ToSamples());
+		Assert.Equal(-6f, field.Sample(-12f, 0f));
 		Assert.Equal(-8f, field.Sample(0f, 0f));
-		Assert.True(field.Sample(-12f, 0f) > -8f + 0.5f, "the bank under the first span is the landing's skirt");
 		MapReport report = MapValidator.Validate(document);
 		Assert.False(report.Has(MapIssueCode.OpenBridgeEnd));
 		Assert.False(report.Has(MapIssueCode.InTheWay));
@@ -247,46 +302,175 @@ public sealed class BridgeRulesTests
 	}
 
 	[Fact]
-	public void AnEndNearTheGround_IsLandedFlush_AndOneFarFromItIsNot()
+	public void AnEndLandedBetweenTwoStoredSteps_IsOnTheNearerStep_AndLandingItAgainMovesNothing()
 	{
-		MapDocument document = River();
+		MapDocument document = LevelMaps.Empty();
 		var session = new MapEditSession(document);
+		PlacementRequest request = Span(0f, 0f, 0f, 0.13f, false);
+		SectionCheck first = session.PlaceSection(request, -1, out _);
+		Assert.True(first.IsOk, first.Result.ToString());
+		Assert.Equal(2, first.Landed);
 
-		// Its −Z end 2 m over the bank's top, its +Z end 10 m over the bed.
-		SectionCheck check = session.PlaceSection(Span(-12f, 0f, East, 2f, false), -1, out EditOutcome outcome);
-		Assert.True(check.IsOk);
-		Assert.Equal(1, check.Landed);
-		Assert.False(outcome.Changed.IsEmpty);
+		// 0.13 m is 33.28 of the ground's 1/256 m steps: the lines across the ends are on the 33rd, the nearer.
+		Assert.Equal(33f / 256f, document.Terrain.Sample(0f, -6f));
+		Assert.Equal(33f / 256f, document.Terrain.Sample(2.5f, 6f));
+		Assert.Equal(33f / 256f, first.MovedMeters);
 
-		HeightField field = document.Terrain;
-		Footprint landing = BridgeRules.LandingFootprint(new Connector(new Vector3(-18f, 2f, 0f), 3f * MathF.PI / 2f, 0, -1, 0));
-		for (int z = 0; z < field.Depth; z++)
-		{
-			for (int x = 0; x < field.Width; x++)
-			{
-				if (landing.Contains(new Vector3(field.WorldX(x), 0f, field.WorldZ(z))))
-				{
-					Assert.Equal(2f, field[x, z]);
-				}
-			}
-		}
-
-		Assert.Equal(2f, field.Sample(-18f, 0f), 2);
-		Assert.Equal(2f, field.Sample(-22f, 0f), 2);
-		Assert.True(field.Sample(-6f, 0f) < 2f - BridgeRules.LandingReachMeters, "the far end was not landed");
-		Assert.True(HeightField.Degrees(field.SteepestFace(new SampleRect(80, 100, 101, 140))) < MapLimits.WalkableSlopeDegrees);
-		Assert.True(MapValidator.Validate(document).Issues.Count(i => i.Code == MapIssueCode.OpenBridgeEnd) == 1);
+		// The same section placed again where it is: its ends meet the ground as it was landed, and no sample is in the edit.
+		SectionCheck again = BridgeRules.Check(document, request, 0);
+		Assert.True(again.IsOk, again.Result.ToString());
+		Assert.Equal(2, again.Landed);
+		Assert.Equal(0f, again.MovedMeters);
+		Assert.True(again.Placement.Edit.Rect.IsEmpty, again.Placement.Edit.Rect.ToString());
 	}
 
 	[Fact]
-	public void ALandingThatWouldMoveAPad_DisturbsItsNeighbour()
+	public void AnEndNearTheGround_IsLandedFlush_ByTheLeastChange_AndOneFarFromItIsNot()
 	{
 		MapDocument document = River();
+		HeightField was = document.Terrain.Clone();
 		var session = new MapEditSession(document);
-		Assert.True(session.Place(new PlacementRequest(PrefabSpecs.WeaponLocker, -24f, 0f, 0f), out _).IsOk);
-		SectionCheck check = session.CheckSection(Span(-12f, 0f, East, 2f, false));
+
+		// Its −Z end a quarter metre over the bank's top, its +Z end over the bed.
+		SectionCheck check = session.PlaceSection(Span(-12f, 0f, East, 0.25f, false), -1, out EditOutcome outcome);
+		Assert.True(check.IsOk);
+		Assert.Equal(1, check.Landed);
+		Assert.Equal(0.25f, check.MovedMeters);
+		Assert.False(outcome.Changed.IsEmpty);
+
+		// The ground along the line across the deck's end is the deck's top.
+		HeightField field = document.Terrain;
+		for (float z = -3f; z <= 3f; z += 0.25f)
+		{
+			Assert.Equal(0.25f, field.Sample(-18f, z), 4);
+		}
+
+		// The bank under the deck is raised by the quarter down its face, not graded back to the skirt;
+		// the bed, and the ground behind the end and beside it, are as they were.
+		Assert.Equal(-6f + 0.25f, field.Sample(-12f, 0f), 4);
+		Assert.Equal(-8f, field.Sample(-6f, 0f));
+		Assert.Equal(0f, field.Sample(-19f, 0f));
+		Assert.Equal(0f, field.Sample(-18f, 4f));
+		Assert.True(LevelGround.WorstEdge(was, field, TerrainConform.SkirtGrade) <= 1e-4);
+		Assert.Equal(1, MapValidator.Validate(document).Issues.Count(i => i.Code == MapIssueCode.OpenBridgeEnd));
+
+		// An end 2 m over the bank's top is further than the bake climbs: not landed, no ground moved, and open.
+		MapDocument high = River();
+		var other = new MapEditSession(high);
+		SectionCheck far = other.PlaceSection(Span(-12f, 0f, East, 2f, false), -1, out _);
+		Assert.True(far.IsOk);
+		Assert.Equal(0, far.Landed);
+		Assert.True(far.Placement.Edit.Rect.IsEmpty);
+		Assert.Equal(River().Terrain.ToSamples(), high.Terrain.ToSamples());
+		Assert.Equal(2, MapValidator.Validate(high).Issues.Count(i => i.Code == MapIssueCode.OpenBridgeEnd));
+	}
+
+	[Fact]
+	public void ALandedEndsPier_GoesUnderTheGroundAsLanded_NotAsItWas()
+	{
+		// The same span with supports: its −Z end's landing raises the bank's face under that end's pier a quarter metre.
+		MapDocument document = River();
+		HeightField was = document.Terrain.Clone();
+		var session = new MapEditSession(document);
+		SectionCheck check = session.PlaceSection(Span(-12f, 0f, East, 0.25f, true), -1, out _);
+		Assert.True(check.IsOk);
+		Assert.Equal(1, check.Landed);
+		Assert.Equal(2, check.Piers);
+
+		// From the deck's underside at −0.35 m to 0.5 m under the face's lowest beneath it, −0.95 m as landed: 1.10 m.
+		// On the face as it was, −1.20 m, it would be 1.35 m.
+		MapObject placed = document.Objects[^1];
+		Assert.Equal(110, placed.Parameter(PrefabSpecs.PierBackKey, 0));
+		Assert.Equal(BridgeRules.PierCentimeters(document.Terrain, placed, 0), placed.Parameter(PrefabSpecs.PierBackKey, 0));
+		Assert.Equal(135, BridgeRules.PierCentimeters(was, placed, 0));
+
+		// The +Z end's, over the bed, which the landing leaves.
+		Assert.Equal(BridgeRules.PierCentimeters(was, placed, 1), placed.Parameter(PrefabSpecs.PierFrontKey, 0));
+		Assert.Equal(BridgeRules.PierCentimeters(document.Terrain, placed, 1), placed.Parameter(PrefabSpecs.PierFrontKey, 0));
+	}
+
+	[Fact]
+	public void AnEndsLine_HangsFromTheCornersOfTheTrianglesItCrosses_AndALineAlongALaneFromThatLaneAlone()
+	{
+		HeightField field = LevelMaps.Empty().Terrain;
+
+		// Along the lane x = −18 m: its seven samples from z = −3 m to 3 m.
+		var along = new Connector(new Vector3(-18f, 0f, 0f), 3f * MathF.PI / 2f, 0, -1, 0);
+		Assert.Equal(Enumerable.Range(117, 7).Select(z => (102, z)), BridgeRules.EndSamples(field, along).OrderBy(s => s.Z));
+
+		// Half a metre off it, between two lanes: both.
+		var between = new Connector(new Vector3(-17.5f, 0f, 0f), 3f * MathF.PI / 2f, 0, -1, 0);
+		Assert.Equal(14, BridgeRules.EndSamples(field, between).Count);
+
+		// At any turn, the ground along the line is the deck's top once those are; and each is needed.
+		var random = new Random(3);
+		for (int trial = 0; trial < 50; trial++)
+		{
+			HeightField ground = LevelGround.Noise(64, 3f, seed: 40 + trial, LevelGround.Rough);
+			ground.Round(ground.Bounds);
+			var end = new Connector(new Vector3(LevelGround.Uniform(random, -10f, 10f), 2f, LevelGround.Uniform(random, -10f, 10f)),
+				LevelGround.Uniform(random, 0f, 2f * MathF.PI), 0, -1, 0);
+			List<(int X, int Z)> samples = BridgeRules.EndSamples(ground, end);
+			foreach ((int x, int z) in samples)
+			{
+				ground[x, z] = 2f;
+			}
+
+			List<Vector2> line = Corners(ground, end);
+			Assert.All(line, p => Assert.InRange(ground.Sample(p.X, p.Y), 2f - 1e-3f, 2f + 1e-3f));
+
+			// A corner left off moves the ground somewhere along the line.
+			(int lx, int lz) = samples[random.Next(samples.Count)];
+			ground[lx, lz] = 5f;
+			float most = line.Max(p => ground.Sample(p.X, p.Y) - 2f);
+			Assert.True(most > 2.9e-4f, $"trial {trial}: ({lx}, {lz}) holds no share of the line: {most}");
+		}
+	}
+
+	/// <summary>
+	/// Where the line across an end's deck crosses a lane of samples or a cell's diagonal, and its two
+	/// ends: the ground along it is straight between two of these, so it is at its most and least at them.
+	/// </summary>
+	private static List<Vector2> Corners(HeightField field, in Connector end)
+	{
+		Vector2 across = new(end.Direction.Y, -end.Direction.X);
+		double ax = end.Point.X - field.OriginX - (across.X * 3d);
+		double az = end.Point.Z - field.OriginZ - (across.Y * 3d);
+		double dx = across.X * 6d;
+		double dz = across.Y * 6d;
+		var ts = new List<double> { 0d, 1d };
+		void Cross(double from, double rate)
+		{
+			if (Math.Abs(rate) < 1e-12)
+			{
+				return;
+			}
+
+			for (double k = Math.Ceiling(Math.Min(from, from + rate)); k <= Math.Floor(Math.Max(from, from + rate)); k++)
+			{
+				ts.Add((k - from) / rate);
+			}
+		}
+
+		Cross(ax, dx);
+		Cross(az, dz);
+		Cross(ax + az, dx + dz);
+		return ts.Select(t => new Vector2((float)(ax + (dx * t) + field.OriginX), (float)(az + (dz * t) + field.OriginZ))).ToList();
+	}
+
+	[Fact]
+	public void ALandingThatWouldMoveAPad_DisturbsItsNeighbour_AndAFlushEndDoesNot()
+	{
+		// A weapon locker on the west bank's top: its level ground reaches x = −18 m, where the span's end is.
+		MapDocument document = River();
+		var session = new MapEditSession(document);
+		Assert.True(session.Place(new PlacementRequest(PrefabSpecs.WeaponLocker, -21f, 0f, 0f), out _).IsOk);
+		SectionCheck check = session.CheckSection(Span(-12f, 0f, East, 0.25f, false));
 		Assert.Equal(PrefabPlacementResult.DisturbsNeighbour, check.Result);
 		Assert.Equal(0, check.Placement.Other);
+		SectionCheck flush = session.CheckSection(Span(-12f, 0f, East, 0f, false));
+		Assert.True(flush.IsOk, flush.Result.ToString());
+		Assert.Equal(1, flush.Landed);
 	}
 
 	[Fact]
@@ -308,6 +492,130 @@ public sealed class BridgeRulesTests
 
 		Assert.True(session.Undo(out _));
 		Assert.Equal(before, document.Objects);
+	}
+
+	// ---- moving a section and picking one ---------------------------------------------------------------------
+
+	[Fact]
+	public void ASectionMoved_KeepsItsPlaceInTheFile_HasItsPiersWorkedOutWhereItGoes_AsOneStep()
+	{
+		MapDocument document = LevelMaps.Empty();
+		var session = new MapEditSession(document);
+		Assert.True(session.PlaceSection(Span(0f, 0f, East, 4f, true), -1, out _).IsOk);
+		Assert.True(session.Place(new PlacementRequest(PrefabSpecs.CoverBlock, 30f, 30f, 0f), out _).IsOk);
+		MapObject before = document.Objects[0];
+
+		SectionCheck moved = session.PlaceSection(Span(0f, -40f, 0f, 6f, true), 0, out EditOutcome outcome);
+		Assert.True(moved.IsOk, moved.Result.ToString());
+		Assert.True(outcome.ObjectsChanged);
+		Assert.Equal(2, document.Objects.Count);
+		Assert.Equal(PrefabSpecs.CoverBlock, document.Objects[1].PrefabId);
+		MapObject after = document.Objects[0];
+		Near(new Vector3(0f, 6f, -40f), after.Position);
+		Assert.Equal(590, after.Parameter(PrefabSpecs.PierBackKey, 0));
+		Assert.Equal(3, session.History.UndoCount);
+
+		Assert.True(session.Undo(out _));
+		Assert.Equal(before, document.Objects[0]);
+		Assert.Equal(2, document.Objects.Count);
+	}
+
+	[Fact]
+	public void MovingTheSectionAJointStoodOn_GivesItsNeighbourAPierThere_InTheSameStep()
+	{
+		MapDocument document = River();
+		(MapEditSession session, _) = ThreeSpans(document);
+		List<MapObject> before = document.Objects.ToList();
+		Assert.Equal(0, document.Objects[1].Parameter(PrefabSpecs.PierBackKey, 0));
+
+		// The first span, which holds the pier the second's west end stands on, moved 40 m north.
+		SectionCheck moved = session.PlaceSection(Span(-12f, 40f, East, 0f, true), 0, out _);
+		Assert.True(moved.IsOk, moved.Result.ToString());
+		MapObject neighbour = document.Objects[1];
+		Assert.Equal(before[1].Position, neighbour.Position);
+		Assert.Equal(BridgeRules.PierCentimeters(document.Terrain, neighbour, 0), neighbour.Parameter(PrefabSpecs.PierBackKey, 0));
+		Assert.True(neighbour.Parameter(PrefabSpecs.PierBackKey, 0) > 700);
+		Assert.Equal(before[1].Parameter(PrefabSpecs.PierFrontKey, 0), neighbour.Parameter(PrefabSpecs.PierFrontKey, 0));
+		Assert.Equal(before[2], document.Objects[2]);
+
+		// One step: undone, all three as they were.
+		Assert.True(session.Undo(out _));
+		Assert.Equal(before, document.Objects);
+
+		// Turned where it stands, the joint is left as well, and the neighbour stands on a pier of its own.
+		PlacementRequest turned = MapEditSession.RequestFor(document.Objects[0]);
+		turned.Yaw = 0f;
+		Assert.True(session.Replace(0, turned, out _).IsOk);
+		Assert.True(document.Objects[1].Parameter(PrefabSpecs.PierBackKey, 0) > 700);
+	}
+
+	[Fact]
+	public void ASectionBeingMoved_SnapsToTheEndsItWasJoinedTo_NotToItsOwn()
+	{
+		MapDocument document = River();
+		ThreeSpans(document);
+		List<Connector> free = BridgeRules.Free(document, 1);
+		Assert.Equal(4, free.Count);
+		Assert.DoesNotContain(free, c => c.Object == 1);
+
+		// Brought back near the joint it left, it takes the pose it had.
+		PlacementRequest back = BridgeRules.Snap(document, PrefabSpecs.BridgeSpan, false, -5f, 0.5f, 0f, 0f, true, 1, out Connector? target);
+		Assert.Equal(0, target?.Object);
+		Near(document.Objects[1].Position, new Vector3(back.X, back.Height, back.Z));
+		Assert.Equal(document.Objects[1].YawRadians, back.Yaw, 3);
+	}
+
+	[Fact]
+	public void ARay_PicksTheSectionItMeetsFirst_ByItsDeckRailsOrPiers_AtTheHeightItStands()
+	{
+		MapDocument document = LevelMaps.Empty();
+		var session = new MapEditSession(document);
+		Assert.True(session.PlaceSection(Span(0f, 0f, East, 8f, true), -1, out _).IsOk);
+		Assert.True(session.PlaceSection(Span(0f, -20f, East, 8f, true), -1, out _).IsOk);
+
+		// From 30 m south of the first deck's middle and 30 m over it, looking at it: it is picked, where the
+		// ground under the mouse is 8 m beyond it, under nothing.
+		var eye = new Vector3(0f, 38f, 30f);
+		Vector3 look = new Vector3(0f, 8f, 0f) - eye;
+		Assert.Equal(0, BridgeRules.PickSection(document, eye, look, 4000f, out float distance));
+		Assert.True(distance <= look.Length() + 1e-3f, $"{distance}");
+		Assert.True(document.Terrain.Raycast(eye, look, 4000f, out Vector3 ground));
+		Assert.Equal(-8f, ground.Z, 3);
+		Assert.Equal(-1, MapEditSession.Pick(document, ground.X, ground.Z));
+
+		// Level with the ground from the south, at a pier's foot: the pier.
+		Assert.Equal(0, BridgeRules.PickSection(document, new Vector3(-5.4f, 1f, 40f), Vector3.Forward, 4000f, out _));
+		Assert.Equal(-1, BridgeRules.PickSection(document, new Vector3(-8f, 1f, 40f), Vector3.Forward, 4000f, out _));
+
+		// Of two in a line, the nearer; and none past the reach given, which is how far off the ground is.
+		Assert.Equal(1, BridgeRules.PickSection(document, new Vector3(0f, 8.5f, -60f), Vector3.Back, 4000f, out _));
+		Assert.Equal(-1, BridgeRules.PickSection(document, eye, look, 20f, out _));
+	}
+
+	[Fact]
+	public void ARay_SnapsToTheFreeConnectorWhereItCrossesThatConnectorsLevel()
+	{
+		MapDocument document = LevelMaps.Empty();
+		document.Objects.Add(MapObject.At(PrefabSpecs.BridgeSpan, new Vector3(0f, 8f, 0f), East));
+		List<Connector> free = BridgeRules.Free(document);
+
+		// At 45° onto the +Z end, 8 m up: the ray meets the ground 8 m beyond it, too far for the plan's rule.
+		var eye = new Vector3(6f, 38f, 30f);
+		Vector3 look = new Vector3(6f, 8f, 0f) - eye;
+		Assert.True(BridgeRules.Nearest(free, eye, look, BridgeRules.SnapMeters, out Connector found));
+		Assert.Equal(1, found.End);
+		Assert.True(document.Terrain.Raycast(eye, look, 4000f, out Vector3 ground));
+		Assert.False(BridgeRules.Nearest(free, ground.X, ground.Z, BridgeRules.SnapMeters, out _));
+		PlacementRequest snapped = BridgeRules.Snap(document, PrefabSpecs.BridgeSpan, false, eye, look, ground.X, ground.Z, 0f, 0f, false, -1,
+			out Connector? target);
+		Assert.Equal(1, target?.End);
+		Assert.Equal(12f, snapped.X, 2);
+
+		// Straight down, it is the plan's rule; from over a connector looking up, it never crosses its level.
+		BridgeRules.Down(7f, 1f, out Vector3 from, out Vector3 direction);
+		Assert.True(BridgeRules.Nearest(free, from, direction, BridgeRules.SnapMeters, out Connector plan));
+		Assert.Equal(1, plan.End);
+		Assert.False(BridgeRules.Nearest(free, new Vector3(6f, 20f, 0f), Vector3.Up, BridgeRules.SnapMeters, out _));
 	}
 
 	// ---- roads and bridges ---------------------------------------------------------------------------------
