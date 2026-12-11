@@ -44,6 +44,7 @@ public class MapEditorControlsTests
 	[InlineData(Key.Enter, false, false, EditorAction.Apply)]
 	[InlineData(Key.KpEnter, false, false, EditorAction.Apply)]
 	[InlineData(Key.U, false, false, EditorAction.ToggleSupports)]
+	[InlineData(Key.M, false, false, EditorAction.MoveSection)]
 	public void TheKeys_AreSection8_2s(Key key, bool ctrl, bool shift, EditorAction action) =>
 		Assert.Equal(action, MapEditorControls.ActionOf(key, ctrl, shift));
 
@@ -84,6 +85,7 @@ public class MapEditorControlsTests
 		Assert.Equal("]", MapEditorControls.KeyOf(EditorAction.RadiusUp));
 		Assert.Equal("1", MapEditorControls.KeyOf(EditorAction.TerrainTool));
 		Assert.Equal("PgDn", MapEditorControls.KeyOf(EditorAction.LowerSection));
+		Assert.Equal("M", MapEditorControls.KeyOf(EditorAction.MoveSection));
 	}
 
 	[Fact]
@@ -501,18 +503,65 @@ public class MapEditorControlsTests
 	}
 
 	[Fact]
-	public void ASectionsGhost_SaysWhereItGoes_ItsAnswer_ItsPiersAndItsLandings()
+	public void ASectionsGhost_SaysWhereItGoes_ItsAnswer_ItsPiersItsLandings_AndTheMostTheyMoveTheGround()
 	{
 		MapDocument document = LevelMaps.Empty();
 		PrefabSpec span = PrefabSpecs.Get(PrefabSpecs.BridgeSpan);
+		PrefabSpec ramp = PrefabSpecs.Get(PrefabSpecs.BridgeRamp);
 		SectionCheck floating = BridgeRules.Check(document, BridgeRules.Float(span.Id, 0f, 0f, 0f, 4f, true));
 		Assert.Equal("bridge_span floating at 4.00 m: ok, 2 piers", MapEditorControls.SectionGhost(span, floating, 4f));
-		SectionCheck landed = BridgeRules.Check(document, BridgeRules.Float(span.Id, 0f, 0f, 0f, 1f, false));
-		Assert.Equal("bridge_span floating at 1.00 m: ok, no pier, 2 ends landed", MapEditorControls.SectionGhost(span, landed, 1f));
+		SectionCheck landed = BridgeRules.Check(document, BridgeRules.Float(span.Id, 0f, 0f, 0f, 0.25f, false));
+		Assert.Equal("bridge_span floating at 0.25 m: ok, no pier, 2 ends landed, ground moved up to 0.25 m",
+			MapEditorControls.SectionGhost(span, landed, 0.25f));
+		SectionCheck flush = BridgeRules.Check(document, BridgeRules.Float(span.Id, 0f, 0f, 0f, 0f, false));
+		Assert.Equal("bridge_span floating at 0.00 m: ok, no pier, 2 ends landed, no ground moved", MapEditorControls.SectionGhost(span, flush, 0f));
+		SectionCheck high = BridgeRules.Check(document, BridgeRules.Float(span.Id, 0f, 0f, 0f, 1f, false));
+		Assert.Equal("bridge_span floating at 1.00 m: ok, no pier", MapEditorControls.SectionGhost(span, high, 1f));
+		SectionCheck rising = BridgeRules.Check(document, BridgeRules.Float(ramp.Id, 0f, 0f, 0f, 0f, false));
+		Assert.Equal("bridge_ramp floating at 0.00 m: ok, no pier, 1 end landed, no ground moved", MapEditorControls.SectionGhost(ramp, rising, 0f));
 		document.Objects.Add(floating.Placement.Object);
 		Connector end = BridgeRules.Free(document)[1];
 		SectionCheck joined = BridgeRules.Check(document, BridgeRules.Attach(span.Id, 0, end, true), -1, end);
 		Assert.Equal("bridge_span on section 0's end: ok, 1 pier", MapEditorControls.SectionGhost(span, joined, 4f));
+	}
+
+	[Fact]
+	public void ABridgeToolClick_PutsDownWhatIsHeld_SelectsOrPicksUpTheSectionUnderIt_UnlessItIsOnTheLitRing()
+	{
+		const float Far = float.PositiveInfinity;
+		Assert.Equal(BridgeClick.PutDown, MapEditorControls.ClickOf(true, 3, 3, 0f));
+		Assert.Equal(BridgeClick.PutDown, MapEditorControls.ClickOf(true, -1, -1, Far));
+		Assert.Equal(BridgeClick.Select, MapEditorControls.ClickOf(false, 2, -1, Far));
+		Assert.Equal(BridgeClick.Select, MapEditorControls.ClickOf(false, 2, 5, Far));
+		Assert.Equal(BridgeClick.Select, MapEditorControls.ClickOf(false, 2, -1, float.NaN));
+		Assert.Equal(BridgeClick.PickUp, MapEditorControls.ClickOf(false, 2, 2, Far));
+
+		// On the lit ring, which is RingMeters across from its connector, a click is about the ring.
+		Assert.Equal(BridgeClick.Place, MapEditorControls.ClickOf(false, 2, -1, 0.5f));
+		Assert.Equal(BridgeClick.Place, MapEditorControls.ClickOf(false, 2, -1, MapEditorControls.RingMeters));
+		Assert.Equal(BridgeClick.Select, MapEditorControls.ClickOf(false, 2, -1, MapEditorControls.RingMeters + 0.01f));
+
+		// With a section selected, a click on no other section drops the selection and places nothing.
+		Assert.Equal(BridgeClick.Deselect, MapEditorControls.ClickOf(false, -1, 4, Far));
+		Assert.Equal(BridgeClick.Deselect, MapEditorControls.ClickOf(false, 2, 4, 0.5f));
+		Assert.Equal(BridgeClick.Place, MapEditorControls.ClickOf(false, -1, -1, Far));
+		Assert.Equal(BridgeClick.Place, MapEditorControls.ClickOf(false, -1, -1, 0f));
+	}
+
+	[Fact]
+	public void ASectionSelectedOrBeingMoved_SaysWhatCanBeDoneWithIt_ByItsKeys()
+	{
+		MapDocument document = LevelMaps.Empty();
+		PrefabSpec span = PrefabSpecs.Get(PrefabSpecs.BridgeSpan);
+		SectionCheck floating = BridgeRules.Check(document, BridgeRules.Float(span.Id, 0f, 0f, 0f, 4f, true));
+		Assert.Equal("moving bridge_span 3: bridge_span floating at 4.00 m: ok, 2 piers; click puts it down, Esc puts it back",
+			MapEditorControls.HeldGhost(span, 3, floating, 4f));
+		Assert.Equal("moving bridge_span 3: bridge_span; click puts it down, Esc puts it back", MapEditorControls.HeldGhost(span, 3, null, 4f));
+		Assert.Equal("selected bridge_span 0, deck at 4.00 m: drag it, or click it or M, to move it; R Shift+R turn it,"
+			+ " PgUp PgDn raise and lower it, Del takes it up", MapEditorControls.SectionSelected(span, 0, floating.Placement.Object));
+		Assert.Equal("bridge_span 2 under the mouse: a click selects it", MapEditorControls.SectionToSelect(span, 2));
+		Assert.True(MapEditorControls.DragPixels > 0f);
+		Assert.True(MapEditorControls.RingMeters < BridgeRules.SnapMeters);
 	}
 
 	// ---- publishing to a server (§9.5, LE8) -----------------------------------------------------------

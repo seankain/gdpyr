@@ -1455,6 +1455,21 @@ public partial class LevelEditorChecks : Node
 			editor.SetFloatHeight(editor.Editing.Document.Terrain.Sample(centre.X, centre.Z) + 5f);
 			editor.SetGhostYaw(Turned);
 			SectionCheck span = editor.PlaceSectionAt(centre.X, centre.Z);
+
+			// The mouse on the span's free +Z end as the camera sees it, 5 m over the ground: where a person puts it to
+			// join the next section there, since a ring is found where the ray through the mouse crosses its height (§8.5).
+			if (span?.Placement?.Object is { } placed && GetViewport().GetCamera3D() is { } camera)
+			{
+				Vector3 end = BridgeRules.EndPoint(placed, 1);
+				if (editor.MouseRay is { } ray && BridgeRules.Crosses(ray.From, ray.Direction, end.Y, out Vector3 crossing))
+				{
+					Measured($"the mouse over the ground {F(new Vector2(road.X - end.X, road.Z - end.Z).Length())} m from the span's free end in plan:"
+						+ $" its ray crosses the end's height {F(new Vector2(crossing.X - end.X, crossing.Z - end.Z).Length())} m from it");
+				}
+
+				Input.WarpMouse(camera.UnprojectPosition(end));
+			}
+
 			for (int i = 0; i < 10; i++)
 			{
 				yield return true;

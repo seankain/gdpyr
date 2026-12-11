@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """LE6's engine-free rules, each held by a test that fails when the rule is broken: a road's centreline,
 profile, pinned ends, ribbon and coverage; its grading on a map, the pads it may not move and the steps it
-makes; the bridge rules' connectors, snapping, piers, landings, and the piers kept after an edit of the
-ground; the validator's road warnings and its road in the way; and the road and bridge tools' settings and
-keys (docs/LEVEL_EDITOR.md §6.6, §6.7, §6.9, §8.5).
+makes; the bridge rules' connectors, snapping, piers, landings by the least change to the ground, the piers
+kept after an edit of the ground, and a section picked by a ray and moved; the validator's road warnings and
+its road in the way; and the road and bridge tools' settings, keys and clicks (docs/LEVEL_EDITOR.md §6.3,
+§6.6, §6.7, §6.9, §8.5).
 
     python3 tools/level_editor_checks/le6_mutations.py              # every rule, three at a time
     python3 tools/level_editor_checks/le6_mutations.py pier land    # the ones whose name holds a word
@@ -29,7 +30,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CLASSES = ("RoadPathTests", "BridgeRulesTests", "BridgePierKeepingTests", "MapEditorControlsTests", "MapValidatorTests",
-           "PrefabPlacementTests", "MapEditSessionTests", "EditHistoryTests", "MapEditPrefabTests")
+           "PrefabPlacementTests", "MapEditSessionTests", "EditHistoryTests", "MapEditPrefabTests", "TerrainLeastTests")
 FILTER = "|".join(f"FullyQualifiedName~Gdpyr.Tests.{name}" for name in CLASSES)
 
 ROAD = "Scripts/Sim/Level/RoadPath.cs"
@@ -39,6 +40,7 @@ PLACEMENT = "Scripts/Sim/Level/PrefabPlacement.cs"
 SESSION = "Scripts/Sim/Level/MapEditSession.cs"
 HISTORY = "Scripts/Sim/Level/EditHistory.cs"
 CONTROLS = "Scripts/MapEditor/MapEditorControls.cs"
+TERRAIN = "Scripts/Sim/Level/TerrainConform.cs"
 
 # (name, file, the rule as broken, the source as it stands, what it is replaced with)
 RULES = [
@@ -102,8 +104,28 @@ RULES = [
      "if (true)"),
     ("land-joined", BRIDGE, "a joined end landed",
      "if (IsJoined(own, others) || MathF.Abs(", "if (MathF.Abs("),
-    ("land-reach", BRIDGE, "an end landed 30 m over the ground",
-     "public const float LandingReachMeters = 3f;", "public const float LandingReachMeters = 30f;"),
+    ("land-reach", BRIDGE, "an end landed 3 m off the ground, as before: past the validator's half metre",
+     "public const float LandingReachMeters = MapValidator.LandedEndMeters;", "public const float LandingReachMeters = 3f;"),
+    ("land-line", BRIDGE, "an end landed at the sample nearest its point, not along the line across its deck",
+     "TerrainConform.Least(field, EndSamples(field, end), end.Point.Y, TerrainConform.SkirtGrade);",
+     "TerrainConform.Least(field, new List<(int X, int Z)> { ((int)MathF.Round(end.Point.X - field.OriginX),"
+     " (int)MathF.Round(end.Point.Z - field.OriginZ)) }, end.Point.Y, TerrainConform.SkirtGrade);"),
+    ("land-corner-share", BRIDGE, "a corner with less than half the ground's height on an end's line left where it is",
+     "if (share > ShareEpsilon && seen.Add((z * field.Width) + x))", "if (share > 0.5 && seen.Add((z * field.Width) + x))"),
+    ("land-moved-said", BRIDGE, "the most a landing moves the ground not said",
+     "result.MovedMeters = after == null ? 0f : MostMoved(field, after, touched);", "result.MovedMeters = 0f;"),
+    ("float-at-end", BRIDGE, "a floating section put at the ground under its middle, not under its -Z end",
+     "Vector3 end = new StructurePose(new Vector3(x, 0f, z), yaw).ToWorld(local);", "Vector3 end = new Vector3(x, 0f, z);"),
+    ("snap-ray-level", BRIDGE, "a connector found where the mouse's ray meets level 0, not the connector's level",
+     "if (!Crosses(from, direction, connector.Point.Y, out Vector3 at))", "if (!Crosses(from, direction, 0f, out Vector3 at))"),
+    ("snap-moving-own", BRIDGE, "a section being moved snapped as if it were not, to its own ends and not those it leaves free",
+     "if (Nearest(Free(document, replacing), from, direction, SnapMeters, out Connector found))",
+     "if (Nearest(Free(document), from, direction, SnapMeters, out Connector found))"),
+    ("move-underpin", BRIDGE, "a section moved off a joint, its neighbour left on nothing there",
+     "\t\t\tUnderpin(document, replacing, check.Edit);\n", ""),
+    ("pick-nearest", BRIDGE, "of two sections in a ray's line, the first in the file picked, not the nearer",
+     "if (own.SegmentIntersects(pose.ToLocal(from), pose.ToLocal(to), 0f, out float t) && t * reach < distance)",
+     "if (own.SegmentIntersects(pose.ToLocal(from), pose.ToLocal(to), 0f, out float t) && picked < 0)"),
     ("land-disturbs", BRIDGE, "a landing taken that moves a pad",
      "\t\t\tint disturbed = PrefabPlacement.Disturbed(document, field, after, touched, replacing);\n\t\t\tif (disturbed >= 0)",
      "\t\t\tint disturbed = PrefabPlacement.Disturbed(document, field, after, touched, replacing);\n\t\t\tif (false)"),
@@ -111,6 +133,16 @@ RULES = [
      "if (length != section.Parameter(key, 0))", "if (false)"),
     ("take-up-repier", BRIDGE, "a section's neighbour left on nothing when it is taken up",
      "\t\t\t\t\tedit.Replace(i, other, repiered);\n", ""),
+
+    # ---- the least change to the ground, a bridge's end landed (§6.3, §6.7) ----------------------------------------
+    ("least-diagonals", TERRAIN, "the collider's diagonals left out of the least change: a diagonal edge left steeper than it was",
+     "\t\t\tReach(field, reached, queue, i, x - 1, z + 1, d, diagonal);\n\t\t\tReach(field, reached, queue, i, x + 1, z - 1, d, diagonal);\n",
+     ""),
+    ("least-edge-limit", TERRAIN, "the least change held to the skirt alone, as §6.3 is, not to how steep each edge was",
+     "double through = d + Math.Max(Math.Abs((double)field.Heights[i] - field.Heights[from]), rise);",
+     "double through = d + rise;"),
+    ("least-level-step", TERRAIN, "anchors put at a level between two stored steps, so that landing an end again moves it again",
+     "double at = HeightField.ToMeters(HeightField.ToSample(level));", "double at = level;"),
 
     # ---- the validator (§6.9) -------------------------------------------------------------------------------
     ("validate-road-grade", VALIDATOR, "a road edited off its grade not warned of",
@@ -157,6 +189,16 @@ RULES = [
      "new(Key.Enter, false, false, EditorAction.Apply),", "new(Key.Enter, false, false, EditorAction.Cancel),"),
     ("ghost-joins", CONTROLS, "the road preview not saying how many ends are joined",
      "((check.StartJoin != null ? 1 : 0) + (check.EndJoin != null ? 1 : 0))", "(0)"),
+    ("ghost-moved", CONTROLS, "the section's ghost not saying how far its landings move the ground",
+     "landed += check.MovedMeters > 0f ? $\", ground moved up to {F(check.MovedMeters)} m\" : \", no ground moved\";", ""),
+    ("key-move", CONTROLS, "M not moving the selected section",
+     "new(Key.M, false, false, EditorAction.MoveSection),", "new(Key.N, false, false, EditorAction.MoveSection),"),
+    ("click-ring", CONTROLS, "a click on the lit ring selecting the section under it, not joining the ring",
+     "if (over >= 0 && !(ringPlan <= RingMeters))", "if (over >= 0)"),
+    ("click-pick-up", CONTROLS, "a click on the selected section selecting it again, not picking it up",
+     "return over == selected ? BridgeClick.PickUp : BridgeClick.Select;", "return BridgeClick.Select;"),
+    ("click-deselect", CONTROLS, "a click away from the selected section placing a section, unseen, as before",
+     "return selected >= 0 ? BridgeClick.Deselect : BridgeClick.Place;", "return BridgeClick.Place;"),
     ("tools-built", CONTROLS, "the bridge tool left off the rail",
      "tool is EditorTool.Terrain or EditorTool.Prefabs or EditorTool.Roads or EditorTool.Bridges;",
      "tool is EditorTool.Terrain or EditorTool.Prefabs or EditorTool.Roads;"),

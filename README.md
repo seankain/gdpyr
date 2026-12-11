@@ -331,17 +331,22 @@ profile previewed with its deepest cut and fill; `Enter` grades the ground to it
 limit (6–15 %, `-` `=`) and 4, 6 or 8 m wide (`[` `]`), and an end clicked near a bridge's end or
 another road's joins it. A click on a road takes its points up to move. The bridge tool (`4`, LE6)
 places spans and ramps: near a free end, drawn as a ring, a section joins it (`Tab` by its other end);
-elsewhere it floats at the last section's height (`PgUp` `PgDn`). With supports on (`U`) each end
-stands on a pier to the ground, and an end near the ground is landed.
+elsewhere it floats at the last section's height (`PgUp` `PgDn`), the first with its −Z end on the
+ground. With supports on (`U`) each end stands on a pier to the ground, and an end within 0.5 m of the
+ground is landed: the ground along its line is put at the deck's top by the least change, and none is
+moved where it is flush already. A click on a placed section selects it, at whatever height it stands;
+a drag, a second click or `M` moves it, a click puts it down and `Esc` puts it back; `R`, `PgUp` and
+`PgDn` turn and raise the selected section where it is, and `Del` takes it up.
 
 | Key | In the map editor |
 |---|---|
 | `1` `2` `3` `4` | terrain, prefabs, roads, bridges |
 | left / right button | terrain: raise / lower the ground; prefabs and bridges: place or select / drop the selection; roads: the next point / drop what is drawn |
 | `[` `]` · `-` `=` · `,` `.` | brush radius or road width · rate, strength or grade limit · core or grade |
-| `R`, `Shift+R` · `G` | turn a prefab or floating section 15° · snap to the metre grid |
+| `R`, `Shift+R` · `G` | turn a prefab or a bridge section 15° · snap to the metre grid |
 | `Tab` · `PgUp` `PgDn` · `U` | turn a bridge section end for end · raise or lower it · its supports on or off |
-| `Enter` · `Del` · `Esc` | grade the road drawn · take up what is selected · drop it |
+| `M` | pick up the selected bridge section to move it; a click puts it down |
+| `Enter` · `Del` · `Esc` | grade the road drawn · take up what is selected · drop it, or put a section being moved back |
 | `O` · `T` | next overlay — none, bands, slope, buildable, contours · look straight down |
 | `Ctrl+Z` `Ctrl+Y` · `Ctrl+S` · `F5` | undo, redo · save · test |
 | `WASD`, `Space`/`E`, `Q`, `Shift`, middle button | fly, up, down, faster, look |

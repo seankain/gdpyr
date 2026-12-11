@@ -20,9 +20,11 @@ namespace Gdpyr.EngineChecks;
 /// the road tool is no steeper than its limit at any centreline sample, as the collider has the ground,
 /// and is drawn where it is; one with two corners too; a point moved grades the new line; undone, every
 /// sample is as it was. Then a river, three spans over it with the bridge tool, roads to both of its ends,
-/// a span floating over dry ground on two piers, and a round's pieces: saved as <c>LE6_BRIDGE</c>; the
-/// three spans taken up, saved as <c>LE6_GONE</c>. The deep check finds the walks across the bridge, and
-/// none once it is gone.</item>
+/// a span floating over dry ground on two piers, and a round's pieces: saved as <c>LE6_BRIDGE</c>. Sections
+/// selected by a ray, moved, raised, turned, put back and taken up, a neighbour given a pier at a joint it
+/// was left on, a ramp put on level ground moving none of it, and all of it undone; then the three spans
+/// taken up, saved as <c>LE6_GONE</c>. The deep check finds the walks across the bridge, and none once it
+/// is gone.</item>
 /// <item><c>bridge-round</c>: <c>--listen --map LE6_BRIDGE --no-bots</c>: the bridge and its piers are
 /// where the file says, every pier's top at its deck and its foot under the ground; a span that floats
 /// stays where it was put; a rifleman ordered across the river crosses it on the deck; and a dropship
@@ -287,8 +289,8 @@ public partial class LevelEditorChecks
 		editor.SetGhostYaw(East);
 		int sections = document.Objects.Count;
 		SectionCheck first = editor.PlaceSectionAt(-RiverHalfMeters + 6f, 0f);
-		Fact(first != null && first.IsOk && first.Target == null && first.Piers == 2 && first.Landed == 1,
-			$"the first span floats at the west bank's top, on 2 piers, its west end landed: {MapEditorControls.SectionGhost(PrefabSpecs.Get(PrefabSpecs.BridgeSpan), first, 0f)}");
+		Fact(first != null && first.IsOk && first.Target == null && first.Piers == 2 && first.Landed == 1 && first.MovedMeters == 0f,
+			$"the first span floats at the west bank's top, on 2 piers, its west end landed, flush, moving no ground: {MapEditorControls.SectionGhost(PrefabSpecs.Get(PrefabSpecs.BridgeSpan), first, 0f)}");
 		for (int k = 1; k < 3; k++)
 		{
 			float x = -RiverHalfMeters + (12f * k);
@@ -351,7 +353,8 @@ public partial class LevelEditorChecks
 					piers++;
 					float lowest = BridgeRules.LowestUnder(field, BridgeRules.PierFootprint(section, end));
 					float foot = BridgeRules.EndPoint(section, end).Y - PrefabSpecs.DeckThicknessMeters - (length / 100f);
-					piersHold &= lowest - foot >= BridgeRules.PierFootMeters && lowest - foot <= BridgeRules.PierFootMeters + 0.0101f;
+					// Less the hundredth of a millimetre PierCentimeters leaves for a float's rounding: a pier on a bank's edge, which no landing regrades.
+					piersHold &= lowest - foot >= BridgeRules.PierFootMeters - 1e-5f && lowest - foot <= BridgeRules.PierFootMeters + 0.0101f;
 				}
 			}
 		}
@@ -370,6 +373,11 @@ public partial class LevelEditorChecks
 			+ $" none unreached: the bake goes over the bridge ({editor.DeepVertices} vertices)");
 		Fact(editor.Save(out error), $"saved as {bridgeName}: {error ?? editor.Message}");
 		File.WriteAllText(Path.Combine(_dir, "bridge-hash"), editor.SavedHash ?? string.Empty);
+
+		foreach (bool step in SectionsMoved(editor, sections))
+		{
+			yield return step;
+		}
 
 		// ---- the bridge taken up -----------------------------------------------------------------------------
 		for (int k = 2; k >= 0; k--)
@@ -391,6 +399,110 @@ public partial class LevelEditorChecks
 		string gone = Env("LE6_GONE", "le6-nobridge");
 		Fact(editor.SaveAs(gone, out error), $"saved as {gone}: {error ?? editor.Message}");
 		File.WriteAllText(Path.Combine(_dir, "gone-hash"), editor.SavedHash ?? string.Empty);
+	}
+
+	/// <summary>
+	/// Sections selected, moved, raised, turned, put back and taken up with the bridge tool's commands (§8.5), on
+	/// the saved bridge map: the floating span picked by a ray that meets its deck short of the ground, put down 30 m
+	/// away as one step; the west span moved off the joint its neighbour stood on; a ramp put on level ground with its
+	/// low end on it. Every step is undone again, so the map is as it was saved.
+	/// </summary>
+	private IEnumerable<bool> SectionsMoved(MapEditorRoot editor, int sections)
+	{
+		MapDocument document = editor.Editing.Document;
+		HeightField field = document.Terrain;
+		EditHistory history = editor.Editing.History;
+		short[] river = field.ToSamples();
+		int objects = document.Objects.Count;
+		int steps = history.UndoCount;
+		int floating = sections + 3;
+		MapObject floated = document.Objects[floating];
+		editor.SelectTool(EditorTool.Bridges);
+
+		// From 40 m along z and 20 m up, onto the floating span's deck 4 m short of its middle: the ray meets the deck,
+		// and the ground at z -91.4, 5.4 m past the deck's far end, where a pick in plan finds nothing.
+		var eye = new Vector3(FloatingSpan.X, 20f, FloatingSpan.Z + 40f);
+		Vector3 look = new Vector3(FloatingSpan.X, FloatingSpan.Y, FloatingSpan.Z + 4f) - eye;
+		bool beyond = field.Raycast(eye, look.Normalized(), 4000f, out Vector3 ground);
+		Fact(beyond && MapEditSession.Pick(document, ground.X, ground.Z) < 0 && editor.SelectSectionAt(eye, look) == floating
+			&& editor.Selected == floating,
+			$"a click on the floating span's deck selects it, where the ground the ray meets, at ({F(ground.X)}, {F(ground.Z)}), is under nothing: {editor.Message}");
+
+		Fact(editor.PickUpSelected() && editor.Held == floating, $"M picks it up: {editor.Message}");
+		SectionCheck ghost = editor.HeldGhostAt(FloatingSpan.X, -50f);
+		SectionCheck put = editor.PutDownAt(FloatingSpan.X, -50f);
+		MapObject moved = document.Objects[floating];
+		Fact(ghost != null && put != null && put.IsOk && ghost.Result == put.Result && put.Piers == 2 && editor.Held == -1
+			&& editor.Selected == floating && document.Objects.Count == objects && history.UndoCount == steps + 1
+			&& moved.Position.DistanceTo(new Vector3(FloatingSpan.X, FloatingSpan.Y, -50f)) < 0.01f
+			&& editor.Built.BridgeSections == 4 && editor.Built.Piers == 6,
+			$"a click 30 m along z puts it down there at its height, on 2 piers, as its ghost said: one step, its place in the file kept, still selected: {editor.Message}");
+		yield return true;
+
+		SectionCheck raised = editor.RaiseSection(1);
+		SectionCheck turned = editor.TurnSection(1);
+		MapObject now = document.Objects[floating];
+		int back = moved.Parameter(PrefabSpecs.PierBackKey, 0);
+		int front = moved.Parameter(PrefabSpecs.PierFrontKey, 0);
+		Fact(raised != null && raised.IsOk && turned != null && turned.IsOk && editor.Selected == floating && history.UndoCount == steps + 3
+			&& MathF.Abs(now.Position.Y - (FloatingSpan.Y + 0.25f)) < 0.005f && MathF.Abs(Mathf.RadToDeg(now.YawRadians) - 15f) < 0.01f
+			&& now.Parameter(PrefabSpecs.PierBackKey, 0) == back + 25 && now.Parameter(PrefabSpecs.PierFrontKey, 0) == front + 25,
+			$"PgUp raises it a quarter metre where it is, its piers 25 cm longer, and R turns it 15°, a step each: {editor.Message}");
+
+		// Picked up and put back with Esc, or put down where it stands: as it was, and no step taken.
+		editor.PickUpSelected();
+		editor.DropHeld();
+		bool dropped = editor.Held == -1 && editor.Selected == floating && document.Objects[floating].Equals(now) && history.UndoCount == steps + 3;
+		editor.PickUpSelected();
+		SectionCheck same = editor.PutDownAt(now.Position.X, now.Position.Z);
+		Fact(dropped && same != null && editor.Held == -1 && document.Objects[floating].Equals(now) && history.UndoCount == steps + 3,
+			$"picked up and put back with Esc, or put down where it stood, it is as it was and no step is taken: {editor.Message}");
+
+		// Del takes up the section being moved.
+		editor.PickUpSelected();
+		Fact(editor.TakeUpSelected() && editor.Held == -1 && editor.Selected == -1 && document.Objects.Count == objects - 1
+			&& editor.Built.BridgeSections == 3, $"Del takes up the section being moved: {editor.Message}");
+		while (history.UndoCount > steps)
+		{
+			editor.Undo();
+		}
+
+		Fact(document.Objects.Count == objects && document.Objects[floating].Equals(floated) && editor.Built.BridgeSections == 4,
+			"every step undone: the floating span is where it was put, as it was");
+		yield return true;
+
+		// The west span, selected from straight over its deck, moved 40 m along z: the middle span stood on its pier at their
+		// joint, and stands on one of its own there in the same step. Its west end is flush on the bank top: no ground moves.
+		BridgeRules.Down(-12f, 0f, out Vector3 over, out Vector3 down);
+		Fact(editor.SelectSectionAt(over, down) == sections && editor.PickUpSelected(),
+			$"the west span selected from over its deck, and picked up: {editor.Message}");
+		SectionCheck away = editor.PutDownAt(-12f, 40f);
+		MapObject middle = document.Objects[sections + 1];
+		Fact(away != null && away.IsOk && away.Landed == 1 && away.MovedMeters == 0f && SameSamples(river, field.ToSamples())
+			&& middle.Parameter(PrefabSpecs.PierBackKey, 0) == BridgeRules.PierCentimeters(field, middle, 0)
+			&& middle.Parameter(PrefabSpecs.PierBackKey, 0) > 0 && editor.Built.Piers == 7 && history.UndoCount == steps + 1,
+			$"put down 40 m along z, its west end landed flush and no ground moved; the middle span has a pier of its own at the joint:"
+			+ $" {editor.Built.Piers} piers in the world: {editor.Message}");
+		editor.Undo();
+		Fact(document.Objects[sections + 1].Parameter(PrefabSpecs.PierBackKey, 0) == 0 && editor.Built.Piers == 6
+			&& document.Objects[sections].Position.DistanceTo(new Vector3(-12f, 0f, 0f)) < 0.01f,
+			"undone: the west span is back on the joint, and the middle span's own pier is gone");
+		yield return true;
+
+		// A ramp put on level ground, floating with its low end on it: that end is landed and moves nothing, and the high end,
+		// 1.5 m up, is left to be joined.
+		editor.Select(-1);
+		editor.SelectSection(PrefabSpecs.BridgeRamp);
+		editor.SetFloatHeight(null);
+		editor.SetGhostYaw(0f);
+		SectionCheck ramp = editor.PlaceSectionAt(-60f, -20f);
+		Fact(ramp != null && ramp.IsOk && ramp.Target == null && ramp.Landed == 1 && ramp.MovedMeters == 0f && ramp.Piers == 1
+			&& SameSamples(river, field.ToSamples()) && MathF.Abs(document.Objects[^1].Position.Y) < 0.005f,
+			$"a ramp put on level ground lands its low end flush and moves no ground: {MapEditorControls.SectionGhost(PrefabSpecs.Get(PrefabSpecs.BridgeRamp), ramp, 0f)}");
+		editor.Undo();
+		editor.SelectSection(PrefabSpecs.BridgeSpan);
+		Fact(document.Objects.Count == objects && history.UndoCount == steps && SameSamples(river, field.ToSamples()),
+			"undone: the map is as it was saved");
 	}
 
 	// ---- LE6: the bridge in a round --------------------------------------------------------------------

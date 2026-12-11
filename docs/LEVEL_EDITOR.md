@@ -490,8 +490,9 @@ keeps what it had, as the claim above says, and so may a face.
 
 ### 6.3 Levelling ground to a shape — `TerrainConform.cs`
 
-One operator serves a prefab's pad, a road's ribbon, a ramp's strip and a bridgehead. Given
-anchors — points q of a shape, each with a target height S(q) — and a skirt grade k:
+One operator serves a prefab's pad, a road's ribbon and a ramp's strip; a bridge's end is met by
+its least form, at the end of this section. Given anchors — points q of a shape, each with a target
+height S(q) — and a skirt grade k:
 
     L(p) = max over q of  S(q) − k · d(p, q)
     U(p) = min over q of  S(q) + k · d(p, q)
@@ -529,6 +530,32 @@ A node's pad is the same operator with d the distance to its disc.
 under the 40° the bake keeps and the 42° a body and a unit were measured to walk (LE-D23): a unit
 and a body walk onto every pad and every road from any side, with no further check. A 35° skirt
 could leave 44.7°, which they do not walk.
+
+**The least change** (`TerrainConform.Least`, *added after LE6*, for a bridge's end, §6.7). A pad
+regrades everything about it that is steeper than the skirt, which is what a pad is for and not what
+a bridge's end wants: there the ground is to meet one line at one height, S, and be left as nearly as
+it was as it can be. Over the collider's edges — along x, along z and the cell's diagonal (§6.1) —
+each costing c(a, b) = max(|h(a) − h(b)|, k · |a − b|):
+
+    D(p) = the least sum of c along the edges of a path from an anchor to p
+    h'(p) = clamp(h(p), S − D(p), S + D(p))
+
+1. **h′ = S on the anchors**, where D = 0.
+2. **No edge of the collider ends steeper than the steeper of what it was and k**:
+   |h′(a) − h′(b)| ≤ c(a, b), since S ± D moves by at most c across an edge (D is a shortest path's)
+   and clamp keeps that (§6.2's inequality).
+3. **No ground that meets 1 and 2 moves any sample less.** Summing 2 along p's shortest path, such a
+   ground g has |g(p) − S| ≤ D(p), and h′(p) is the point of [S − D(p), S + D(p)] nearest h(p).
+4. **So it never moves a sample further than the operator above does** with the same anchors and k,
+   whose ground meets 1 and 2 (its third property). On a bank steeper than the skirt, that one cuts
+   and fills the bank back to the skirt; this one raises or lowers the bank's face by no more than the
+   end's offset, and on ground that already meets the line it moves nothing.
+5. **Twice changes nothing**, D being summed in doubles; S is first put on a stored step, so rounded,
+   met again and rounded, the ground is as it was after the first rounding.
+
+It is worked out from the anchors outward, nearest first, and stops at a sample that need not move:
+whatever a path reaches through such a sample need not move either, by 2 applied to h itself.
+`TerrainLeastTests` holds 1–5 on seeded terrains against D worked out again over every sample.
 
 ### 6.4 Texture bands — `TerrainBands.cs`
 
@@ -740,13 +767,21 @@ they meet any wall. A ramp's tilt is in its prefab; its pose is still a point an
   nearest free connector within 3 m of the cursor — the same point, the opposite heading. `Tab`
   turns it end for end, which for a ramp is up or down. A road's end is a connector like any other.
 - **Free-floating.** With no connector near, the section goes where the cursor is, at the height
-  of the last section placed; `PgUp` and `PgDn` move it by 0.25 m.
+  of the last section placed; `PgUp` and `PgDn` move it by 0.25 m. Before one is placed, it floats
+  with its −Z end on the ground, so that a ramp's low end meets the ground and moves none of it.
 - **Piers.** A section with supports on has a pier under each end that is not joined to a section
   with a pier there already: 1.2 × 1.2 m, from the deck's underside to 0.5 m under the lowest
   ground sample beneath it. Its length is written in the file. A pier that would stand in another
   object's box is `InTheWay`; supports off is the answer.
-- **Landing.** An end within 3 m of the ground in height can be landed: a 6 × 4 m pad at the
-  deck's top is levelled beyond it by §6.3, so the ground meets the deck flush.
+- **Landing.** An end neither joined nor more than 0.5 m from the ground in height — the reach at
+  which the validator stops calling it open — is landed: the ground along the line across the
+  deck's end, the deck's width long, is put at the deck's top by §6.3's least change, which leaves
+  no edge of the collider steeper than it was or than the 30° skirt and moves no sample further than
+  any ground that does. An end already flush moves nothing; one further off is left as it is, to be
+  joined, or warned of as open.
+- **Moving.** A section moved — put down elsewhere, or turned or raised where it is — keeps its
+  place in the file and is placed again by these rules. A neighbour with supports that stood on its
+  pier at a joint it leaves is given a pier of its own there, in the same step.
 - **An open end** — neither joined nor within 0.5 m of the ground, the bake's climb — is a
   warning, not an error: a broken bridge is a thing a map may want.
 
@@ -769,6 +804,25 @@ pier at their joint a pier of its own, in the same step; a section placed again 
 from the prefab tool — goes by these rules too. Two connectors join within 0.1 m in plan and
 in height, a road's end within 0.5 m in plan. The first section floats at the ground's height under
 the cursor; after that, at the height of the last placed.
+
+*Changed after LE6* (`TerrainConform.Least`, `BridgeRules.Land`, `EndSamples`, `GroundUnderEnd`,
+`Underpin`). A landing was the 6 × 4 m pad within 3 m of the ground: a ramp floating with its low end
+on the ground had its high end, 1.5 m up, landed too — a mound 1.5 m high with its 30° skirt — and
+every bridge's end cut a bank steeper than 30° back to 30°. Now an end is landed only within 0.5 m,
+and only along its line, by the least change. Its anchors are every corner of a collider triangle the
+line passes through that has a share of the ground's height somewhere along it, so the ground along
+the whole line is the deck's top and no sample further off is an anchor; a line along a lane of
+samples hangs from that lane alone. On the river of `BridgeRulesTests`, an end a quarter metre over
+the bank's top raises the bank's face and the foot of it on the bed by a quarter metre, where §6.3's
+operator with the same anchors moves a sample of the face by more than 2 m (`TerrainLeastTests`);
+the pier under that end goes 0.5 m under the face as raised, 1.10 m long where the face as it was
+would make it 1.35 m. Ends flush with the banks move nothing, and the ghost says how far the
+most-moved sample goes. The first section floats with its −Z end on the ground (`GroundUnderEnd`),
+so a ramp's low end is flush and its high end open for the next section. On ground steeper than the
+skirt the least change can reach past the deck's width, since it makes no edge steeper than it was.
+A section can be moved (§8.5): it keeps its place in the file, its connectors are left out of those
+it may join, and a neighbour left on nothing at a joint it leaves is given a pier there in the same
+step (`Underpin`), as taking it up does.
 
 ### 6.8 The document and the file — `MapDocument.cs`, `MapFile.cs`
 
@@ -1131,9 +1185,10 @@ the count of validator issues. The camera is the spectator's fly camera
 |---|---|
 | `1` `2` `3` `4` | terrain, prefabs, roads, bridges |
 | `[` `]` · `-` `=` · `,` `.` | brush radius · rate or strength · core or grade |
-| `R`, `Shift+R` · `G` | turn a prefab 15° either way · snap to the metre grid |
+| `R`, `Shift+R` · `G` | turn a prefab or a bridge section 15° either way · snap to the metre grid |
 | `Tab` · `PgUp` `PgDn` | turn a bridge section end for end · raise or lower it |
 | `Enter` · `U` | grade the road drawn · a bridge section's supports on or off (LE6) |
+| `M` | pick the selected bridge section up, to put it down elsewhere |
 | `Del` | take up what is selected |
 | `O` | next overlay |
 | `Ctrl+Z`, `Ctrl+Y` · `Ctrl+S` · `F5` | undo, redo · save · test |
@@ -1226,6 +1281,34 @@ span or a ramp, supports (`U`), end for end (`Tab`) and the floating height (`Pg
 floating section. Its ghost is the section's boxes and its piers' where it would go, green or red with
 §6.5's answer, what it joins, its piers and its landings. A click on a placed section away from a free
 end selects it, and `Del` takes it up.
+
+*Changed after LE6* (`MapEditorRoot.Bridges.cs`, `MapEditorControls.ClickOf`,
+`BridgeRules.PickSection`). A section was picked in plan where the ray met the ground, so a click on a
+deck above the ground could miss it: a ray onto the floating span of `LE6_BRIDGE`, 6 m up, from 20 m up
+and 40 m off along z, meets the ground 5.4 m past the deck's far end, where nothing stands. A click
+within 3 m of any free end placed a section rather than selecting one; with a section selected, a click
+elsewhere placed the ghost, which was hidden. Now a section is picked by the ray through the mouse: the
+section whose deck, rails or piers it meets first, before the ground. What a click does is `ClickOf`:
+with a section being moved, it is put down; over a section, it selects it, or picks it up when it is the
+one selected, unless the mouse is within 1.2 m of the ring a new section would join, in plan at the
+ring's level; otherwise, with a section selected, it drops the selection and places nothing, and with
+none it places. A ghost is drawn, and its ring lit, only where a click would place or put down, and the
+panel says what a click would select. The selected section is dragged — 6 pixels with the button down
+picks it up by the point the button took — or picked up by a click on it, `M` or the panel's **Move
+it**, and then follows the mouse at its deck's height, joining a ring as a new section does; letting the
+drag go, or a click, puts it down, as one step that keeps its place in the file. `R` and `Shift+R` turn
+it about the point it is held by, `PgUp` and `PgDn` raise and lower it, and `Esc`, the right button or
+**Put it back** puts it back; put down where it stood, it is put back and no step is taken. With a
+section selected and not held, `R`, `Shift+R`, `PgUp` and `PgDn` turn, raise and lower it where it is, a
+step each, and `Del` or **Take the section up** takes it up, held or not. A floating section's ghost is
+under the mouse where the ray crosses its deck's height, and a connector is found where the ray crosses
+the connector's height, so neither is offset by the deck's height when the camera is not straight over
+it. The selection is drawn as the section's boxes with its piers. `LevelEditorChecks.Roads.cs` drives
+these commands — `SelectSectionAt`, `PickUpSelected`, `HeldGhostAt`, `PutDownAt`, `DropHeld`,
+`TurnSection`, `RaiseSection` — on the saved bridge map. `editor-shot`'s picture of the next section's
+ghost puts the mouse on the free end, 5 m up, as the camera sees it: the ray through the ground point it
+was on, 0.51 m from that end in plan, crosses the end's height 5.40 m from it (a measured line), past
+the 3 m a ring is joined within.
 
 ### 8.6 Undo, and saving
 
@@ -2473,6 +2556,7 @@ does not change: its cover boxes are MAPS.md §3.2's, and its 4x4 the road vehic
 | Every prefab stands on a level pad with its colliders inside its boxes; each of §6.5's answers; a map made only in the editor plays, and its pillbox fires and falls | `MapEditPrefabTests`, `MapReachTests`, `BuildableGroundTests`; `editor-prefabs` | LE5, done |
 | Each of LE5's tests fails when its rule is broken | `le5_mutations.py` | LE5, done |
 | A road keeps its grade; a bridge carries units and a 4x4 | `RoadPathTests`, `BridgeRulesTests`, `BridgePierKeepingTests`; `editor-roads` | LE6, done |
+| A bridge's end is landed by the least change; a section is picked by the ray through the mouse, moved, turned, raised and taken up | `TerrainLeastTests`, `BridgeRulesTests`, `MapEditorControlsTests`; `editor-roads` | after LE6, done |
 | Each of LE6's tests fails when its rule is broken | `le6_mutations.py` | LE6, done |
 | A client gets the map it lacks, and only a whole and valid one | `MapTransferTests`; `map-fetch` | LE7, done |
 | A demo plays on the map it names | `DemoCodecTests`; `map-fetch` | LE7, done |

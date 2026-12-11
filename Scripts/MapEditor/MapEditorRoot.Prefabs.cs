@@ -91,10 +91,15 @@ public partial class MapEditorRoot
 		return check;
 	}
 
-	/// <summary>Selects the object at an index in the file, or none with −1.</summary>
+	/// <summary>Selects the object at an index in the file, or none with −1. A bridge section being moved that is not it is put back.</summary>
 	public void Select(int index)
 	{
 		Selected = Editing != null && index >= 0 && index < Editing.Document.Objects.Count ? index : -1;
+		if (Selected != Held)
+		{
+			ForgetHeld();
+		}
+
 		DrawSelection();
 		RefreshPrefabPanel();
 		RefreshBridgePanel();
@@ -356,8 +361,18 @@ public partial class MapEditorRoot
 
 		MapObject placed = Editing.Document.Objects[Selected];
 		PrefabSpec spec = PrefabSpecs.Get(placed.PrefabId);
-		DrawBoxes(_selection, spec, _selectedLook);
-		_selection.Transform = PrefabCatalog.PoseOf(placed, spec);
+		if (spec.Kind == PrefabKind.Bridge)
+		{
+			// A section's piers are in its parameters, not among its prefab's boxes.
+			DrawSectionBoxes(_selection, placed, _selectedLook);
+			_selection.Transform = new Transform3D(new Basis(Vector3.Up, placed.YawRadians), placed.Position);
+		}
+		else
+		{
+			DrawBoxes(_selection, spec, _selectedLook);
+			_selection.Transform = PrefabCatalog.PoseOf(placed, spec);
+		}
+
 		_selection.Visible = true;
 	}
 
