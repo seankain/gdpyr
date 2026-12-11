@@ -2317,6 +2317,35 @@ and put down, a section's ghost snapping to a ring — which no check moves; whe
 a river's banks back to 30° round the bridge's ends reads as it should; and the road's look, a
 placeholder's.
 
+*Changed after LE6*, at `e36e99e` (§6.3's least change, §6.7, §8.5). A bridge's end is landed only
+within 0.5 m of the ground, along the line across its end, by `TerrainConform.Least`, where it was a
+6 × 4 m pad within 3 m: that pad raised a mound 1.5 m high, with its skirt, under a ramp's high end,
+and cut the river's banks above back to 30°. Ends flush with the banks now move nothing, and an end
+over a bank's top raises or lowers the bank's face by no more than its offset. A section first floats
+with its −Z end on the ground, so a ramp put on level ground moves none of it. A section is picked by
+the ray through the mouse and moved — dragged, or picked up with `M` or a click and put down — turned
+and raised where it is, or put back with `Esc`, a step each that keeps its place in the file; a
+neighbour it leaves on nothing is given a pier. On `e36e99e`: `editor-roads`, the editor's part
+**48 of 48** — the 36 there were, the first span's now holding that its landing moves no ground, and 12
+new, of sections selected, moved, turned, raised, put back and taken up, and of a ramp on level ground
+— then `bridge-round` 8 of 8, the rifleman across in 17.5 s and the dropship down 5.6 m from the deck
+as before, `bridge-gone` 2 of 2 and the 4x4's scenario, **PASS**; `editor-shot` 13 of 13, its picture
+of the next span's ghost green where it was red, its far end, more than 0.5 m up, no longer landed onto
+the pad beside it; `editor` 132 of 132 and its test process 3 of 3, and `editor-prefabs` 97 of 97 and
+its round 7 of 7, these two on its tree but for a comment and `editor-shot`'s measured line.
+`dotnet test` **5,297 of 5,297**: the 5,279 there were and 18. `le6_mutations.py` **64 of 64**: 16
+rules added — the landing's line, its corners, how far it moves the ground and what the ghost says of
+that, the float with the −Z end on the ground, a ray's snap and the connectors a moved section may
+join, the neighbour's pier, the ray's pick, the least change's diagonals, edge limit and stored step,
+the move's key, and the three clicks — and `land-reach` made 0.5 m's. The first run caught 63: with a
+section's piers worked out on the ground before its ends are landed every test held, since the river's
+ends, flush, now move nothing; `BridgeRulesTests` holds a pier on a bank's face that a landing raises,
+1.10 m on the face as landed where it would be 1.35 m. LE1's, LE4's, LE5's and LE8's 50 rules whose
+pieces are in files it changes, run again: **50 of 50**. The files are
+`docs/baselines/le6-e36e99e-<name>.txt`: the runs, and the first mutation run and the other phases'
+rules as `-mutations-first` and `-mutations-others`. **Left for a person:** a section dragged with a
+mouse, and the bridge panel's buttons, which no check presses.
+
 ### LE7 — Fetching a map (3 days) — done
 
 What was asked of it:
