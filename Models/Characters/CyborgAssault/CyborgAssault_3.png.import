@@ -2,35 +2,34 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csx6vht54103m"
-path.s3tc="res://.godot/imported/cyborg_partisan_1.png-361f836c5bbbd01bdbd549ebd344b186.s3tc.ctex"
+uid="uid://fotr686khel4"
+path="res://.godot/imported/CyborgAssault_3.png-1e39d09b65b8f36040734b50054199ab.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "90a0f52708ede284755216c4985eaec4"
+"md5": "ce8bb5da53c3e6df97f70ab97f44c9ff"
 }
 
 [deps]
 
-source_file="res://Models/Characters/cyborg_partisan_1.png"
-dest_files=["res://.godot/imported/cyborg_partisan_1.png-361f836c5bbbd01bdbd549ebd344b186.s3tc.ctex"]
+source_file="res://Models/Characters/CyborgAssault/CyborgAssault_3.png"
+dest_files=["res://.godot/imported/CyborgAssault_3.png-1e39d09b65b8f36040734b50054199ab.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=1
-roughness/src_normal="res://Models/Characters/cyborg_partisan_1.png"
+roughness/mode=0
+roughness/src_normal=""
 process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
@@ -41,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://bvx7883a2yyfp"
-path="res://.godot/imported/cyborg_partisan.fbx-39f844a16473af6239d1df7e0edd04d7.scn"
+path="res://.godot/imported/cyborg_partisan.fbx-2e6cd3f20b5b543088b7626da0d46ed5.scn"
 
 [deps]
 
-source_file="res://Models/Characters/cyborg_partisan.fbx"
-dest_files=["res://.godot/imported/cyborg_partisan.fbx-39f844a16473af6239d1df7e0edd04d7.scn"]
+source_file="res://Models/Characters/CyborgPartisan/cyborg_partisan.fbx"
+dest_files=["res://.godot/imported/cyborg_partisan.fbx-2e6cd3f20b5b543088b7626da0d46ed5.scn"]
 
 [params]
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://n7qaglrwok0c"
-path="res://.godot/imported/cyborg_partisan_2.png-f0b94fe8685d3ff44b37803da570af28.ctex"
+uid="uid://dxs7di8sf3cmx"
+path="res://.godot/imported/cyborg_partisan_3.png-8f3f69d0bc1cc3a6995380f9ea1f176a.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "ce305aba313ddff240f3036ee1ba1a95"
+"md5": "860d7debd169ae5d4105340c083a43d1"
 }
 
 [deps]
 
-source_file="res://Models/Characters/cyborg_partisan_2.png"
-dest_files=["res://.godot/imported/cyborg_partisan_2.png-f0b94fe8685d3ff44b37803da570af28.ctex"]
+source_file="res://Models/Characters/CyborgPartisan/cyborg_partisan_3.png"
+dest_files=["res://.godot/imported/cyborg_partisan_3.png-8f3f69d0bc1cc3a6995380f9ea1f176a.ctex"]
 
 [params]
 
