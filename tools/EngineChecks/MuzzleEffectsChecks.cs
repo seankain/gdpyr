@@ -56,6 +56,9 @@ public partial class MuzzleEffectsChecks : Node
 
 		_shots = System.Environment.GetEnvironmentVariable("MUZZLE_SHOTS");
 		ProcessMode = ProcessModeEnum.Always;
+
+		// The flash at the viewmodel's muzzle is the first-person view's (docs/THIRD_PERSON.md §2.4).
+		ThirdPersonView.SetEnabled(false);
 		_run = Listen();
 		GD.Print("[checks] muzzle effects check: listen");
 	}

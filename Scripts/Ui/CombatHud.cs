@@ -334,7 +334,36 @@ public partial class CombatHud : CanvasLayer
 		// The screen takes the whole of it; what the prompt would say there is what the
 		// screen is for.
 		_prompt.Text = dead || awaitingRole || _screen.IsOpen || _kiosk.IsOpen ? string.Empty
-			: JoinLines(JoinLines(emplacements?.PromptFor(combat, tick), ReloadLine(combat)), ResupplyLine(combat, emplacements, tick));
+			: JoinLines(JoinLines(JoinLines(emplacements?.PromptFor(combat, tick), ReloadLine(combat)),
+				ResupplyLine(combat, emplacements, tick)), mounted ? string.Empty : CoverLine(combat));
+	}
+
+	/// <summary>
+	/// What cover does for the player now (docs/THIRD_PERSON.md §4, §5): the key that takes a wall
+	/// in reach of the look; against one, what aiming and firing do from it, or that it leaves no
+	/// shot; nothing while popped out of it or sliding in.
+	/// </summary>
+	public static string CoverLine(PlayerCombat combat)
+	{
+		if (combat?.Character is not { } body || !combat.IsAlive || body.IsSeated)
+		{
+			return string.Empty;
+		}
+
+		if (!body.InCover)
+		{
+			return body.CoverInReach() ? "[C] take cover" : string.Empty;
+		}
+
+		CoverContact cover = body.Cover;
+		if (body.IsPeeking || !cover.Attached)
+		{
+			return string.Empty;
+		}
+
+		return body.CoverFire == CoverFire.Blocked ? "high cover: no shot from here   [C] leave"
+			: cover.IsLow ? "low cover   [RMB] rise   [LMB] blind fire   [G] throw   [C] leave"
+			: "high cover   [RMB] lean out   [LMB] blind fire   [G] throw   [C] leave";
 	}
 
 	/// <summary>Shows the armour doll and the ammunition corner for <paramref name="combat"/>, or hides them.</summary>

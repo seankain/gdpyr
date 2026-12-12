@@ -293,8 +293,15 @@ public sealed class PlayerCombat
 	/// left, on the server and the owning client alike, over the same frames — so the two put
 	/// the round on the same line (§6.2).
 	/// </summary>
-	public Vector3 ShotDirection(Vector3 aim)
+	public Vector3 ShotDirection(Vector3 aim, bool blind = false)
 	{
+		// Blind from cover (docs/THIRD_PERSON.md §5): the hip's cone or wider, whatever the
+		// sights were doing.
+		if (blind)
+		{
+			return WeaponSim.BlindFireDirection(Equipped, EquippedStats, EquippedRecoil, PeerId, aim);
+		}
+
 		AimStats sights = EquippedAim;
 		return WeaponSim.FireDirection(Equipped, EquippedStats, EquippedRecoil, PeerId, aim,
 			Ads.Progress(Aim, sights));

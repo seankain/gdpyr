@@ -221,17 +221,26 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 
 			if (_collisionShape?.Shape is not CapsuleShape3D capsule)
 			{
-				return HitCapsule.FromFeet(SimPosition, 2f, 0.5f);
+				return HitCapsule.FromFeet(SimPosition + _lean, 2f, 0.5f);
 			}
 
 			// The shape's own origin is animated along with its height, so the capsule
 			// is built from where the shape actually is, not from the character's feet.
-			Vector3 center = SimPosition + _collisionShape.Position;
+			// A lean out of high cover carries the whole capsule with the eye
+			// (docs/THIRD_PERSON.md §4.4).
+			Vector3 center = SimPosition + _collisionShape.Position + _lean;
 			float axis = Mathf.Max(capsule.Height - (2f * capsule.Radius), 0f) * 0.5f;
 			return new HitCapsule(center - new Vector3(0f, axis, 0f), center + new Vector3(0f, axis, 0f),
 				capsule.Radius);
 		}
 	}
+
+	/// <summary>
+	/// The origin a hit's region is read against (<see cref="HitRegions"/>): the body's, carried
+	/// with the hitbox by a lean out of high cover, so a round in the chest of a body leaned
+	/// round a corner is not read as a hit on its arm (docs/THIRD_PERSON.md §4.4).
+	/// </summary>
+	public Vector3 HitOrigin => _simPosition + _lean;
 
 	private StateMachine _stateMachine;
 	private CollisionShape3D _collisionShape;
@@ -244,6 +253,17 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	private bool _fogHidden;
 	private HumanoidRig _body;
 	private HitCapsule _seatHitbox;
+
+	/// <summary>The local player's over-the-shoulder view (docs/THIRD_PERSON.md §2); null on every other character.</summary>
+	private ThirdPersonView _thirdPerson;
+
+	/// <summary>Whether the local body is drawn whole, for a camera outside it, or only casts its shadow, for the eye's.</summary>
+	private bool _localBodyDrawn;
+
+	/// <summary>The kit the local body's shadow setting was last laid over; a kit put on since has meshes it has not reached.</summary>
+	private BodyKit _shadowedKit;
+
+	private bool _kitShadowed;
 
 	public override void _Ready()
 	{
@@ -285,6 +305,8 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 			_corpse = false;
 			ApplyPresentation();
 		}
+
+		PresentCoverBody(delta);
 
 		if (_visualOffset == Vector3.Zero)
 		{
@@ -330,6 +352,11 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		{
 			// A seat is a rest for the legs (docs/ARMOUR_LAYERS.md §3.1).
 			_stamina = Sim.Stamina.Step(_stamina, StaminaUse.Rest, Mobility.StaminaDrain);
+			if (_lean != Vector3.Zero)
+			{
+				ApplyLean(Vector3.Zero);
+			}
+
 			_previousButtons = frame.Buttons;
 			GlobalPosition = _simPosition + _visualOffset;
 			return;
@@ -338,8 +365,16 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		// The meter is stepped by what the tick was spent doing: the state that ran it, not
 		// the one it may have handed over to (docs/ARMOUR_LAYERS.md §3.1).
 		State ran = _stateMachine.CurrentState;
+		_leanThisTick = false;
 		_stateMachine.Tick(new InputContext(frame, _previousButtons, dt), dt);
 		_stamina = Sim.Stamina.Step(_stamina, StaminaUseOf(ran, frame), Mobility.StaminaDrain);
+
+		// A lean lasts as long as the peek state sets it, tick by tick: any other state, a
+		// rewind into one included, ends it here (docs/THIRD_PERSON.md §4.4).
+		if (!_leanThisTick && _lean != Vector3.Zero)
+		{
+			ApplyLean(Vector3.Zero);
+		}
 
 		_previousButtons = frame.Buttons;
 		_simPosition = GlobalPosition;
@@ -372,6 +407,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		GlobalPosition = transform.Origin;
 		Velocity = Vector3.Zero;
 		ApplyLook(transform.Basis.GetEuler().Y, 0f);
+		ClearCover();
 	}
 
 	/// <summary>
@@ -401,7 +437,9 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		else if (killed && _body != null)
 		{
 			_body.Die();
-			_corpse = !IsLocalPlayer;
+
+			// Seen from over the shoulder, the local body falls as anyone else's does.
+			_corpse = !IsLocalPlayer || ThirdPersonView.DrawsFromShoulder;
 		}
 
 		// A killing blow's hurt is left to fade over the death screen; a new life, or a
@@ -439,6 +477,8 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 			HurtShake.Hurt(severity);
 		}
 
+		_thirdPerson?.Hurt(severity);
+
 		if (HurtVision != null && IsInstanceValid(HurtVision))
 		{
 			HurtVision.Hurt(severity);
@@ -452,6 +492,8 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		{
 			HurtShake.Clear();
 		}
+
+		_thirdPerson?.ClearHurt();
 
 		if (HurtVision != null && IsInstanceValid(HurtVision))
 		{
@@ -487,19 +529,52 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 	/// hand — <see cref="HumanoidRig.Wear"/>. From the kit, which the record carries to every client
 	/// (D66 (a): everyone sees everyone's armour), so each draws what the server says, within a
 	/// snapshot of a change; the primary is in the hands while <paramref name="primaryInHands"/> (the
-	/// large slot up), else slung. Presentation only: never on the character a process looks out of,
-	/// whose body is not in its view, nor on a dedicated server, which draws nothing. It replaces
-	/// the vest band of docs/LOADOUT.md §7.5.
+	/// large slot up), else slung. Presentation only: never on the character a process looks out of
+	/// from its eye, whose body is not in its view, nor on a dedicated server, which draws nothing.
+	/// Seen over the shoulder (<see cref="ThirdPersonView"/>), the local body wears its kit too, and
+	/// whatever the kit adds takes the body's shadow setting. It replaces the vest band of
+	/// docs/LOADOUT.md §7.5.
 	/// </summary>
 	public void SetKitPresentation(in BodyKit kit, bool primaryInHands)
 	{
-		if (IsLocalPlayer || Bootstrap.IsDedicatedServer || _body == null)
+		if ((IsLocalPlayer && !ThirdPersonView.Enabled) || Bootstrap.IsDedicatedServer || _body == null)
 		{
 			return;
 		}
 
 		_body.Wear(kit);
 		_body.PrimaryInHands = primaryInHands;
+		if (IsLocalPlayer && (!_kitShadowed || _shadowedKit != kit))
+		{
+			_kitShadowed = true;
+			_shadowedKit = kit;
+			_body.SetShadowCasting(_localBodyDrawn
+				? GeometryInstance3D.ShadowCastingSetting.On
+				: GeometryInstance3D.ShadowCastingSetting.ShadowsOnly);
+		}
+	}
+
+	/// <summary>
+	/// The local body drawn whole, with its kit, for a camera outside it — over the shoulder, or
+	/// anyone else's — and the viewmodel put away; or, for the eye's camera, only its shadow cast and
+	/// the viewmodel out. Called by <see cref="ThirdPersonView"/> as the view changes.
+	/// </summary>
+	public void SetLocalBodyDrawn(bool drawn)
+	{
+		if (!IsLocalPlayer || Bootstrap.IsDedicatedServer)
+		{
+			return;
+		}
+
+		_localBodyDrawn = drawn;
+		_body?.SetShadowCasting(drawn
+			? GeometryInstance3D.ShadowCastingSetting.On
+			: GeometryInstance3D.ShadowCastingSetting.ShadowsOnly);
+
+		if (GetNodeOrNull<Node3D>("CameraController/Camera3D/WeaponRig") is { } rig)
+		{
+			rig.Visible = !drawn;
+		}
 	}
 
 	/// <summary>
@@ -517,6 +592,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		PlayerCrouchingState => HitPose.Crouched,
 		PlayerJumpingState or PlayerFallingState => HitPose.Airborne,
 		PlayerClimbingState => HitPose.Climbing,
+		PlayerCoverState when _cover.IsLow && _cover.Attached => HitPose.Crouched,
 		_ => HitPose.Standing,
 	};
 
@@ -534,16 +610,18 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 
 		return new BodyPose
 		{
-			Crouched = state is PlayerCrouchingState or PlayerSlidingState,
+			Crouched = state is PlayerCrouchingState or PlayerSlidingState || CoverCrouched,
 			Airborne = state is PlayerJumpingState or PlayerFallingState,
 			Jumped = state is PlayerJumpingState,
 			Sprinting = state is PlayerSprintingState,
+			Aiming = state is PlayerCoverPeekState,
 			AimPitch = Pitch,
 		};
 	}
 
 	/// <summary>
-	/// Takes the camera and the mouse back for the first-person view.
+	/// Takes the camera and the mouse back for the character's own view: over the shoulder
+	/// (<see cref="ThirdPersonView"/>) on foot while that view is on, else the eye's.
 	///
 	/// A player who goes up to the strategist's chair and comes back down again is
 	/// the same character node throughout (docs/IMPLEMENTATION_PLAN.md §M3), so
@@ -558,7 +636,17 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		}
 
 		Input.MouseMode = Input.MouseModeEnum.Captured;
-		if (camera != null)
+		TakeOwnView();
+	}
+
+	/// <summary>The shoulder camera up for a body on foot while it is on, else the eye's; the next frame corrects it for sights at an eyepiece.</summary>
+	private void TakeOwnView()
+	{
+		if (_thirdPerson != null && ThirdPersonView.Enabled && !IsSeated)
+		{
+			_thirdPerson.TakeView();
+		}
+		else if (camera != null)
 		{
 			camera.Current = true;
 		}
@@ -570,6 +658,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		_simPosition = position;
 		GlobalPosition = position;
 		ApplyLook(yaw, pitch);
+		RefreshRemoteCover();
 	}
 
 	/// <summary>
@@ -584,6 +673,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		if (!IsSimulated)
 		{
 			_stateMachine?.ForceState(stateId);
+			RefreshRemoteCover();
 		}
 	}
 
@@ -643,6 +733,7 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 
 		if (seated)
 		{
+			ClearCover();
 			CollisionLayer = 0u;
 			CollisionMask = 0u;
 			return;
@@ -782,17 +873,17 @@ public partial class fps_controller : CharacterBody3D, IHumanoidPoseSource
 		if (IsLocalPlayer && !Bootstrap.IsDedicatedServer)
 		{
 			Input.MouseMode = Input.MouseModeEnum.Captured;
-			if (camera != null)
-			{
-				camera.Current = true;
-			}
+			_thirdPerson = GetNodeOrNull<ThirdPersonView>("ThirdPersonView");
+			TakeOwnView();
 
-			// The camera is in the head: the body it looks out of casts its shadow and
-			// is not drawn, or every view would start inside a skull.
+			// The eye camera is in the head: the body it looks out of casts its shadow and
+			// is not drawn, or every view would start inside a skull. The view over the
+			// shoulder draws it whole from its first frame (SetLocalBodyDrawn).
 			_body?.SetShadowCasting(GeometryInstance3D.ShadowCastingSetting.ShadowsOnly);
 			return;
 		}
 
+		GetNodeOrNull("ThirdPersonView")?.QueueFree();
 		GetNodeOrNull("UserInterface")?.QueueFree();
 		GetNodeOrNull("WeaponViewport")?.QueueFree();
 		GetNodeOrNull("CameraController/Camera3D/WeaponRig")?.QueueFree();

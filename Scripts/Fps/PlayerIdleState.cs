@@ -23,6 +23,13 @@ public partial class PlayerIdleState : State
 			return;
 		}
 
+		// The cover key with a wall in reach slides the body to it (docs/THIRD_PERSON.md §4.1).
+		if (input.JustPressed(InputButtons.Cover) && playerController.TryTakeCover(input))
+		{
+			OnStateTransition("PlayerCoverState");
+			return;
+		}
+
 		if (playerController.Velocity.Y < -3.0 && !playerController.IsOnFloor())
 		{
 			OnStateTransition("PlayerFallingState");

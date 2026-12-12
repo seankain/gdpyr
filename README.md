@@ -94,6 +94,10 @@ dedicated-server authoritative.
   small camera shake and a red tunnel vision that fades, both deeper the more grievous the hit;
   the look is scenes, curves, noise and a shader in `Effects/Hurt/`, edited in the Godot editor,
   and the console's `hurt` to see it
+- [`docs/THIRD_PERSON.md`](docs/THIRD_PERSON.md) — the `third_person` branch's experiment: the
+  ground force drawn over the shoulder, the look converged on what the reticle covers, telescopic
+  optics cutting to the eye; and cover — slide to a wall and hold it, rise or lean out to aim, fire
+  blind and throw from behind it — predicted like any other movement
 - [`docs/LADDERS.md`](docs/LADDERS.md) — ladders: walk into one to take it, towards it to climb
   and away to come down, over the top onto its landing, a jump to push off; predicted like any
   other movement, and climbed by ground bots along navigation links units do not use; and the
@@ -157,7 +161,9 @@ Scripts/Sim/AiDebug/ The AI debugger's engine-free half: domain maps, plan trace
                 the text and graph renderers, and the spectator's wire format
 Scripts/Fps/    Character controller, movement FSM, input sampler, weapons, viewmodel (a mesh, or an
                 animated scene: docs/VIEWMODELS.md; which clip is Scripts/Sim/ViewmodelAnimation.cs),
-                ladders and the climbing state (docs/LADDERS.md; the rules are Scripts/Sim/Ladders.cs)
+                ladders and the climbing state (docs/LADDERS.md; the rules are Scripts/Sim/Ladders.cs),
+                the over-the-shoulder camera and the cover states (docs/THIRD_PERSON.md; the rules
+                are Scripts/Sim/ThirdPerson.cs and Scripts/Sim/PlayerCover.cs)
 Scripts/Characters/ The humanoid body players and units on foot are drawn as: the rig whose
                 AnimationTree poses the Universal Animation Library's mannequin in layers —
                 the legs' stride, the arms' aim, recoil and throw over it, a death over
@@ -562,6 +568,21 @@ that kills within 2 m and reaches 7 m, and a quarter of that to a vehicle or a s
 hurts you and your teammates too. Strategist units on foot carry three as well and throw them at a
 player who is behind a wall or standing still 6–28 m away; the technical, the tank, the supply
 truck and the dropship carry none.
+
+**Over the shoulder, and cover** (the `third_person` branch, [`docs/THIRD_PERSON.md`](docs/THIRD_PERSON.md)):
+the ground force is drawn in third person, the camera behind the right shoulder and the body whole
+with its kit; rounds still leave from the eye, and the look each frame carries goes from there
+through whatever the reticle covers. Reflex and iron sights zoom the view a little and keep it over
+the shoulder; the medium sight and the sniper scope fly the camera to the eye and cut to the scope's
+view. The reticle turns red when the round would not reach what it covers. The console's
+`thirdperson off` goes back to the eye's view.
+
+| On the ground | |
+|---|---|
+| `C` | take cover against the wall in reach (`[C] take cover`): the body slides to it and holds it, crouched behind a low wall, standing at a high one; the walk moves along it; `C` again, or a walk away, leaves it |
+| right mouse, in cover | rise over a low wall, or lean out of the end of a high one, and aim |
+| left mouse · `G`, in cover | not aiming: fire blind over the wall or round its end where the reticle points, in a wider cone · throw over it or round it. Away from a high wall's ends there is no shot and no throw |
+| `X` | the camera over the other shoulder |
 
 On the ground, right mouse raises the sights. What that gets you is the optic on the build
 ([`docs/LOADOUT_V2.md`](docs/LOADOUT_V2.md) §6.3), or the weapon's:

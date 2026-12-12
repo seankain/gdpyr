@@ -368,6 +368,19 @@ public static class WeaponSim
 		Spread.Apply(Recoil.Apply(aim, state.KickPitch, state.KickYaw), Recoil.Cone(recoil, stats, aimed),
 			Spread.Seed(ownerId, state.DefinitionId, state.ShotIndex));
 
+	/// <summary>
+	/// The direction a blind round leaves in from cover (docs/THIRD_PERSON.md §5): the aim plus
+	/// the kick, as any shot's, pushed about in the hip cone widened to at least
+	/// <see cref="PlayerCover.BlindConeRadians"/> — whatever the sights were doing, nobody is
+	/// looking down them — seeded as every cone is, so the owning client's tracer goes where the
+	/// server's round does.
+	/// </summary>
+	public static Godot.Vector3 BlindFireDirection(in WeaponState state, in WeaponStats stats, in RecoilStats recoil,
+		int ownerId, Godot.Vector3 aim) =>
+		Spread.Apply(Recoil.Apply(aim, state.KickPitch, state.KickYaw),
+			PlayerCover.BlindCone(Recoil.Cone(recoil, stats, 0f)),
+			Spread.Seed(ownerId, state.DefinitionId, state.ShotIndex));
+
 	/// <summary>Every slot holds something: what <see cref="SelectSlot"/> assumes when not told otherwise.</summary>
 	public const int AllSlots = (1 << SimConfig.WeaponSlots) - 1;
 

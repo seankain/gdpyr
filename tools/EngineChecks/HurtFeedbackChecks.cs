@@ -189,8 +189,12 @@ public partial class HurtFeedbackChecks : Node
 	/// <summary>The angle between two rotations [°].</summary>
 	private static float Degrees(Basis a, Basis b)
 	{
-		float dot = Mathf.Abs(a.GetRotationQuaternion().Dot(b.GetRotationQuaternion()));
-		return Mathf.RadToDeg(2f * Mathf.Acos(Mathf.Clamp(dot, -1f, 1f)));
+		// The rotation between them, its angle from the half angle's sine and cosine. The
+		// arccosine of their dot product cannot tell two looks apart by less than 0.04° in
+		// floats (2 acos(1 − 2⁻²⁴)), which a look pitched off level rounds to.
+		Quaternion between = a.GetRotationQuaternion().Inverse() * b.GetRotationQuaternion();
+		float sine = new Vector3(between.X, between.Y, between.Z).Length();
+		return Mathf.RadToDeg(2f * Mathf.Atan2(sine, Mathf.Abs(between.W)));
 	}
 
 	private static float Intensity(TunnelVision vision) =>
