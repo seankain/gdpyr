@@ -43,6 +43,14 @@ public enum InputButtons : ushort
 	/// (<c>B</c>). Bit 13 was spare: the frame is still twelve bytes.
 	/// </summary>
 	FireMode = 1 << 13,
+
+	/// <summary>
+	/// Take cover, or leave it (docs/THIRD_PERSON.md §4): a press slides the body to the wall
+	/// in reach and holds it there, and a second press lets go, on the <c>cover</c> action
+	/// (<c>C</c>). Bit 14 was spare: the frame is still twelve bytes. Not one of the agent
+	/// API's named buttons (<see cref="Agent.AgentActionCodec.ButtonNames"/>).
+	/// </summary>
+	Cover = 1 << 14,
 }
 
 /// <summary>

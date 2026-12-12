@@ -71,8 +71,10 @@ public partial class CombatManager
 	/// <summary>
 	/// The local player's own shot (§2.2), drawn whole wherever the camera is: from the end
 	/// of the viewmodel's barrel and following it, for a weapon in their hands while it is
-	/// drawn; from a mounted or seated gun's muzzle for one of those; and, with a scope's
-	/// eyepiece up, from where a body would hold the muzzle, following the camera.
+	/// drawn; from a mounted or seated gun's muzzle for one of those; with a scope's
+	/// eyepiece up, from where a body would hold the muzzle, following the camera; and seen
+	/// over the shoulder, from there too, following the body, as anyone else's shot is
+	/// (docs/THIRD_PERSON.md §2.3).
 	/// </summary>
 	private void PresentOwnMuzzle(byte definitionId, Vector3 origin, Vector3 direction)
 	{
@@ -102,7 +104,7 @@ public partial class CombatManager
 			return;
 		}
 
-		Node3D camera = GetViewport()?.GetCamera3D();
+		Node3D camera = ThirdPersonView.DrawsFromShoulder ? null : GetViewport()?.GetCamera3D();
 		_muzzles.Emit(kind, Muzzles.HeldMuzzle(origin, direction, profile), direction, camera ?? character, velocity,
 			own: true);
 	}

@@ -24,6 +24,13 @@ public partial class PlayerWalkingState : State
 			return;
 		}
 
+		// The cover key with a wall in reach slides the body to it (docs/THIRD_PERSON.md §4.1).
+		if (input.JustPressed(InputButtons.Cover) && playerController.TryTakeCover(input))
+		{
+			OnStateTransition("PlayerCoverState");
+			return;
+		}
+
 		// A sprint takes a fifth of the stamina meter to start (docs/ARMOUR_LAYERS.md §3.1): a
 		// press with less is a press that does nothing.
 		if (input.JustPressed(InputButtons.Sprint) && Stamina.CanStart(playerController.Stamina))

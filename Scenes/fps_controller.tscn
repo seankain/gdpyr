@@ -24,6 +24,9 @@
 [ext_resource type="PackedScene" path="res://Effects/Hurt/CameraShake.tscn" id="19_shake"]
 [ext_resource type="PackedScene" path="res://Effects/Hurt/TunnelVision.tscn" id="20_tunnel"]
 [ext_resource type="Script" uid="uid://dqd2djrpbgou3" path="res://Scripts/Fps/PlayerClimbingState.cs" id="21_climb"]
+[ext_resource type="Script" path="res://Scripts/Fps/PlayerCoverState.cs" id="23_cover"]
+[ext_resource type="Script" path="res://Scripts/Fps/PlayerCoverPeekState.cs" id="24_peek"]
+[ext_resource type="Script" path="res://Scripts/Fps/ThirdPersonView.cs" id="25_tpv"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_87822"]
 
@@ -387,6 +390,17 @@ swayNoise = SubResource("NoiseTexture2D_4oumj")
 
 [node name="CameraShake" parent="CameraController/Camera3D" unique_id=1460271935 instance=ExtResource("19_shake")]
 
+[node name="ThirdPersonView" type="Node3D" parent="." node_paths=PackedStringArray("Camera", "Shake")]
+top_level = true
+script = ExtResource("25_tpv")
+Camera = NodePath("Camera3D")
+Shake = NodePath("Camera3D/CameraShake")
+
+[node name="Camera3D" type="Camera3D" parent="ThirdPersonView"]
+near = 0.05
+
+[node name="CameraShake" parent="ThirdPersonView/Camera3D" instance=ExtResource("19_shake")]
+
 [node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=117529427]
 libraries/ = SubResource("AnimationLibrary_14aif")
 
@@ -545,6 +559,22 @@ PlayerAnimation = NodePath("../../AnimationPlayer")
 
 [node name="PlayerClimbingState" type="Node" parent="PlayerStateMachine" unique_id=1587203316 node_paths=PackedStringArray("playerController", "PlayerAnimation")]
 script = ExtResource("21_climb")
+StatePlayerMoveSpeed = 5.0
+StatePlayerAcceleration = 0.1
+StatePlayerDeceleration = 0.25
+playerController = NodePath("../..")
+PlayerAnimation = NodePath("../../AnimationPlayer")
+
+[node name="PlayerCoverState" type="Node" parent="PlayerStateMachine" node_paths=PackedStringArray("playerController", "PlayerAnimation")]
+script = ExtResource("23_cover")
+StatePlayerMoveSpeed = 5.0
+StatePlayerAcceleration = 0.1
+StatePlayerDeceleration = 0.25
+playerController = NodePath("../..")
+PlayerAnimation = NodePath("../../AnimationPlayer")
+
+[node name="PlayerCoverPeekState" type="Node" parent="PlayerStateMachine" node_paths=PackedStringArray("playerController", "PlayerAnimation")]
+script = ExtResource("24_peek")
 StatePlayerMoveSpeed = 5.0
 StatePlayerAcceleration = 0.1
 StatePlayerDeceleration = 0.25

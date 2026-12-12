@@ -46,6 +46,29 @@ public partial class PlayerSlidingState : State
 		// direction mid-slide.
 		playerController.ApplyGravity(dt);
 		playerController.Move();
+
+		// A slide can end in cover (docs/THIRD_PERSON.md §4.1): the one way out of it before
+		// its end hands the body to the crouch.
+		if (input.JustPressed(InputButtons.Cover) && playerController.TryTakeCover(input))
+		{
+			OnStateTransition("PlayerCoverState");
+		}
+	}
+
+	/// <summary>
+	/// Ends the slide's presentation at once, every track where its last key leaves it — the
+	/// camera's tilt back to level, its field of view back to the hip's, the head check back
+	/// down — without its method track, so <see cref="Finish"/> never hands the body on.
+	/// </summary>
+	public void Interrupt()
+	{
+		if (PlayerAnimation.AssignedAnimation != "sliding")
+		{
+			return;
+		}
+
+		PlayerAnimation.Seek(PlayerAnimation.GetAnimation("sliding").Length, true, true);
+		PlayerAnimation.Pause();
 	}
 
 	/// <summary>Leans the camera into the turn. <paramref name="yawRate"/> is radians per second.</summary>

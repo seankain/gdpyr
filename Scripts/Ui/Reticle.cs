@@ -32,6 +32,12 @@ public partial class Reticle : CenterContainer
 	private const float HiddenFromProgress = 0.4f;
 
 	/// <summary>
+	/// The reticle's tint while a round would not reach what it covers: the line from the shot
+	/// origin runs into the world first, or cover leaves no shot (docs/THIRD_PERSON.md §3.3).
+	/// </summary>
+	private static readonly Color BlockedTint = new(1f, 0.25f, 0.2f);
+
+	/// <summary>
 	/// Where the reticle is drawn, in this control's own space: the middle of its
 	/// rect, which the scene anchors on the middle of the screen. A control draws
 	/// from its top-left corner, and drawing from there put the reticle half the
@@ -57,12 +63,21 @@ public partial class Reticle : CenterContainer
 		// Sights up replace the hip reticle: over irons the centred weapon is the
 		// sight picture, and an optic draws its own (ScopeOverlay, SightRing). A weapon
 		// with no sights to raise (a pistol-grip pump, D42) keeps it: nothing replaces it.
+		// Over the shoulder there is no sight picture to aim with — the weapon is in the
+		// body's hands, out at the side of the view — so the reticle stays up until the
+		// camera is at the eyepiece (docs/THIRD_PERSON.md §3.1).
 		bool aiming = LocalAim.TryRead(out AimStats stats, out float progress) && stats.RaisesSights
-			&& progress >= HiddenFromProgress;
+			&& progress >= HiddenFromProgress && !ThirdPersonView.DrawsFromShoulder;
 		Visible = !aiming;
 		if (aiming)
 		{
 			return;
+		}
+
+		Color tint = ThirdPersonView.ReticleBlocked ? BlockedTint : Colors.White;
+		if (Modulate != tint)
+		{
+			Modulate = tint;
 		}
 
 		AdjustReticleLines();

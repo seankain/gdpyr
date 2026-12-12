@@ -15,7 +15,10 @@ public partial class PlayerCrouchingState : State
 	{
 		PlayerAnimation.SpeedScale = 1.0f;
 
-		if (previousState.Name == "PlayerSlidingState")
+		// Out of a slide, or out of cover already crouched, the body is down: the crouch is
+		// held at its end rather than played again from standing.
+		if (previousState.Name == "PlayerSlidingState"
+			|| (previousState is PlayerCoverState or PlayerCoverPeekState && playerController.CrouchedNow))
 		{
 			PlayerAnimation.CurrentAnimation = "crouch";
 			PlayerAnimation.Seek(1.0, true);
@@ -29,6 +32,13 @@ public partial class PlayerCrouchingState : State
 	public override void Tick(in InputContext input, float dt)
 	{
 		base.Tick(input, dt);
+
+		// The cover key with a wall in reach slides the body to it (docs/THIRD_PERSON.md §4.1).
+		if (input.JustPressed(InputButtons.Cover) && playerController.TryTakeCover(input))
+		{
+			OnStateTransition("PlayerCoverState");
+			return;
+		}
 
 		if (input.JustPressed(InputButtons.Jump) && playerController.IsOnFloor())
 		{

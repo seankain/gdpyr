@@ -390,6 +390,12 @@ public partial class GameConsole : CanvasLayer
 		_commands.Register("hurt", HurtUsage,
 			"shake the camera and close the red tunnel in as a hit of that severity would, or clear them", Hurt);
 
+		// The ground force's view over the shoulder or from the eye, to compare the two
+		// (docs/THIRD_PERSON.md §2.4): this screen only, nothing to the simulation but the
+		// look the next frames carry.
+		_commands.Register("thirdperson", ThirdPersonUsage,
+			"draw your character over the shoulder (on) or from the eye (off); no argument says which", ThirdPerson);
+
 		// A crew vehicle in front of you, offline or on a listen host, for driving one
 		// before the kiosk hands them out (docs/GROUND_VEHICLES.md §12, GV2).
 		_commands.Register("vehicle", "vehicle <4x4|helicopter|clear>",
@@ -720,6 +726,24 @@ public partial class GameConsole : CanvasLayer
 	}
 
 	private const string HurtUsage = "hurt <severity 0-1>|clear";
+
+	private const string ThirdPersonUsage = "thirdperson [on|off]";
+
+	/// <summary>The console's <c>thirdperson</c> (docs/THIRD_PERSON.md §2.4): the view over the shoulder, or the eye's.</summary>
+	private static ConsoleResult ThirdPerson(IReadOnlyList<string> args)
+	{
+		if (args.Count > 1 || (args.Count == 1 && args[0] is not ("on" or "off")))
+		{
+			return ConsoleResult.Failed(ThirdPersonUsage);
+		}
+
+		if (args.Count == 1)
+		{
+			Fps.ThirdPersonView.SetEnabled(args[0] == "on");
+		}
+
+		return ConsoleResult.Say(Fps.ThirdPersonView.Enabled ? "third person: over the shoulder" : "third person: off, from the eye");
+	}
 
 	/// <summary>
 	/// The console's <c>hurt</c> (docs/HURT_FEEDBACK.md §5): the local player's camera shake

@@ -56,11 +56,12 @@ public class LadderSceneTests
 	}
 
 	[Fact]
-	public void Climbing_IsTheLastMovementState_SoTheOthersKeepTheirIndices()
+	public void Climbing_ComesAfterTheFirstSeven_AndCoverAfterIt_SoTheOthersKeepTheirIndices()
 	{
 		// The index of a movement state is its place among the FSM's children (StateMachine),
 		// and it is what snapshots, demos and the agent observation carry. The seven before
-		// climbing are where they were; climbing is the eighth.
+		// climbing are where they were; climbing is the eighth, and the two cover states
+		// (docs/THIRD_PERSON.md §4) the ninth and tenth.
 		string text = File.ReadAllText(Repo("Scenes/fps_controller.tscn"));
 		string[] states = Regex.Matches(text, @"^\[node name=""(\w+)"" type=""Node"" parent=""PlayerStateMachine""",
 				RegexOptions.Multiline)
@@ -71,11 +72,13 @@ public class LadderSceneTests
 		{
 			"PlayerWalkingState", "PlayerIdleState", "PlayerSprintingState", "PlayerCrouchingState",
 			"PlayerSlidingState", "PlayerJumpingState", "PlayerFallingState", "PlayerClimbingState",
+			"PlayerCoverState", "PlayerCoverPeekState",
 		}, states);
 
-		// gdpyr-agent-obs-4's one-hot is the seven before it; a climbing body's is all zeros
-		// (docs/LADDERS.md §6). Widening it is a schema change of its own.
-		Assert.Equal(states.Length - 1, AgentObservation.MovementStates);
+		// gdpyr-agent-obs-4's one-hot is the seven before climbing; a climbing body's is all
+		// zeros (docs/LADDERS.md §6), and so is a body's in cover. Widening it is a schema
+		// change of its own.
+		Assert.Equal(states.Length - 3, AgentObservation.MovementStates);
 	}
 
 	private static string Repo(string relative)

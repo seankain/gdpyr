@@ -435,10 +435,14 @@ public partial class CombatManager : Node
 		// raise this tick counts against.
 		Ads.Step(ref combat.Aim, combat.EquippedAim, input);
 
+		// Behind high cover away from its ends the trigger and the throw are dead
+		// (docs/THIRD_PERSON.md §5); everywhere else the frame is the frame.
+		InputContext armed = CoverInput(combat, input);
+
 		// The off hand's, whatever is in the other one: a throw does not wait for a
 		// reload or a trigger, and a trigger does not wait for a throw
 		// (docs/NETCODE.md §10.9).
-		if (GrenadeSim.Step(ref combat.Grenades, input, tick))
+		if (GrenadeSim.Step(ref combat.Grenades, armed, tick))
 		{
 			Throw(combat, tick);
 		}
@@ -446,7 +450,7 @@ public partial class CombatManager : Node
 		// The build's kick moves on with every shot it fires (docs/LOADOUT_V2.md §4.5); the
 		// pistol's and the hammer's do not kick.
 		WeaponStats stats = combat.EquippedStats;
-		if (WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, input, tick) != WeaponAction.Fire)
+		if (WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, armed, tick) != WeaponAction.Fire)
 		{
 			return;
 		}
@@ -544,17 +548,25 @@ public partial class CombatManager : Node
 		}
 	}
 
-	private void Fire(PlayerCombat combat, uint tick) => Fire(combat, tick, combat.Character.EyePosition);
+	/// <summary>
+	/// A round on foot: from the eye, or blind from cover — over the wall's top or round its
+	/// end, in the blind cone (docs/THIRD_PERSON.md §5).
+	/// </summary>
+	private void Fire(PlayerCombat combat, uint tick)
+	{
+		fps_controller character = combat.Character;
+		Fire(combat, tick, character.ShotOrigin, character.CoverFire == CoverFire.Blind);
+	}
 
 	/// <summary>The equipped weapon's round, from <paramref name="origin"/>: the eye on foot, a seat's eye in a vehicle. Its id, or 0.</summary>
-	private uint Fire(PlayerCombat combat, uint tick, Vector3 origin)
+	private uint Fire(PlayerCombat combat, uint tick, Vector3 origin, bool blind = false)
 	{
 		byte definitionId = combat.EquippedDefinitionId;
 
 		// The kick and the cone are applied from the weapon state the step just advanced, so
 		// the owning client's predicted tracer computes the identical direction from the
 		// identical shot index (docs/IMPLEMENTATION_PLAN.md §7, docs/LOADOUT_V2.md §6.2).
-		Vector3 direction = combat.ShotDirection(combat.Character.AimDirection);
+		Vector3 direction = combat.ShotDirection(combat.Character.AimDirection, blind);
 
 		// A build's round leaves at its barrel's speed, which the spawn says (docs/LOADOUT_V2.md §6.1).
 		combat.EquippedShot(out byte barrel, out bool pattern);
@@ -665,14 +677,34 @@ public partial class CombatManager : Node
 	}
 
 	/// <summary>
-	/// Puts a player's hand grenade in the air (docs/NETCODE.md §10.9): from the eye,
-	/// lofted above where they are looking (<see cref="GrenadeSim.ThrowDirection"/>),
-	/// and compensated for their latency as a shot is.
+	/// The frame as a body in cover's weapons see it (<see cref="PlayerCover.WeaponButtons"/>):
+	/// the trigger and the throw dead behind high cover away from its ends; the previous tick's
+	/// buttons as they were. The same on the authority and the owning client, from the same
+	/// movement state and the same wall.
+	/// </summary>
+	private static InputContext CoverInput(PlayerCombat combat, in InputContext input)
+	{
+		CoverFire fire = combat.Character?.CoverFire ?? CoverFire.Open;
+		if (fire != CoverFire.Blocked)
+		{
+			return input;
+		}
+
+		InputFrame frame = input.Frame;
+		frame.Buttons = PlayerCover.WeaponButtons(frame.Buttons, fire, combat.EquippedStats.IsMelee);
+		return new InputContext(frame, input.PreviousButtons, input.Dt);
+	}
+
+	/// <summary>
+	/// Puts a player's hand grenade in the air (docs/NETCODE.md §10.9): from the eye — or from
+	/// cover, over the wall or round its end (docs/THIRD_PERSON.md §5) — lofted above where they
+	/// are looking (<see cref="GrenadeSim.ThrowDirection"/>), and compensated for their latency
+	/// as a shot is.
 	/// </summary>
 	private void Throw(PlayerCombat combat, uint tick)
 	{
 		fps_controller character = combat.Character;
-		SpawnProjectile(tick, OwnerId.ForPeer(combat.PeerId), WeaponCatalog.HandGrenade, character.EyePosition,
+		SpawnProjectile(tick, OwnerId.ForPeer(combat.PeerId), WeaponCatalog.HandGrenade, character.GrenadeOrigin,
 			GrenadeSim.ThrowDirection(character.Yaw, character.Pitch), combat.LagCompensationTicks);
 		AgentEventBus.Emit(AgentEventKind.GrenadeThrown, tick, OwnerId.ForPeer(combat.PeerId), -1, -1,
 			character.SimPosition.X, character.SimPosition.Z);
@@ -1776,7 +1808,7 @@ public partial class CombatManager : Node
 	{
 		fps_controller body = victim.Character;
 		return body != null && victim.History.TrySample(tick, out HitCapsule capsule)
-			? HitRegions.Of(capsule, body.SimPosition, body.Yaw, point, body.HitPose)
+			? HitRegions.Of(capsule, body.HitOrigin, body.Yaw, point, body.HitPose)
 			: HitRegion.Torso;
 	}
 
@@ -1788,7 +1820,7 @@ public partial class CombatManager : Node
 			return;
 		}
 
-		HitSample sample = HitSample.Of(capsule, body.SimPosition, body.Yaw, point, body.HitPose,
+		HitSample sample = HitSample.Of(capsule, body.HitOrigin, body.Yaw, point, body.HitPose,
 			attacker != null ? HitShooter.Player : HitShooter.Unit, weapon);
 		HitSpread.Record(sample);
 		WriteHitLog(sample.ToJson(tick, victim.PeerId));
@@ -2522,16 +2554,19 @@ public partial class CombatManager : Node
 		combat.Slot = WeaponSim.SelectSlot(combat.Slot, input, combat.OccupiedSlots);
 		Ads.Step(ref combat.Aim, combat.EquippedAim, input);
 
+		// The server's cover rule over the same frame (docs/THIRD_PERSON.md §5).
+		InputContext armed = CoverInput(combat, input);
+
 		// The same throw the server will make from the same frame, so the grenade leaves
 		// the hand and the count drops on the tick the key went down.
-		if (GrenadeSim.Step(ref combat.Grenades, input, tick))
+		if (GrenadeSim.Step(ref combat.Grenades, armed, tick))
 		{
 			combat.LastPredictedThrowTick = tick;
 			PredictThrow(combat, tick);
 		}
 
 		WeaponStats stats = combat.EquippedStats;
-		WeaponAction action = WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, input, tick);
+		WeaponAction action = WeaponSim.Step(ref combat.Equipped, stats, combat.EquippedRecoil, armed, tick);
 		if (action == WeaponAction.None)
 		{
 			return;
@@ -2551,7 +2586,8 @@ public partial class CombatManager : Node
 			return;
 		}
 
-		PredictShot(combat, stats, tick, combat.Character.EyePosition);
+		fps_controller character = combat.Character;
+		PredictShot(combat, stats, tick, character.ShotOrigin, character.CoverFire == CoverFire.Blind);
 	}
 
 	/// <summary>
@@ -2561,13 +2597,17 @@ public partial class CombatManager : Node
 	/// tracer this puts up is the line the authoritative round will fly down
 	/// (docs/IMPLEMENTATION_PLAN.md §7).
 	/// </summary>
-	private void PredictShot(PlayerCombat combat, in WeaponStats stats, uint tick, Vector3 origin)
+	private void PredictShot(PlayerCombat combat, in WeaponStats stats, uint tick, Vector3 origin, bool blind = false)
 	{
 		combat.ShotsFired++;
 		ShotsFired++;
 
-		Vector3 direction = combat.ShotDirection(combat.Character.AimDirection);
+		Vector3 direction = combat.ShotDirection(combat.Character.AimDirection, blind);
 		PresentOwnShot(combat.EquippedDefinitionId, origin, direction);
+
+		// The body's arms, on the tick the shot is predicted: the server's spawn, which shows
+		// everyone else's (ShowFired), is adopted without a second showing.
+		combat.Character.Humanoid?.Shoot();
 
 		combat.EquippedShot(out byte barrel, out bool pattern);
 		byte definitionId = combat.EquippedDefinitionId;
@@ -2605,10 +2645,11 @@ public partial class CombatManager : Node
 		ShotsFired++;
 
 		fps_controller character = combat.Character;
+		character.Humanoid?.Throw();
 		uint id = PredictedIdBit | _nextPredictedId++;
 		Vector3 direction = GrenadeSim.ThrowDirection(character.Yaw, character.Pitch);
 		if (_projectiles.TrySpawn(id, tick, OwnerId.ForPeer(combat.PeerId), WeaponCatalog.HandGrenade,
-			character.EyePosition, direction, 0, out _))
+			character.GrenadeOrigin, direction, 0, out _))
 		{
 			_predicted.Add((id, tick, direction));
 		}
@@ -3587,7 +3628,8 @@ public partial class CombatManager : Node
 	/// <summary>
 	/// Every other player's kit on their body — armour pieces, rig, primary (docs/LOADOUT_V2.md
 	/// §11 LR8, #134): on a client the kit is the record's, on the authority its own, so the one
-	/// pass draws both. An unchanged kit costs a comparison each.
+	/// pass draws both. An unchanged kit costs a comparison each. The local player's own too while
+	/// they are seen over the shoulder (docs/THIRD_PERSON.md §2.3).
 	/// </summary>
 	private void PresentKits()
 	{
@@ -3599,7 +3641,7 @@ public partial class CombatManager : Node
 		for (int i = 0; i < _ordered.Count; i++)
 		{
 			PlayerCombat combat = _ordered[i];
-			if (combat != Local)
+			if (combat != Local || ThirdPersonView.Enabled)
 			{
 				combat.Character?.SetKitPresentation(BodyKit.Of(combat.Loadout), combat.Slot == SimConfig.LargeSlot);
 			}
