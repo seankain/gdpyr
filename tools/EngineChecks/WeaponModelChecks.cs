@@ -64,6 +64,9 @@ public abstract partial class WeaponModelChecks : Node
 
 		_shots = System.Environment.GetEnvironmentVariable("WEAPON_MODEL_SHOTS");
 		ProcessMode = ProcessModeEnum.Always;
+
+		// The viewmodel in play is the first-person view's (docs/THIRD_PERSON.md §2.4).
+		ThirdPersonView.SetEnabled(false);
 		_run = Run().GetEnumerator();
 		GD.Print($"[checks] {Platform.ToString().ToLowerInvariant()} model check: listen");
 	}

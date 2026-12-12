@@ -91,6 +91,7 @@ public partial class ThirdPersonView : Node3D
 	private SphereShape3D _sphere;
 	private PhysicsShapeQueryParameters3D _sweep;
 	private PhysicsRayQueryParameters3D _ray;
+	private PhysicsRayQueryParameters3D _worldRay;
 	private readonly Godot.Collections.Array<Rid> _exclude = new();
 
 	public override void _Ready()
@@ -415,8 +416,11 @@ public partial class ThirdPersonView : Node3D
 
 	private bool WorldBetween(PhysicsDirectSpaceState3D space, Vector3 from, Vector3 to)
 	{
-		PhysicsRayQueryParameters3D query = PhysicsRayQueryParameters3D.Create(from, to, CollisionLayers.World);
-		return space.IntersectRay(query).Count > 0;
+		// One query kept, as the others are: this runs on every physics frame.
+		_worldRay ??= new PhysicsRayQueryParameters3D { CollisionMask = CollisionLayers.World };
+		_worldRay.From = from;
+		_worldRay.To = to;
+		return space.IntersectRay(_worldRay).Count > 0;
 	}
 
 	/// <summary>A sphere the camera's size moved from <paramref name="from"/> towards <paramref name="to"/>, as far as it goes clear.</summary>

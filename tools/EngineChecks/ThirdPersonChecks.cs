@@ -112,8 +112,26 @@ public partial class ThirdPersonChecks : Node
 			GD.Print($"[checks] {_role}: {_facts - _failures} of {_facts} facts hold");
 			Mark($"finished-{_role}");
 			SetPhysicsProcess(false);
+			LetGo();
 			GetTree().Quit(_failures);
 		}
+	}
+
+	/// <summary>
+	/// The range freed, and every C# object already let go of finalized, before the quit, while
+	/// the runtime is there to take them: one finalized after it has gone aborts the process as
+	/// it exits (docs/LEVEL_EDITOR.md, "crashes as it exits").
+	/// </summary>
+	private void LetGo()
+	{
+		foreach (Node child in GetChildren())
+		{
+			child.Free();
+		}
+
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
 	}
 
 	// ---- plumbing ----------------------------------------------------------------------

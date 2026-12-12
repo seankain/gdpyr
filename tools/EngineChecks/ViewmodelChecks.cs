@@ -48,6 +48,9 @@ public partial class ViewmodelChecks : Node
 
 		_shots = System.Environment.GetEnvironmentVariable("VIEWMODEL_SHOTS");
 		ProcessMode = ProcessModeEnum.Always;
+
+		// The viewmodel is the first-person view's (docs/THIRD_PERSON.md §2.4).
+		ThirdPersonView.SetEnabled(false);
 		_run = Listen();
 		GD.Print("[checks] viewmodel check: listen");
 	}

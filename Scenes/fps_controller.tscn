@@ -24,9 +24,9 @@
 [ext_resource type="PackedScene" path="res://Effects/Hurt/CameraShake.tscn" id="19_shake"]
 [ext_resource type="PackedScene" path="res://Effects/Hurt/TunnelVision.tscn" id="20_tunnel"]
 [ext_resource type="Script" uid="uid://dqd2djrpbgou3" path="res://Scripts/Fps/PlayerClimbingState.cs" id="21_climb"]
-[ext_resource type="Script" path="res://Scripts/Fps/PlayerCoverState.cs" id="23_cover"]
-[ext_resource type="Script" path="res://Scripts/Fps/PlayerCoverPeekState.cs" id="24_peek"]
-[ext_resource type="Script" path="res://Scripts/Fps/ThirdPersonView.cs" id="25_tpv"]
+[ext_resource type="Script" uid="uid://dv0un6yekbjyx" path="res://Scripts/Fps/PlayerCoverState.cs" id="23_cover"]
+[ext_resource type="Script" uid="uid://d7oqv516ig" path="res://Scripts/Fps/PlayerCoverPeekState.cs" id="24_peek"]
+[ext_resource type="Script" uid="uid://d1ro0e5dk3nii" path="res://Scripts/Fps/ThirdPersonView.cs" id="25_tpv"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_87822"]
 

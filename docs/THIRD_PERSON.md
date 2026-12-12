@@ -231,6 +231,49 @@ on a range it builds above the map:
 
 `SHOTS=dir` saves screenshots of the listen part.
 
+The checks that look at the first-person view — `viewmodel-checks.sh`, `muzzle-effects-checks.sh`,
+`rifle-model-checks.sh` and `pump-model-checks.sh` — turn this view off at their start (§2.4). The
+rest run with it on, as the game does on this branch.
+
+### 7.1 Runs at this commit
+
+Headless, Godot 4.6 .NET, `--fixed-fps 60`:
+
+| Check | This view | Facts | Process exit |
+|---|---|---|---|
+| `third-person-checks.sh listen` | on | 54 of 54 | 0, 3 runs of 3 |
+| `third-person-checks.sh net` | on | server 6 of 6, client 8 of 8: 0 mispredictions, the worst error 0.4 cm, 14 ticks short of input | 0 |
+| `ladder-checks.sh` | on | listen 49 of 49, server 4 of 4, client 6 of 6 | 0 |
+| `kick-checks.sh` | on | host 9 of 9, client 6 of 6 | 0 |
+| `body-kit-checks.sh` | on | host 8 of 8, client 5 of 5, playback 3 of 3, look 1 of 1 | 0 |
+| `weapon-audio-checks.sh` | on | 21 of 21 | 0 |
+| `loadout-screen-checks.sh` | on | menu 63 of 63, restart 7 of 7, listen 32 of 32, HUD 2 of 2 and 4 of 4 | 0 |
+| `crew-vehicle-checks.sh` (physics, game) | on | 66 of 66, 37 of 37 | 0 |
+| `hurt-feedback-checks.sh` | on | listen 25 of 29, server 4 of 4, client 5 of 6 | the number that failed: 4, 0, 1 |
+| `viewmodel-checks.sh` | off | 19 of 19 | 0 |
+| `muzzle-effects-checks.sh` | off | 30 of 30 | 134, 4 runs of 4 |
+| `rifle-model-checks.sh` | off | 32 of 32 | 0 |
+| `pump-model-checks.sh` | off | 26 of 26 | 0 |
+
+- **The hurt feedback check's five failures are main's.** The same five — a rifle round's tunnel
+  0.462 where 0.375 is asked, a DMR round that kills from 79 health, the killing blow, the round on a
+  vest, and the client's rifle round — fail the same way at `f958ad6`, this branch's base. Two more
+  failed here at first and are fixed in the check: "at rest the camera is turned as the look says" and
+  "once settled, the camera is given back to the look exactly" measured 0.0396° between two equal
+  rotations. That is 2·acos(1 − 2⁻²⁴), the least angle an arccosine of a float dot product can give;
+  over the shoulder the look the frames carry is pitched off level (−0.0318 rad there, from the
+  convergence), and the eye camera's Euler angles were the look's to the last digit. At the base both
+  facts hold. The check now takes the angle from the half angle's sine and cosine.
+- **Processes that abort as they quit.** `FATAL: Condition "csharp_lang &&
+  !csharp_lang->script_bindings.is_empty()"`, `handle_crash`, exit 134, after every fact has held: a
+  C# object finalized after the .NET runtime has gone (`docs/LEVEL_EDITOR.md`, "crashes as it exits").
+  The muzzle effects check ended so in 4 runs of 4 here and in 2 of 4 at `f958ad6`. The third-person
+  listen part ended so in 5 runs of 5; with its range freed before the quit, in 3 of 3; with the range
+  freed and the garbage collected and finalized (`GC.WaitForPendingFinalizers`) before the quit, in 0
+  of 3, which its check now does (`ThirdPersonChecks.LetGo`). So objects the game itself lets go of
+  are among those finalized late, and whether this view makes the game's own quit abort more often
+  than main's is not measured.
+
 ## 8. Known issues
 
 - **The eye at 0.6 m.** The eye camera's node rests at 0.596 m above the feet until the walk, crouch,
@@ -243,3 +286,7 @@ on a range it builds above the map:
   wall, standing to rise over it, and stopping a slide to take cover all happen in one tick.
 - The camera's swept boom and the reticle's line are presentation and use this client's drawn world:
   over a remote player's interpolated capsule the look converges on where that player is drawn.
+- **A log line each time cover crouches or stands the body**: `AnimationMixer ... 'sprinting', Value
+  Track: 'CameraController/Camera3D:position:z' must have at least one key to cache for blending`.
+  The sprint animation's bezier track for the eye's z has no points (`Scenes/fps_controller.tscn`,
+  unchanged on this branch); the error is printed as the crouch animation is played and sought.
