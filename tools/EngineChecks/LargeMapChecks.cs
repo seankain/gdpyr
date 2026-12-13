@@ -42,7 +42,7 @@ public partial class LargeMapChecks : Node3D
 
 	private IEnumerator<bool> _run;
 	private int _failures;
-	private List<(Vector3 From, Vector3 To, Vector3 End)> _singlePaths;
+	private readonly Dictionary<int, List<(Vector3 From, Vector3 To, Vector3 End)>> _singlePaths = new();
 	private HeightField _field;
 	private string _collider;
 
@@ -286,71 +286,100 @@ public partial class LargeMapChecks : Node3D
 	{
 		// The map takes its regions at a sync of its own, which may run over several frames:
 		// wait for two iterations after the one the regions were added in.
+		// The first iteration to end may have begun before the last region was added; the second
+		// began after, and is the whole cost of taking them all.
 		Rid map = GetWorld3D().NavigationMap;
 		long iteration = NavigationServer3D.MapGetIterationId(map);
 		long synced = Stopwatch.GetTimestamp();
 		int frames = 0;
-		while (NavigationServer3D.MapGetIterationId(map) < iteration + 2 && frames < 3600)
+		double first = double.NaN;
+		while (NavigationServer3D.MapGetIterationId(map) < iteration + 2 && frames < 18_000)
 		{
+			if (double.IsNaN(first) && NavigationServer3D.MapGetIterationId(map) > iteration)
+			{
+				first = Ms(synced);
+			}
+
 			frames++;
 			yield return true;
 		}
 
-		Measured(name, $"{regions}: the map synced in {frames} frames, {Ms(synced):0} ms");
-		int empty = 0;
-		float longestPath = 0f;
-		var random = new Random(23);
-		float half = (_field.Width - 1) * 0.5f - 4f;
-		int reached = 0, asked = 0;
-		double longest = 0d;
-		var ends = new List<(Vector3 From, Vector3 To, Vector3 End)>();
-		long start = Stopwatch.GetTimestamp();
-		while (asked < PathPairs)
+		double total = Ms(synced);
+		Measured(name, $"{regions}: the map synced in {frames} frames, {total:0} ms: the first iteration ended at {first:0} ms, "
+			+ $"the next, all of it after the regions were in, took {total - first:0} ms");
+
+		// Each pair asked twice: at the search limit a unit's NavigationAgent3D and the editor's deep
+		// check use (the engine's default), and with none.
+		int defaultLimit = new NavigationPathQueryParameters3D().PathSearchMaxPolygons;
+		foreach (int limit in new[] { defaultLimit, 0 })
 		{
-			Vector3 from = Walkable(random, half);
-			Vector3 to = Walkable(random, half);
-			if (from.DistanceTo(to) < (_field.Width - 1) * 0.25f)
+			int empty = 0;
+			float longestPath = 0f;
+			var random = new Random(23);
+			float half = (_field.Width - 1) * 0.5f - 4f;
+			int reached = 0, asked = 0;
+			double longest = 0d;
+			var ends = new List<(Vector3 From, Vector3 To, Vector3 End)>();
+			var query = new NavigationPathQueryParameters3D { Map = map, PathSearchMaxPolygons = limit };
+			var result = new NavigationPathQueryResult3D();
+			long start = Stopwatch.GetTimestamp();
+			while (asked < PathPairs)
 			{
+				Vector3 from = Walkable(random, half);
+				Vector3 to = Walkable(random, half);
+				if (from.DistanceTo(to) < (_field.Width - 1) * 0.25f)
+				{
+					continue;
+				}
+
+				asked++;
+				query.StartPosition = from;
+				query.TargetPosition = to;
+				long one = Stopwatch.GetTimestamp();
+				NavigationServer3D.QueryPath(query, result);
+				Vector3[] path = result.Path;
+				longest = Math.Max(longest, Ms(one));
+				empty += path.Length == 0 ? 1 : 0;
+				float length = 0f;
+				for (int i = 1; i < path.Length; i++)
+				{
+					length += path[i].DistanceTo(path[i - 1]);
+				}
+
+				longestPath = MathF.Max(longestPath, length);
+				ends.Add((from, to, path.Length > 0 ? path[^1] : new Vector3(float.NaN, 0f, 0f)));
+				if (Reached(ends[^1]))
+				{
+					reached++;
+				}
+			}
+
+			string searched = limit > 0 ? $"searching at most {limit:N0} polygons" : "searching without a limit";
+			Measured(name, $"{regions}, {searched}: {reached} of {PathPairs} paths, each over a quarter of the field or longer, end at their target; "
+				+ $"{empty} empty; the longest {longestPath:0} m; {Ms(start) / PathPairs:0.00} ms a query on average, {longest:0.0} ms the slowest");
+
+			// The pairs whose answer differs from the one region's, and how far each end is from a tile's edge.
+			if (!_singlePaths.TryGetValue(limit, out List<(Vector3 From, Vector3 To, Vector3 End)> single))
+			{
+				_singlePaths[limit] = ends;
+				yield return true;
 				continue;
 			}
 
-			asked++;
-			long one = Stopwatch.GetTimestamp();
-			Vector3[] path = NavigationServer3D.MapGetPath(map, from, to, true);
-			longest = Math.Max(longest, Ms(one));
-			empty += path.Length == 0 ? 1 : 0;
-			float length = 0f;
-			for (int i = 1; i < path.Length; i++)
+			int differ = 0;
+			for (int i = 0; i < ends.Count; i++)
 			{
-				length += path[i].DistanceTo(path[i - 1]);
+				if (Reached(ends[i]) != Reached(single[i]))
+				{
+					differ++;
+					Measured(name, $"{regions}, {searched}: pair {i} from {Plan(ends[i].From)} to {Plan(ends[i].To)} is "
+						+ $"{(Reached(ends[i]) ? "reached" : "not reached")} here, {(Reached(single[i]) ? "reached" : "not reached")} "
+						+ $"by one region; here its path ends at {Plan(ends[i].End)}, {Seam(ends[i].End):0.0} m from a tile's edge");
+				}
 			}
 
-			longestPath = MathF.Max(longestPath, length);
-			ends.Add((from, to, path.Length > 0 ? path[^1] : new Vector3(float.NaN, 0f, 0f)));
-			if (Reached(ends[^1]))
-			{
-				reached++;
-			}
-		}
-
-		Measured(name, $"{regions}: {reached} of {PathPairs} paths, each over a quarter of the field or longer, end at their target; "
-			+ $"{empty} empty; the longest {longestPath:0} m; {Ms(start) / PathPairs:0.00} ms a query on average, {longest:0.0} ms the slowest");
-
-		// The pairs whose answer differs from the one region's, and how far each end is from a tile's edge.
-		if (_singlePaths == null)
-		{
-			_singlePaths = ends;
-			yield break;
-		}
-
-		for (int i = 0; i < ends.Count; i++)
-		{
-			if (Reached(ends[i]) != Reached(_singlePaths[i]))
-			{
-				Measured(name, $"{regions}: pair {i} from {Plan(ends[i].From)} to {Plan(ends[i].To)} is "
-					+ $"{(Reached(ends[i]) ? "reached" : "not reached")} here, {(Reached(_singlePaths[i]) ? "reached" : "not reached")} "
-					+ $"by one region; here its path ends at {Plan(ends[i].End)}, {Seam(ends[i].End):0.0} m from a tile's edge");
-			}
+			Measured(name, $"{regions}, {searched}: {differ} of {PathPairs} pairs answered otherwise than by one region");
+			yield return true;
 		}
 	}
 
