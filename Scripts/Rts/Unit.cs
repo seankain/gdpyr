@@ -25,7 +25,9 @@ namespace Gdpyr.Rts;
 /// Built in code rather than from a scene: everything about its shape comes from
 /// <see cref="UnitDefinition"/>, and a .tscn would only be a second place for the
 /// capsule's height to disagree with the hitbox's. A unit on foot is drawn as a
-/// <see cref="HumanoidRig"/> as tall as that capsule, in its definition's colour; a
+/// <see cref="HumanoidRig"/> as tall as that capsule, in its definition's colour, or as its
+/// definition's character where it has one — the sniper's and the heavy gunner's
+/// (docs/CHARACTER_MODELS.md); a
 /// vehicle as its definition's model where it has one — the tank's, whose turret turns
 /// free of its hull, and the supply truck's (docs/UNIT_MODELS.md) — and as the capsule
 /// where it does not; an aircraft as its airframe.
@@ -1075,6 +1077,12 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 			_body = HumanoidRig.Instantiate();
 			_body.Name = "Body";
 			AddChild(_body);
+			if (Definition?.BodyModel is { } character)
+			{
+				_body.Embody(character);
+			}
+
+			_body.RunClip = Definition?.RunClip ?? BodyClip.Run;
 			_body.Fit(height);
 			_body.Tint(Definition?.Color ?? new Color(0.85f, 0.25f, 0.2f));
 

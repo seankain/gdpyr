@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="UnitDefinition" format=3]
 
 [ext_resource type="Script" path="res://Scripts/Rts/UnitDefinition.cs" id="1_unitdef"]
+[ext_resource type="PackedScene" uid="uid://bvx7883a2yyfp" path="res://Models/Characters/CyborgPartisan/cyborg_partisan.fbx" id="2_body"]
 
 [resource]
 script = ExtResource("1_unitdef")
@@ -25,3 +26,5 @@ AccuracyConeDegrees = 0.45
 MaxRounds = 40
 Doctrine = 3
 Color = Color(0.3, 0.5, 0.3, 1)
+BodyModel = ExtResource("2_body")
+RunClip = 15

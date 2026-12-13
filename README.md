@@ -118,6 +118,11 @@ dedicated-server authoritative.
   script in Blender instead of its capsule: its hull faces the way it goes and its turret what it
   shoots at, the turret's yaw one byte more in the unit record, and what still is the capsule; and
   the supply truck, a six-wheeled cargo truck built the same way, facing the way it goes
+- [`docs/CHARACTER_MODELS.md`](docs/CHARACTER_MODELS.md) — the sniper drawn as the cyborg partisan
+  and the heavy gunner as the cyborg assault in place of the mannequin: the mannequin still animated
+  and hidden, its pose put on the character's skeleton every frame and the character on the ground
+  as the mannequin is; each file's one clip, a run, made onto the mannequin and added to the legs'
+  layer of the tree, and the stride speed it plays at; what was measured, and what is not done
 - [`docs/OUTPOST.md`](docs/OUTPOST.md) — the outpost, a builder's fourth structure, and the two units
   it trains: the scout drone, which hovers 12 m up, reveals the ground force to the strategist, patrols,
   and goes off once on the strategist's explicit strike order; and the operative, fast and soft, who
@@ -167,7 +172,10 @@ Scripts/Fps/    Character controller, movement FSM, input sampler, weapons, view
 Scripts/Characters/ The humanoid body players and units on foot are drawn as: the rig whose
                 AnimationTree poses the Universal Animation Library's mannequin in layers —
                 the legs' stride, the arms' aim, recoil and throw over it, a death over
-                both; how it is posed is Scripts/Sim/BodyAnimation.cs, engine-free
+                both; how it is posed is Scripts/Sim/BodyAnimation.cs, engine-free. A body
+                drawn as a character in place of the mannequin, posed as the mannequin is,
+                and characters' clips made onto the mannequin (docs/CHARACTER_MODELS.md; the
+                retarget is Scripts/Sim/PoseRetarget.cs and Scripts/Sim/HumanoidBones.cs)
 Scripts/Rts/    Units, barracks, orders, the strategist camera and selection
 Scripts/Match/  CombatManager (the round), MatchState, TeamService
 Scripts/Bots/   Computer players: the roster director, the ground pilot, the strategist, the sensor
@@ -199,6 +207,8 @@ Units/          UnitDefinition resources: three fighting tiers, the builder, the
                 sniper and heavy gunner a sniper tower and a pillbox train, the dropship, and the
                 scout drone and operative an outpost trains
 Structures/     StructureDefinition resources: pillbox, sandbag wall, sniper tower, outpost
+Models/Characters/ Rigged characters units on foot are drawn as: the cyborg partisan (the
+                sniper) and the cyborg assault (the heavy gunner) (docs/CHARACTER_MODELS.md)
 Models/Weapons/ Weapon art: the launcher's world model and viewmodel (built by
                 tools/blender/launcher.py) and the first-person arms they are built from
 Models/Vehicles/ Vehicle art: the tank, whose turret turns free of its hull, and the supply truck

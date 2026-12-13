@@ -10,6 +10,9 @@ namespace Gdpyr.Sim;
 /// <see cref="Land"/> are the legs' (<see cref="BodyMix.Legs"/>); the aims and
 /// <see cref="Shoot"/> are the arms', over whatever the legs do; <see cref="Throw"/>
 /// is the arms' and over the aim; <see cref="Death"/> is the whole body's.
+/// <see cref="Running"/> and <see cref="RifleCharge"/> are the legs' too, shown in place
+/// of <see cref="Run"/> by a body that runs with one (<see cref="BodyAnimator.RunClip"/>).
+/// New clips go at the end: the rig's clip table and the tree's inputs are in this order.
 /// </summary>
 public enum BodyClip : byte
 {
@@ -43,6 +46,18 @@ public enum BodyClip : byte
 
 	/// <summary>Played once and held until the body is revived.</summary>
 	Death,
+
+	/// <summary>
+	/// A run, the arms pumping: the cyborg partisan's own <c>running</c>, brought onto the
+	/// mannequin (docs/CHARACTER_MODELS.md §4).
+	/// </summary>
+	Running,
+
+	/// <summary>
+	/// A charge, the arms carrying a weapon across the chest: the cyborg assault's own
+	/// <c>Rifle_Charge</c>, brought onto the mannequin and run in place (docs/CHARACTER_MODELS.md §4).
+	/// </summary>
+	RifleCharge,
 }
 
 /// <summary>
@@ -246,6 +261,7 @@ public sealed class BodyAnimator
 
 	private readonly BodyClipTimes _times;
 
+	private BodyClip _runClip = BodyClip.Run;
 	private BodyClip _legsAction;
 	private float _legsLeft;
 	private BodyClip _armsAction;
@@ -264,6 +280,21 @@ public sealed class BodyAnimator
 	}
 
 	public bool IsDead { get; private set; }
+
+	/// <summary>
+	/// What the legs show where the body runs: <see cref="BodyClip.Run"/>, or a character's own run —
+	/// <see cref="BodyClip.Running"/>, <see cref="BodyClip.RifleCharge"/>. Anything that is not a run is
+	/// taken as <see cref="BodyClip.Run"/>. Walking, crouching, sprinting and the air are the same
+	/// whichever it is.
+	/// </summary>
+	public BodyClip RunClip
+	{
+		get => _runClip;
+		set => _runClip = IsRun(value) ? value : BodyClip.Run;
+	}
+
+	/// <summary>Whether <paramref name="clip"/> is a run the legs can show at a run's speed.</summary>
+	public static bool IsRun(BodyClip clip) => clip is BodyClip.Run or BodyClip.Running or BodyClip.RifleCharge;
 
 	/// <summary>Dead, and the death clip not yet over: a corpse still worth drawing.</summary>
 	public bool IsDying => IsDead && _deadSeconds < _times.Death;
@@ -453,7 +484,7 @@ public sealed class BodyAnimator
 
 		if (pose.GroundSpeed >= RunSpeed)
 		{
-			return BodyClip.Run;
+			return _runClip;
 		}
 
 		return pose.GroundSpeed >= StandingSpeed ? BodyClip.Walk : BodyClip.Idle;

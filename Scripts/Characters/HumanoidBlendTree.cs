@@ -40,11 +40,16 @@ public static class HumanoidBlendTree
 	public const float ThrowFadeInSeconds = 0.1f;
 	public const float ThrowFadeOutSeconds = 0.25f;
 
-	/// <summary>The legs' clips, in <see cref="BodyClip"/> order: the inputs of <c>Legs</c>, by name.</summary>
+	/// <summary>
+	/// The legs' clips, in <see cref="BodyClip"/> order: the inputs of <c>Legs</c>, by name. The last
+	/// two are characters' own runs (docs/CHARACTER_MODELS.md §4), which a body shows in place of
+	/// <see cref="BodyClip.Run"/> if it runs with one; their animations are in the body's player only
+	/// once made, and an input nothing transitions to is never played.
+	/// </summary>
 	public static readonly BodyClip[] LegsClips =
 	{
 		BodyClip.Idle, BodyClip.Walk, BodyClip.Run, BodyClip.Sprint, BodyClip.CrouchIdle, BodyClip.CrouchWalk,
-		BodyClip.JumpStart, BodyClip.Airborne, BodyClip.Land,
+		BodyClip.JumpStart, BodyClip.Airborne, BodyClip.Land, BodyClip.Running, BodyClip.RifleCharge,
 	};
 
 	public static readonly StringName LegsRequest = "parameters/Legs/transition_request";

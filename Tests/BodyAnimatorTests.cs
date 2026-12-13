@@ -124,6 +124,53 @@ public class BodyAnimatorTests
 		Assert.Equal(BodyClip.Idle, animator.Step(default, Frame).Legs);
 	}
 
+	// ---- a character's own run (docs/CHARACTER_MODELS.md §4) -------------------
+
+	[Theory]
+	[InlineData(BodyClip.Running)]
+	[InlineData(BodyClip.RifleCharge)]
+	public void ABodyThatRunsWithACharactersRun_ShowsItWhereItWouldRun_AndNowhereElse(BodyClip run)
+	{
+		var animator = new BodyAnimator(Times) { RunClip = run };
+		Assert.Equal(run, animator.RunClip);
+		Assert.Equal(BodyClip.Idle, animator.Step(Moving(0f), Frame).Legs);
+		Assert.Equal(BodyClip.Walk, animator.Step(Moving(1f), Frame).Legs);
+		Assert.Equal(run, animator.Step(Moving(3.6f), Frame).Legs);
+		Assert.Equal(run, animator.Step(Moving(4.5f), Frame).Legs);
+		Assert.Equal(BodyClip.Sprint, animator.Step(Moving(8f), Frame).Legs);
+		Assert.Equal(BodyClip.Sprint, animator.Step(new BodyPose { GroundSpeed = 5f, Sprinting = true }, Frame).Legs);
+		Assert.Equal(BodyClip.CrouchWalk, animator.Step(new BodyPose { GroundSpeed = 3f, Crouched = true }, Frame).Legs);
+	}
+
+	[Fact]
+	public void LandingOnTheRun_CarriesOnWithTheBodysOwnRun()
+	{
+		var animator = new BodyAnimator(Times) { RunClip = BodyClip.Running };
+		Run(animator, new BodyPose { Airborne = true, GroundSpeed = 5f }, 0.8f);
+		Assert.Equal(BodyClip.Running, animator.Step(Moving(5f), Frame).Legs);
+	}
+
+	[Theory]
+	[InlineData(BodyClip.Idle)]
+	[InlineData(BodyClip.Sprint)]
+	[InlineData(BodyClip.Death)]
+	[InlineData(BodyClip.Aim)]
+	public void ARunClipThatIsNoRun_IsTakenAsTheRun(BodyClip clip)
+	{
+		var animator = new BodyAnimator(Times) { RunClip = clip };
+		Assert.Equal(BodyClip.Run, animator.RunClip);
+		Assert.Equal(BodyClip.Run, animator.Step(Moving(4.5f), Frame).Legs);
+	}
+
+	[Fact]
+	public void AnEngagedUnit_RunningWithItsOwnRun_RaisesItsArmsOverIt()
+	{
+		var animator = new BodyAnimator(Times) { RunClip = BodyClip.RifleCharge };
+		BodyMix mix = Run(animator, new BodyPose { GroundSpeed = 3.6f, Aiming = true }, 0.5f);
+		Assert.Equal(BodyClip.RifleCharge, mix.Legs);
+		Assert.Equal(1f, mix.Arms);
+	}
+
 	// ---- the arms, over the legs ---------------------------------------------
 
 	[Theory]
