@@ -379,10 +379,16 @@ public static class MapValidator
 	private static void Object(MapDocument document, MapReport report, int index, MapObject placed, PrefabSpec spec)
 	{
 		Vector3 at = placed.Position;
-		if (placed.Flags != 0)
+		if ((placed.Flags & ~MapObject.DefinedFlags) != 0)
 		{
-			report.Error(MapIssueCode.NumberOutOfRange, $"{Name(index, spec)} has flags {placed.Flags:x2}, none of which this build defines",
+			report.Error(MapIssueCode.NumberOutOfRange,
+				$"{Name(index, spec)} has flags {placed.Flags:x2}, of which {placed.Flags & ~MapObject.DefinedFlags:x2} this build does not define",
 				index, -1, at);
+		}
+		else if (placed.LeastChange && spec.Kind != PrefabKind.Cover)
+		{
+			report.Error(MapIssueCode.NumberOutOfRange,
+				$"{Name(index, spec)} has the least-change flag, which only cover takes", index, -1, at);
 		}
 
 		foreach (MapParameter parameter in placed.Parameters)

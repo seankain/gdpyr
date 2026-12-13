@@ -53,9 +53,16 @@ public struct PlacementRequest
 
 	public MapParameter[] Parameters;
 
+	/// <summary>
+	/// The object's flags: <see cref="MapObject.LeastChangeFlag"/> asks a cover prefab's pad to
+	/// meet the ground about it by the least change. Dropped for any prefab that is not cover.
+	/// </summary>
+	public byte Flags;
+
 	public PlacementRequest(ushort prefabId, float x, float z, float yaw, float height = 0f,
-		MapParameter[] parameters = null)
+		MapParameter[] parameters = null, byte flags = 0)
 	{
+		Flags = flags;
 		PrefabId = prefabId;
 		X = x;
 		Z = z;
@@ -264,7 +271,8 @@ public static class PrefabPlacement
 		short x = Quantize.MetersToI16(request.X);
 		short z = Quantize.MetersToI16(request.Z);
 		ushort yaw = Quantize.YawToU16(request.Yaw);
-		var provisional = new MapObject(spec.Id, x, 0, z, yaw, 0, request.Parameters);
+		byte flags = spec.Kind == PrefabKind.Cover ? (byte)(request.Flags & MapObject.LeastChangeFlag) : (byte)0;
+		var provisional = new MapObject(spec.Id, x, 0, z, yaw, flags, request.Parameters);
 		bool hasArea = PrefabSpecs.TryGetPadArea(provisional, out PadArea area);
 		float mean = 0f;
 		if (hasArea)

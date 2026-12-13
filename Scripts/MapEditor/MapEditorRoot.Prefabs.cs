@@ -25,6 +25,13 @@ public partial class MapEditorRoot
 	/// <summary><c>G</c>: a placement's point on the nearest whole metre.</summary>
 	public bool SnapToGrid { get; private set; }
 
+	/// <summary>
+	/// <c>K</c>: cover is placed with <see cref="MapObject.LeastChangeFlag"/>, its pad meeting the
+	/// ground about it by the least change rather than a 30° skirt, so a piece at a cliff's foot
+	/// leaves the cliff (docs/LARGE_MAPS.md §5). Anything but cover is placed as ever.
+	/// </summary>
+	public bool KeepGround { get; private set; }
+
 	/// <summary>The object selected, by its index in the file; −1 for none.</summary>
 	public int Selected { get; private set; } = -1;
 
@@ -53,13 +60,19 @@ public partial class MapEditorRoot
 		Prefab = id;
 		Select(-1);
 		_ghostChanges = -1;
-		Say($"{spec.Name}: click to place it; R and Shift+R turn it, G snaps it to the metre grid");
+		Say($"{spec.Name}: click to place it; R and Shift+R turn it, G snaps it to the metre grid"
+			+ (spec.Kind == PrefabKind.Cover ? ", K keeps the ground about it" : string.Empty));
 		RefreshPrefabPanel();
 	}
 
-	/// <summary>The request a click at (x, z) makes: the palette's prefab, on the grid if it snaps, at the ghost's yaw.</summary>
+	/// <summary>
+	/// The request a click at (x, z) makes: the palette's prefab, on the grid if it snaps, at the
+	/// ghost's yaw, keeping the ground about it if <see cref="KeepGround"/> (the check drops the
+	/// flag for anything but cover).
+	/// </summary>
 	public PlacementRequest RequestAt(float x, float z) =>
-		new(Prefab, SnapToGrid ? MapEditorControls.Snap(x) : x, SnapToGrid ? MapEditorControls.Snap(z) : z, GhostYaw);
+		new(Prefab, SnapToGrid ? MapEditorControls.Snap(x) : x, SnapToGrid ? MapEditorControls.Snap(z) : z, GhostYaw,
+			0f, null, KeepGround ? MapObject.LeastChangeFlag : (byte)0);
 
 	/// <summary>What placing the palette's prefab at (x, z) would do, without doing it: the ghost's answer.</summary>
 	public PlacementCheck Ghost(float x, float z) => Editing?.Check(RequestAt(x, z));
@@ -227,6 +240,17 @@ public partial class MapEditorRoot
 		SnapToGrid = !SnapToGrid;
 		_ghostChanges = -1;
 		Say(SnapToGrid ? "placing on the metre grid" : "placing where the cursor is");
+		RefreshPrefabPanel();
+	}
+
+	/// <summary><c>K</c>: cover keeping the ground about it, on or off. What is placed already keeps what it was placed with.</summary>
+	public void ToggleKeepGround()
+	{
+		KeepGround = !KeepGround;
+		_ghostChanges = -1;
+		Say(KeepGround
+			? "cover keeps the ground about it: its pad meets it by the least change, and leaves a cliff standing"
+			: "cover lays the ground about it back to 30°, as every pad does");
 		RefreshPrefabPanel();
 	}
 

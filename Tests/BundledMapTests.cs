@@ -32,9 +32,9 @@ public class BundledMapTests
 	}
 
 	[Fact]
-	public void ThereIsOne()
+	public void ThereAreTwo_TheHillsThenTheCanyon()
 	{
-		Assert.Single(Bundled());
+		Assert.Equal(new[] { "hills", "canyon" }, Bundled().Select(row => (string)row[0]));
 	}
 
 	[Theory]
@@ -98,6 +98,15 @@ public class BundledMapTests
 		byte[] made = MapFile.Write(MapGenerator.Generate(3, "Hills"));
 
 		Assert.Equal(FileOf(Entry("hills")), made);
+	}
+
+	[Fact]
+	public void TheCanyonIsTheCanyonGeneratorsSeedSix()
+	{
+		// As for the hills: `gdpyr-map canyon --seed 6 --name Canyon`, byte for byte.
+		byte[] made = MapFile.Write(CanyonGenerator.Generate(6, "Canyon").Document);
+
+		Assert.Equal(FileOf(Entry("canyon")), made);
 	}
 
 	[Fact]

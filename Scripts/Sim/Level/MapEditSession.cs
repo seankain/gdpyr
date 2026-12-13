@@ -349,14 +349,14 @@ public sealed class MapEditSession
 	}
 
 	/// <summary>
-	/// The request that would place an object as it stands: its prefab, its point, its yaw and
-	/// its parameters. What turning it or changing a parameter starts from.
+	/// The request that would place an object as it stands: its prefab, its point, its yaw, its
+	/// parameters and its flags. What turning it or changing a parameter starts from.
 	/// </summary>
 	public static PlacementRequest RequestFor(MapObject placed)
 	{
 		var parameters = placed.Parameters.ToArray();
 		return new PlacementRequest(placed.PrefabId, placed.Position.X, placed.Position.Z, placed.YawRadians,
-			placed.Position.Y, parameters.Length > 0 ? parameters : null);
+			placed.Position.Y, parameters.Length > 0 ? parameters : null, placed.Flags);
 	}
 
 	private PlacementCheck Commit(PlacementCheck check, out EditOutcome outcome)

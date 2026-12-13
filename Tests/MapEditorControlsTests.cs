@@ -30,6 +30,7 @@ public class MapEditorControlsTests
 	[InlineData(Key.R, false, false, EditorAction.TurnLeft)]
 	[InlineData(Key.R, false, true, EditorAction.TurnRight)]
 	[InlineData(Key.G, false, false, EditorAction.SnapToGrid)]
+	[InlineData(Key.K, false, false, EditorAction.KeepGround)]
 	[InlineData(Key.Tab, false, false, EditorAction.TurnEndForEnd)]
 	[InlineData(Key.Pageup, false, false, EditorAction.RaiseSection)]
 	[InlineData(Key.Pagedown, false, false, EditorAction.LowerSection)]

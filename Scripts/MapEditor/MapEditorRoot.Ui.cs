@@ -42,6 +42,7 @@ public partial class MapEditorRoot
 	private VBoxContainer _prefabPanel;
 	private readonly Dictionary<ushort, Button> _paletteButtons = new();
 	private CheckBox _snapCheck;
+	private CheckBox _keepGroundCheck;
 	private Label _ghostLabel;
 	private VBoxContainer _selectionPanel;
 	private Label _selectionLabel;
@@ -314,6 +315,19 @@ public partial class MapEditorRoot
 			}
 		};
 		column.AddChild(_snapCheck);
+		_keepGroundCheck = new CheckBox
+		{
+			Text = $"Cover keeps the ground about it ({MapEditorControls.KeyOf(EditorAction.KeepGround)})",
+			FocusMode = Control.FocusModeEnum.None,
+		};
+		_keepGroundCheck.Toggled += on =>
+		{
+			if (on != KeepGround)
+			{
+				ToggleKeepGround();
+			}
+		};
+		column.AddChild(_keepGroundCheck);
 		_ghostLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
 		column.AddChild(_ghostLabel);
 
@@ -512,6 +526,7 @@ public partial class MapEditorRoot
 		}
 
 		_snapCheck.SetPressedNoSignal(SnapToGrid);
+		_keepGroundCheck.SetPressedNoSignal(KeepGround);
 		_selectionPanel.Visible = Selected >= 0;
 		foreach (Node child in _parameterFields.GetChildren())
 		{
