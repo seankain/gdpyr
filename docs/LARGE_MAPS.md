@@ -16,7 +16,7 @@ about it, the least-change flag (§5), which the canyon's cover needed.
 |---|---|---|---|
 | 240 m | 241 × 241 | 0.058 km² | nothing: today's maps |
 | 640 m | 641 × 641 | 0.41 km² | the reader and the validator refuse its size (§2.1); the play bounds are constants (§2.3). Its positions fit the wire as it is (±327.67 m), its file fits under 1 MiB. The engine copes: the collider is 171 MB and 0.6 s to build; one navigation region is 14 s to bake on the first tick, 25 tiles 12 s in pieces of at most 0.75 s (§3). |
-| 2 km | 2001 × 2001 | 4.0 km² | all of 640 m's, and: positions do not fit the wire or the file (§2.2); the file is over 1 MiB (§3.1); the collider is 1.5 GB and 5.6 s to build; the engine refuses to bake one navigation region, and 256 tiles take 129 s to bake and the navigation server ‹sync› to take in; a path query at the engine's default search limit gets no further than 687 m (§3.3) |
+| 2 km | 2001 × 2001 | 4.0 km² | all of 640 m's, and: positions do not fit the wire or the file (§2.2); the file is over 1 MiB (§3.1); the collider is 1.5 GB and 5.6 s to build; the engine refuses to bake one navigation region, 256 tiles take 128 s to bake, and the navigation server 30 s for each pass over the mesh, however it is tiled; a path query at the engine's default search limit gets no further than 687 m (§3.3) |
 
 The three large changes for 2 km: positions on the wire and in the file wider than int16
 centimetres (every snapshot codec, demos, the agent API); the navigation mesh baked in tiles rather
@@ -136,6 +136,7 @@ from everywhere, so the counts are compared rather than held to 200.
 | 640 m | one region | 67 | 575 m | 83 | 910 m | 6.3 ms, 13.2 ms |
 | 640 m | 25 tiles | 65 | 543 m | 83 | 904 m | 7.2 ms, 15.9 ms |
 | 2 km | 256 tiles | 4 | 687 m | 191 | 2,649 m | 45.9–46.2 ms, 214 ms |
+| 2 km | 64 tiles of 256 m | 2 | 725 m | 191 | 2,621 m | 43.5 ms, 203 ms |
 
 With no limit, the 4 tiles at 240 m and the 25 at 640 m answer every one of the 200 pairs as the one region does: the tiles join.
 At the default limit six pairs differ, because a search cut off at 4,096 polygons stops in a
@@ -153,9 +154,14 @@ What this says:
 - **Tiles do.** The 2 km field's 256 tiles took about what one region would per square metre, and no
   tile took more than 0.88 s, so they can be baked on worker threads, or spread over frames, and only
   the tiles a structure touches baked again.
-- **The map's sync is the new cost.** With 256 regions the navigation server took 57–59 s to take
-  them all in, during which queries are answered from the map before them; with 25 it took 0.7 s.
-  ‹syncnote›
+- **The map's sync is the new cost.** The navigation server takes the regions in by iterations of
+  its own, off the main thread, and answers queries from the last finished one. At 2 km one whole
+  iteration took 30.0 s over 256 tiles of 128 m and 29.2 s over 64 tiles of 256 m (179,634 vertices,
+  282,887 polygons; the slowest tile 2.6 s): the cost follows the mesh's size, not how many regions
+  it is cut into. At 640 m it was 0.2–0.7 s. Every re-bake around a structure starts another
+  iteration, so on a 2 km mesh paths would lag every change by half a minute. A coarser mesh would
+  cost less; its cell size is set by the rifleman's 0.4 m radius (`UnitManager.ConfigureBake`), and
+  nothing here measured another.
 - **The search limit is a real limit.** At 4,096 polygons no path on the 2 km mesh is longer than
   687 m, and 4 of 200 reach their target: a unit sent across the map stops short. Without a limit
   191 of 200 do, at up to 214 ms a query on the calling thread.
