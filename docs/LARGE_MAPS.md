@@ -94,7 +94,7 @@ from `/proc/self/status`; "for the ground" is what building and entering it adde
 
 | Field | Shapes | Triangles | Collider built | RSS for it | Collider and meshes built | RSS for both | Rays down | Rays 300 m level |
 |---|---|---|---|---|---|---|---|---|
-| 240 m | 225 | 115,200 | ‹240c› | ‹240r› | 165 ms | 68 MB | 16.7 µs | 34.4 µs |
+| 240 m | 225 | 115,200 | 108 ms | 25 MB | 165 ms | 68 MB | 11.9–16.7 µs | 10.3–34.4 µs |
 | 640 m | 1,600 | 819,200 | 605 ms | 171 MB | 812 ms | 257 MB | 12.6–14.0 µs | 16.7–17.0 µs |
 | 2 km | 15,625 | 8,000,000 | 5,593 ms | 1,511 MB | 7,252 ms | 1,947 MB | 13.9–15.4 µs | 24.9–25.4 µs |
 
@@ -102,7 +102,7 @@ Every one of 20,000 rays straight down met the collider at each size, to 0.00 cm
 costs the same on the 2 km field as on the 240 m one: the physics space's tree finds the chunks a
 ray crosses. Building is linear in the field's area, about 0.7 µs a triangle, and so is memory:
 the collider holds about 200 B a triangle (1,511 MB for 8 M, 171 MB for 0.82 M). That is the server's cost of the 2 km
-ground: 1.5 GB and 5.6 s on the main thread before the first tick, against 25–68 MB and 0.1–0.2 s
+ground: 1.5 GB and 5.5–5.6 s on the main thread before the first tick, against 25 MB and 0.1 s
 today.
 
 The meshes were built headless, so their arrays are counted and the GPU's copy is not. By
@@ -121,7 +121,7 @@ joins them at their edges.
 |---|---|---|---|---|---|---|---|---|
 | 240 m | 1.59 s | 3,360 | 455 MB | 4 | 1.56 s | 0.52 s | 3,410 | 45 ms one region, 63 ms tiles |
 | 640 m | 14.0–14.1 s | 21,692 | 918–1,038 MB | 25 | 12.0–12.1 s | 0.73–0.75 s | 22,563 | 163 ms one region, 736 ms tiles |
-| 2 km | refused | 0 | 2,234 MB | 256 | 128.3–129.1 s | 0.85–0.88 s | 187,003 | 56.5–58.7 s tiles‹2kss› |
+| 2 km | refused | 0 | 2,234 MB | 256 | 127.5–129.1 s | 0.84–0.88 s | 187,003 | 56.5–58.7 s tiles: one whole iteration 30.0 s |
 
 **Paths.** The same 200 seeded pairs of points under 15° of slope, each pair at least a quarter of
 the field apart, asked of each mesh at the search limit a unit's `NavigationAgent3D` and the editor's
@@ -131,13 +131,13 @@ from everywhere, so the counts are compared rather than held to 200.
 
 | Field | Mesh | Reached at 4,096 polygons | The longest path | Reached with no limit | The longest path | A query, average and slowest, with no limit |
 |---|---|---|---|---|---|---|
-| 240 m | one region | 80 | 258 m | — | — | — |
-| 240 m | 4 tiles | 80 | 261 m | — | — | — |
+| 240 m | one region | 80 | 258 m | 80 | 258 m | 0.6 ms, 1.2 ms |
+| 240 m | 4 tiles | 80 | 261 m | 80 | 261 m | 0.6 ms, 1.5 ms |
 | 640 m | one region | 67 | 575 m | 83 | 910 m | 6.3 ms, 13.2 ms |
 | 640 m | 25 tiles | 65 | 543 m | 83 | 904 m | 7.2 ms, 15.9 ms |
-| 2 km | 256 tiles | 4 | 687 m | 191 | 2,649 m | 45.9 ms, 214 ms |
+| 2 km | 256 tiles | 4 | 687 m | 191 | 2,649 m | 45.9–46.2 ms, 214 ms |
 
-With no limit, the 25 tiles answer every one of the 200 pairs as the one region does: the tiles join.
+With no limit, the 4 tiles at 240 m and the 25 at 640 m answer every one of the 200 pairs as the one region does: the tiles join.
 At the default limit six pairs differ, because a search cut off at 4,096 polygons stops in a
 different place on a differently cut mesh.
 
