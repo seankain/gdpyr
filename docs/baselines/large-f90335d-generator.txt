@@ -1,0 +1,77 @@
+# docs/LARGE_MAPS.md §4.2, §4.3. Tree at f90335d, the map tool built Release: gdpyr-map canyon for seeds 1-12, then canyon-terrain --seed 6 at 241, 641 and 2001 samples, its peak RSS sampled every 50 ms from outside (kB).
+
+== seed 1
+canyon-1.map: 'Canyon', seed 1, 37,041 bytes, sha-256 7e08b8d8101f3ffa61a318a77db42da9bda35dd53e352f682e476638ff0f5ec0
+editor commands: 25 strokes of 3,360 dabs, 2 ramps (0 refused as too steep), 87 objects of which 72 cover (66 placements refused); 2 side canyons, 3 buttes
+cliffs: 11,069 faces over 40° carved, 8,825 once furnished (79.7 %)
+0 errors, 0 warnings: it plays
+== seed 2
+canyon-2.map: 'Canyon', seed 2, 36,976 bytes, sha-256 cded43d1601beb653696dcd334c0355528325aee547affb2aa136cde0981ea29
+editor commands: 36 strokes of 3,183 dabs, 1 ramps (0 refused as too steep), 86 objects of which 72 cover (98 placements refused); 2 side canyons, 2 buttes
+cliffs: 12,652 faces over 40° carved, 9,762 once furnished (77.2 %)
+0 errors, 0 warnings: it plays
+== seed 3
+canyon-3.map: 'Canyon', seed 3, 36,983 bytes, sha-256 2f1a29efa390cb23a558be9c0155b86acb5e2d7e1a81cfa9e4623e62bd39e3eb
+editor commands: 36 strokes of 2,775 dabs, 2 ramps (0 refused as too steep), 86 objects of which 72 cover (339 placements refused); 2 side canyons, 3 buttes
+cliffs: 9,655 faces over 40° carved, 7,297 once furnished (75.6 %)
+0 errors, 0 warnings: it plays
+== seed 4
+canyon-4.map: 'Canyon', seed 4, 37,085 bytes, sha-256 186853f1d2a637de5b510e24a4ca3faa89431988ecfb2e94bc8bf69e5c8bed2b
+editor commands: 35 strokes of 3,854 dabs, 2 ramps (0 refused as too steep), 87 objects of which 72 cover (96 placements refused); 2 side canyons, 2 buttes
+cliffs: 10,159 faces over 40° carved, 7,981 once furnished (78.6 %)
+0 errors, 0 warnings: it plays
+== seed 5
+canyon-5.map: 'Canyon', seed 5, 35,261 bytes, sha-256 f4d690f325377e1ed693a5e5d65b73b7bd3a82f7fc46386b5a936756fbde83b1
+editor commands: 25 strokes of 3,966 dabs, 2 ramps (0 refused as too steep), 86 objects of which 72 cover (349 placements refused); 2 side canyons, 3 buttes
+cliffs: 10,040 faces over 40° carved, 6,727 once furnished (67.0 %)
+0 errors, 0 warnings: it plays
+== seed 6
+canyon-6.map: 'Canyon', seed 6, 39,137 bytes, sha-256 b735204202c106e80e573f49992e71f62721963a33c6224a29f8611c5b01dd7c
+editor commands: 37 strokes of 3,055 dabs, 2 ramps (0 refused as too steep), 86 objects of which 72 cover (95 placements refused); 2 side canyons, 3 buttes
+cliffs: 10,268 faces over 40° carved, 8,612 once furnished (83.9 %)
+0 errors, 0 warnings: it plays
+== seed 7
+canyon-7.map: 'Canyon', seed 7, 38,756 bytes, sha-256 80f59b82757a4cd5279c7447b6a5b4fcb8240abc11b580a45b045a55e92e19a1
+editor commands: 37 strokes of 3,796 dabs, 2 ramps (0 refused as too steep), 86 objects of which 72 cover (117 placements refused); 2 side canyons, 2 buttes
+cliffs: 12,060 faces over 40° carved, 9,317 once furnished (77.3 %)
+0 errors, 0 warnings: it plays
+== seed 8
+canyon-8.map: 'Canyon', seed 8, 36,628 bytes, sha-256 f56ce6a9cbf30ad34bb8bd40b7b140464670032830ae85782d0dbfb563fb4e8b
+editor commands: 26 strokes of 4,103 dabs, 1 ramps (0 refused as too steep), 86 objects of which 72 cover (136 placements refused); 2 side canyons, 3 buttes
+cliffs: 12,839 faces over 40° carved, 9,907 once furnished (77.2 %)
+0 errors, 0 warnings: it plays
+== seed 9
+canyon-9.map: 'Canyon', seed 9, 39,191 bytes, sha-256 45e6b4813fca7970bd18101a76207e5ab6187429a01f48f9bf0a72d77ec69bf5
+editor commands: 38 strokes of 2,981 dabs, 2 ramps (0 refused as too steep), 87 objects of which 72 cover (100 placements refused); 2 side canyons, 3 buttes
+cliffs: 11,115 faces over 40° carved, 9,290 once furnished (83.6 %)
+0 errors, 0 warnings: it plays
+== seed 10
+canyon-10.map: 'Canyon', seed 10, 37,755 bytes, sha-256 938c07cd5917a5a6e029ec44c7f028aca5f2f5c590c7ceb54d9b213fba0ce21c
+editor commands: 36 strokes of 3,847 dabs, 2 ramps (0 refused as too steep), 86 objects of which 72 cover (119 placements refused); 2 side canyons, 3 buttes
+cliffs: 11,478 faces over 40° carved, 8,326 once furnished (72.5 %)
+0 errors, 0 warnings: it plays
+== seed 11
+canyon-11.map: 'Canyon', seed 11, 37,191 bytes, sha-256 516a274c0a3346077d63971e0c40a7d81557650cc2caf96b546c62b2eefa3982
+editor commands: 29 strokes of 4,418 dabs, 1 ramps (0 refused as too steep), 86 objects of which 72 cover (61 placements refused); 2 side canyons, 3 buttes
+cliffs: 14,808 faces over 40° carved, 11,665 once furnished (78.8 %)
+0 errors, 0 warnings: it plays
+== seed 12
+canyon-12.map: 'Canyon', seed 12, 38,042 bytes, sha-256 f3f34ec401bcd019804934adad35ac0148780ecc49e8561b750bc394e95bfad7
+editor commands: 35 strokes of 3,582 dabs, 2 ramps (0 refused as too steep), 86 objects of which 72 cover (128 placements refused); 2 side canyons, 3 buttes
+cliffs: 10,662 faces over 40° carved, 8,348 once furnished (78.3 %)
+0 errors, 0 warnings: it plays
+== ground 241
+ground-241.i16: 241 × 241 samples, 116,162 bytes raw; carved in 0.1 s by 32 strokes of 2,718 dabs and 0 ramps
+ground -14.00 … 15.76 m; steepest face 84.9°; 10.34 % of faces over 40°; 2 side canyons, 0 exits, 3 buttes
+as a map file: 37,532 bytes (32.3 % of raw), 37 chunks, 0.6 s to send at one a tick; the reader's limit is 1,048,576 bytes
+peak_rss_kb 43080
+== ground 641
+ground-641.i16: 641 × 641 samples, 821,762 bytes raw; carved in 0.7 s by 99 strokes of 13,466 dabs and 2 ramps
+ground -14.00 … 20.09 m; steepest face 84.5°; 7.49 % of faces over 40°; 6 side canyons, 2 exits, 20 buttes
+as a map file: 239,649 bytes (29.2 % of raw), 235 chunks, 3.9 s to send at one a tick; the reader's limit is 1,048,576 bytes
+peak_rss_kb 70380
+== ground 2001
+ground-2001.i16: 2001 × 2001 samples, 8,008,002 bytes raw; carved in 6.2 s by 481 strokes of 98,354 dabs and 10 ramps
+ground -14.50 … 21.78 m; steepest face 84.5°; 5.39 % of faces over 40°; 18 side canyons, 10 exits, 200 buttes
+as a map file: 1,704,834 bytes (21.3 % of raw), 1,665 chunks, 27.7 s to send at one a tick; the reader's limit is 1,048,576 bytes
+peak_rss_kb 377816
