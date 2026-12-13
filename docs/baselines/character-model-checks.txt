@@ -1,0 +1,104 @@
+# GODOT=<Godot 4.6 .NET> ./scripts/character-model-checks.sh: a headless listen host at --fixed-fps 60, no bots; a Debug build, as the script builds it.
+# Run on the branch that adds it, on top of 2c9687f (docs/CHARACTER_MODELS.md §6).
+[checks] character model check
+[humanoid] characters worked out ahead, with the first body, in 288 ms: characters/running, characters/Rifle_Charge
+[checks] measured: the check's first body readied in 1 ms (1 bodies before it), the next in 1 ms
+[checks] PASS: the characters' runs are made with the first body, before any body is drawn as a character or runs with one (characters/running, characters/Rifle_Charge)
+[checks] measured: the mannequin's Walk: the skin under its feet goes back at 0.982 m/s while it bears (65% of the time); its root motion goes 0.975 m/s
+[checks] measured: the mannequin's Jog_Fwd: the skin under its feet goes back at 5.979 m/s while it bears (16% of the time); its root motion goes 5.357 m/s
+[checks] measured: the mannequin's Sprint: the skin under its feet goes back at 8.976 m/s while it bears (11% of the time); its root motion goes 8.250 m/s
+[checks] measured: the mannequin's Crouch_Fwd: the skin under its feet goes back at 0.701 m/s while it bears (77% of the time); its root motion goes 0.750 m/s
+[checks] PASS: the cyborg partisan's running is made onto the mannequin, as characters/running, for Running
+[checks] PASS: running: it loops, and is as long as in its file (0.633 s; 0.633 s)
+[checks] PASS: running: in place, its hips end where they start (0.0 mm), and never stray more than 0.086 m from it
+[checks] measured: running: its first and last frames differ by up to 0.0° at a bone
+[checks] measured: running: the mannequin's soles come down to 0.007 m over it; the cyborg partisan's to 0.006 m over its own
+[checks] PASS: running: the mannequin's soles come down to the ground over it, and not through it (0.007 m at the lowest)
+[checks] measured: running: on the mannequin, the skin under its feet goes back at 5.890 m/s while it bears (23% of the time), at rate 1
+[checks] PASS: the cyborg assault's Rifle_Charge is made onto the mannequin, as characters/Rifle_Charge, for RifleCharge
+[checks] PASS: Rifle_Charge: it loops, and is as long as in its file (0.500 s; 0.500 s)
+[checks] PASS: Rifle_Charge: in place, its hips end where they start (0.0 mm), and never stray more than 0.056 m from it
+[checks] measured: Rifle_Charge: its first and last frames differ by up to 6.9° at a bone
+[checks] measured: Rifle_Charge: the mannequin's soles come down to -0.002 m over it; the cyborg assault's to -0.002 m over its own
+[checks] PASS: Rifle_Charge: the mannequin's soles come down to the ground over it, and not through it (-0.002 m at the lowest)
+[checks] measured: Rifle_Charge: on the mannequin, the skin under its feet goes back at 6.769 m/s while it bears (28% of the time), at rate 1
+[checks] measured: cyborg partisan: the first body drawn as it in 6.2 ms, from Embody to RunClip; a body readied and drawn as it in 3.1 ms, one readied as the mannequin in 1.0 ms
+[checks] PASS: a body is drawn as the cyborg partisan (res://Models/Characters/CyborgPartisan/cyborg_partisan.fbx), and runs with Running
+[checks] PASS: the mannequin's 1 meshes are hidden and the cyborg partisan's 1 drawn
+[checks] measured: cyborg partisan, in its own scene: at its rest from -0.042 to 1.667 m; standing as a body stands it from -0.048 to 1.662 m
+[checks] PASS: cyborg partisan: standing as a body stands it, it is 1.800 m tall, the capsule's 1.80 m, its soles at 0.000 m
+[checks] measured: cyborg partisan: legs 0.993 of the mannequin's, hip to ankle
+[checks] measured: cyborg partisan: 796 contacts on 22 bones, worked out in 99 ms; the mannequin's 1348 on 22, in 71 ms; a pose transferred in 7.3 µs, 32.3 µs put on the ground by them
+[checks] measured: cyborg partisan running running at rate 1: the skin under its feet goes back at 5.834 m/s while it bears (23% of the time), the mannequin's under it at 5.890 m/s; its legs 0.993 of the mannequin's, so 5.875 m/s at the mannequin's
+[checks] PASS: cyborg partisan: the stride speed the table gives Running, 5.880 m/s, at its legs' length is the speed the skin under its feet goes back at as it is drawn, within 3% (5.839 against 5.834 m/s)
+[checks] measured: cyborg partisan standing: 120 frames, legs Idle; bones off the mannequin's by up to 0.00° (Neck); soles -0.001–0.001 m, the mannequin's -0.001–0.001 m; top 1.749 m, the mannequin's 1.754 m; its soles over its lowest contact by -0.000–-0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg partisan standing: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg partisan standing: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] PASS: cyborg partisan standing: faces -Z, its right hip 0.165 m to +X of its left, its toes 0.100 m ahead of its ankles, its head 0.481 m over its hips
+[checks] PASS: cyborg partisan standing: it stays on the ground (0.001 m at the highest)
+[checks] measured: cyborg partisan running: 120 frames, legs Running; bones off the mannequin's by up to 0.00° (Neck); soles 0.007–0.134 m, the mannequin's 0.007–0.135 m; top 1.822 m, the mannequin's 1.855 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by -0.000–0.000 m
+[checks] PASS: cyborg partisan running: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg partisan running: its soles reach the ground and not through it (0.007 m at the lowest)
+[checks] measured: cyborg partisan running at 4.50 m/s: Running plays at 0.771; the skin under its feet goes back at 4.395 m/s while it bears (25% of the time); the mannequin's under it at 4.474 m/s
+[checks] PASS: cyborg partisan running at 4.50 m/s: the legs show Running (Running)
+[checks] PASS: cyborg partisan running at 4.50 m/s: the skin under its feet goes back as fast as it goes, within 5%, so does not slide (4.395 m/s)
+[checks] measured: cyborg partisan crouched: 120 frames, legs CrouchIdle; bones off the mannequin's by up to 0.00° (Spine); soles -0.001–-0.001 m, the mannequin's -0.001–-0.001 m; top 1.092 m, the mannequin's 1.062 m; its soles over its lowest contact by -0.000–-0.000 m, the mannequin's by -0.000–-0.000 m
+[checks] PASS: cyborg partisan crouched: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg partisan crouched: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] measured: cyborg partisan crouched-moving: 120 frames, legs CrouchWalk; bones off the mannequin's by up to 0.00° (Spine); soles -0.007–-0.000 m, the mannequin's -0.007–-0.000 m; top 1.155 m, the mannequin's 1.134 m; its soles over its lowest contact by -0.000–-0.000 m, the mannequin's by -0.000–0.000 m
+[checks] PASS: cyborg partisan crouched-moving: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg partisan crouched-moving: its soles reach the ground and not through it (-0.007 m at the lowest)
+[checks] measured: cyborg partisan aiming: 120 frames, legs Idle; bones off the mannequin's by up to 0.00° (Neck); soles -0.001–0.001 m, the mannequin's -0.001–0.001 m; top 1.734 m, the mannequin's 1.745 m; its soles over its lowest contact by -0.000–-0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg partisan aiming: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg partisan aiming: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] measured: cyborg partisan aiming-running: 120 frames, legs Running; bones off the mannequin's by up to 0.00° (Neck); soles 0.007–0.134 m, the mannequin's 0.007–0.135 m; top 1.777 m, the mannequin's 1.847 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by -0.000–0.000 m
+[checks] PASS: cyborg partisan aiming-running: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg partisan aiming-running: its soles reach the ground and not through it (0.007 m at the lowest)
+[checks] PASS: cyborg partisan aiming as it runs: the legs still show Running (Running)
+[checks] measured: cyborg partisan airborne: 120 frames, legs Airborne; bones off the mannequin's by up to 0.00° (Neck); soles -0.138–-0.088 m, the mannequin's -0.139–-0.089 m; top 1.662 m, the mannequin's 1.703 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg partisan airborne: each bone points as the mannequin's does, to within 0.00°
+[checks] measured: cyborg partisan dying: 120 frames, legs Idle; bones off the mannequin's by up to 0.00° (Neck); soles -0.032–-0.028 m, the mannequin's -0.032–-0.028 m; top 0.411 m, the mannequin's 0.266 m; its soles over its lowest contact by 0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg partisan dying: each bone points as the mannequin's does, to within 0.00°
+[checks] measured: cyborg assault: the first body drawn as it in 3.1 ms, from Embody to RunClip; a body readied and drawn as it in 3.1 ms, one readied as the mannequin in 0.7 ms
+[checks] PASS: a body is drawn as the cyborg assault (res://Models/Characters/CyborgAssault/CyborgAssault.fbx), and runs with RifleCharge
+[checks] PASS: the mannequin's 1 meshes are hidden and the cyborg assault's 1 drawn
+[checks] measured: cyborg assault, in its own scene: at its rest from -0.000 to 1.700 m; standing as a body stands it from -0.028 to 1.687 m
+[checks] PASS: cyborg assault: standing as a body stands it, it is 1.800 m tall, the capsule's 1.80 m, its soles at 0.000 m
+[checks] measured: cyborg assault: legs 0.938 of the mannequin's, hip to ankle
+[checks] measured: cyborg assault: 974 contacts on 22 bones, worked out in 85 ms; the mannequin's 1348 on 22, in 73 ms; a pose transferred in 7.2 µs, 30.3 µs put on the ground by them
+[checks] measured: cyborg assault running Rifle_Charge at rate 1: the skin under its feet goes back at 6.317 m/s while it bears (29% of the time), the mannequin's under it at 6.769 m/s; its legs 0.938 of the mannequin's, so 6.732 m/s at the mannequin's
+[checks] PASS: cyborg assault: the stride speed the table gives RifleCharge, 6.740 m/s, at its legs' length is the speed the skin under its feet goes back at as it is drawn, within 3% (6.324 against 6.317 m/s)
+[checks] measured: cyborg assault standing: 120 frames, legs Idle; bones off the mannequin's by up to 0.00° (Neck); soles -0.001–0.001 m, the mannequin's -0.001–0.001 m; top 1.759 m, the mannequin's 1.754 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg assault standing: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg assault standing: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] PASS: cyborg assault standing: faces -Z, its right hip 0.195 m to +X of its left, its toes 0.080 m ahead of its ankles, its head 0.511 m over its hips
+[checks] PASS: cyborg assault standing: it stays on the ground (0.001 m at the highest)
+[checks] measured: cyborg assault running: 120 frames, legs RifleCharge; bones off the mannequin's by up to 0.00° (Neck); soles -0.001–0.084 m, the mannequin's -0.002–0.089 m; top 1.645 m, the mannequin's 1.729 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg assault running: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg assault running: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] measured: cyborg assault running at 3.60 m/s: RifleCharge plays at 0.569; the skin under its feet goes back at 3.528 m/s while it bears (28% of the time); the mannequin's under it at 3.814 m/s
+[checks] PASS: cyborg assault running at 3.60 m/s: the legs show RifleCharge (RifleCharge)
+[checks] PASS: cyborg assault running at 3.60 m/s: the skin under its feet goes back as fast as it goes, within 5%, so does not slide (3.528 m/s)
+[checks] measured: cyborg assault crouched: 120 frames, legs CrouchIdle; bones off the mannequin's by up to 0.00° (Spine); soles -0.001–-0.001 m, the mannequin's -0.001–-0.001 m; top 1.114 m, the mannequin's 1.062 m; its soles over its lowest contact by -0.000–-0.000 m, the mannequin's by -0.000–-0.000 m
+[checks] PASS: cyborg assault crouched: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg assault crouched: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] measured: cyborg assault crouched-moving: 120 frames, legs CrouchWalk; bones off the mannequin's by up to 0.00° (Hips); soles -0.004–0.000 m, the mannequin's -0.004–0.000 m; top 1.151 m, the mannequin's 1.134 m; its soles over its lowest contact by -0.003–0.000 m, the mannequin's by -0.000–0.000 m
+[checks] PASS: cyborg assault crouched-moving: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg assault crouched-moving: its soles reach the ground and not through it (-0.004 m at the lowest)
+[checks] measured: cyborg assault aiming: 120 frames, legs Idle; bones off the mannequin's by up to 0.00° (Neck); soles -0.001–0.001 m, the mannequin's -0.001–0.001 m; top 1.747 m, the mannequin's 1.745 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg assault aiming: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg assault aiming: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] measured: cyborg assault aiming-running: 120 frames, legs RifleCharge; bones off the mannequin's by up to 0.00° (Neck); soles -0.001–0.084 m, the mannequin's -0.002–0.089 m; top 1.678 m, the mannequin's 1.773 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg assault aiming-running: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: cyborg assault aiming-running: its soles reach the ground and not through it (-0.001 m at the lowest)
+[checks] PASS: cyborg assault aiming as it runs: the legs still show RifleCharge (RifleCharge)
+[checks] measured: cyborg assault airborne: 120 frames, legs Airborne; bones off the mannequin's by up to 0.00° (Neck); soles -0.130–-0.083 m, the mannequin's -0.139–-0.089 m; top 1.600 m, the mannequin's 1.703 m; its soles over its lowest contact by -0.000–0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg assault airborne: each bone points as the mannequin's does, to within 0.00°
+[checks] measured: cyborg assault dying: 120 frames, legs Idle; bones off the mannequin's by up to 0.00° (LeftShoulder); soles -0.030–-0.026 m, the mannequin's -0.032–-0.028 m; top 0.424 m, the mannequin's 0.266 m; its soles over its lowest contact by -0.000–-0.000 m, the mannequin's by 0.000–0.000 m
+[checks] PASS: cyborg assault dying: each bone points as the mannequin's does, to within 0.00°
+[checks] PASS: a placed sniper is drawn as the cyborg partisan (res://Models/Characters/CyborgPartisan/cyborg_partisan.fbx), runs with Running, and its mannequin is hidden
+[checks] PASS: a placed heavy gunner is drawn as the cyborg assault (res://Models/Characters/CyborgAssault/CyborgAssault.fbx), runs with RifleCharge, and its mannequin is hidden
+[checks] PASS: a placed rifleman is still drawn as the mannequin, and runs with Run
+[checks] PASS: a sniper sent off at 4.50 m/s shows Running (235 of 240 ticks at a run)
+[checks] PASS: a heavy gunner sent off at 3.60 m/s shows RifleCharge (234 of 240 ticks at a run)
+[checks] 60 of 60 facts hold

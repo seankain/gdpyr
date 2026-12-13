@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="UnitDefinition" format=3]
 
 [ext_resource type="Script" path="res://Scripts/Rts/UnitDefinition.cs" id="1_unitdef"]
+[ext_resource type="PackedScene" uid="uid://be36dy0xlt7lc" path="res://Models/Characters/CyborgAssault/CyborgAssault.fbx" id="2_body"]
 
 [resource]
 script = ExtResource("1_unitdef")
@@ -44,3 +45,5 @@ MissRingDriftMeters = 0.15
 GivesCoveringFire = true
 Doctrine = 2
 Color = Color(0.55, 0.2, 0.5, 1)
+BodyModel = ExtResource("2_body")
+RunClip = 16

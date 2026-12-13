@@ -468,6 +468,24 @@ public partial class UnitDefinition : Resource
 	[Export]
 	public PackedScene Model;
 
+	/// <summary>
+	/// A character a unit on foot is drawn as in place of the mannequin (docs/CHARACTER_MODELS.md): a
+	/// rigged humanoid whose skeleton is named as the mannequin's, Meshy's or Mixamo's — the sniper's
+	/// cyborg partisan, the heavy gunner's cyborg assault. Posed as the mannequin is, by the same tree,
+	/// and as tall as its capsule; drawn in its own textures, so <see cref="Color"/> no longer paints the
+	/// body. Null draws the mannequin in <see cref="Color"/>. Drawn only, as <see cref="Model"/> is.
+	/// </summary>
+	[Export]
+	public PackedScene BodyModel;
+
+	/// <summary>
+	/// What its body shows where it runs (<see cref="BodyAnimator.RunClip"/>): the mannequin's run,
+	/// <see cref="BodyClip.Run"/>, which is what a file that says nothing gets; or a character's own,
+	/// <see cref="BodyClip.Running"/> or <see cref="BodyClip.RifleCharge"/>.
+	/// </summary>
+	[Export]
+	public BodyClip RunClip = BodyClip.Run;
+
 	public byte WeaponDefinitionId => (byte)Mathf.Clamp(WeaponId, 0, SimConfig.MaxWeaponDefinitions - 1);
 
 	/// <summary>Its body, standing and crouched (docs/TACTICS.md §5.8).</summary>

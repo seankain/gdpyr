@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gdpyr.Core;
 using Gdpyr.Fps;
 using Gdpyr.Sim;
 using Gdpyr.Ui.Loadouts;
@@ -58,7 +59,8 @@ public partial class HumanoidRig : Node3D
 	/// One clip as the library names it — the import drops a trailing <c>_Loop</c> and
 	/// loops what it dropped it from — how fast it plays, and the ground speed its stride
 	/// was authored at [m/s] (from UAL1_Standard_RM.glb's root motion), 0 for one that does
-	/// not travel.
+	/// not travel. A character's own clip names the scene it comes from and its name there,
+	/// and is made onto the mannequin the first time a body runs with it (<see cref="CharacterClips"/>).
 	/// </summary>
 	private readonly struct Clip
 	{
@@ -66,15 +68,26 @@ public partial class HumanoidRig : Node3D
 		public readonly bool Loop;
 		public readonly float Rate;
 		public readonly float StrideSpeed;
+		public readonly string Source;
+		public readonly string SourceClip;
 
-		public Clip(string name, bool loop, float rate = 1f, float strideSpeed = 0f)
+		public Clip(string name, bool loop, float rate = 1f, float strideSpeed = 0f, string source = null,
+			string sourceClip = null)
 		{
 			Name = name;
 			Loop = loop;
 			Rate = rate;
 			StrideSpeed = strideSpeed;
+			Source = source;
+			SourceClip = sourceClip;
 		}
 	}
+
+	/// <summary>The cyborg partisan (docs/CHARACTER_MODELS.md): the sniper's body, and where <see cref="BodyClip.Running"/> comes from.</summary>
+	public const string PartisanScene = "res://Models/Characters/CyborgPartisan/cyborg_partisan.fbx";
+
+	/// <summary>The cyborg assault: the heavy gunner's body, and where <see cref="BodyClip.RifleCharge"/> comes from.</summary>
+	public const string AssaultScene = "res://Models/Characters/CyborgAssault/CyborgAssault.fbx";
 
 	/// <summary>By <see cref="BodyClip"/>, in its order.</summary>
 	private static readonly Clip[] Clips =
@@ -96,9 +109,20 @@ public partial class HumanoidRig : Node3D
 		new("Pistol_Shoot", loop: false),
 		new("Sword_Attack", loop: false, rate: 1.4f),
 		new("Death01", loop: false),
+
+		// Characters' own runs, made onto the mannequin when a body first runs with one. Their strides are
+		// the speed the skin under the character's feet goes back at as it is drawn running, at rate 1,
+		// over its legs' length against the mannequin's (docs/CHARACTER_MODELS.md §4.2).
+		new($"{CharacterClips.LibraryName}/running", loop: true, strideSpeed: 5.88f, source: PartisanScene,
+			sourceClip: "running"),
+		new($"{CharacterClips.LibraryName}/Rifle_Charge", loop: true, strideSpeed: 6.74f, source: AssaultScene,
+			sourceClip: "Rifle_Charge"),
 	};
 
 	private static PackedScene _scene;
+
+	/// <summary>Whether the clip table's characters have been worked out ahead (<see cref="PrepareCharacters"/>).</summary>
+	private static bool _charactersPrepared;
 
 	/// <summary>The one graph every body plays, built from the first body's skeleton (<see cref="HumanoidBlendTree"/>).</summary>
 	private static AnimationNodeBlendTree _blendTree;
@@ -129,6 +153,14 @@ public partial class HumanoidRig : Node3D
 
 	/// <summary>Where a dead body faces, in the world: a dead player keeps turning their view, and their corpse does not.</summary>
 	private Basis _deathBasis;
+
+	/// <summary>The character drawn in place of the mannequin, and what poses it (<see cref="Embody"/>).</summary>
+	private Node3D _character;
+
+	private CharacterRetarget _retarget;
+
+	/// <summary>How long the drawn legs are against the mannequin's, which a stride's speed was measured on (<see cref="PoseRetarget.MotionScale"/>).</summary>
+	private float _strideRatio = 1f;
 
 	/// <summary>A fresh body, not yet in the tree.</summary>
 	public static HumanoidRig Instantiate()
@@ -178,6 +210,13 @@ public partial class HumanoidRig : Node3D
 		// seen in a firefight (docs/LOADOUT_V2.md §11.9).
 		WeaponPartLibrary.Load(WeaponModel.RiflePartsScene);
 		WeaponPartLibrary.Load(WeaponModel.PumpPartsScene);
+
+		// And the characters units are drawn as: not the first time a sniper or a heavy gunner is built
+		// (docs/CHARACTER_MODELS.md §5). A dedicated server draws no body.
+		if (!Bootstrap.IsDedicatedServer)
+		{
+			PrepareCharacters(skeleton, GetNode<Node3D>("Model"));
+		}
 
 		_animator = new BodyAnimator(new BodyClipTimes(Seconds(BodyClip.JumpStart), Seconds(BodyClip.Land),
 			Seconds(BodyClip.Shoot), Seconds(BodyClip.Throw), Seconds(BodyClip.Death)));
@@ -245,6 +284,12 @@ public partial class HumanoidRig : Node3D
 
 		foreach (MeshInstance3D mesh in Meshes())
 		{
+			// A character is drawn in its own textures.
+			if (_character != null && _character.IsAncestorOf(mesh))
+			{
+				continue;
+			}
+
 			for (int i = 0; i < mesh.GetSurfaceOverrideMaterialCount(); i++)
 			{
 				string name = mesh.Mesh.SurfaceGetMaterial(i)?.ResourceName ?? string.Empty;
@@ -252,6 +297,184 @@ public partial class HumanoidRig : Node3D
 				mesh.SetSurfaceOverrideMaterial(i, joints ? paint.Joints : paint.Main);
 			}
 		}
+	}
+
+	/// <summary>The character drawn in place of the mannequin (<see cref="Embody"/>); null for the mannequin.</summary>
+	public Node3D Character => _character;
+
+	/// <summary>What poses <see cref="Character"/>'s skeleton; null for the mannequin.</summary>
+	public CharacterRetarget Retarget => _retarget;
+
+	/// <summary>How long the drawn legs are against the mannequin's, hip to ankle: 1 for the mannequin.</summary>
+	public float StrideRatio => _strideRatio;
+
+	/// <summary>The ground speed <paramref name="clip"/>'s stride was authored at, on the mannequin [m/s]; 0 for one that does not travel.</summary>
+	public static float StrideSpeedOf(BodyClip clip) => Clips[(int)clip].StrideSpeed;
+
+	/// <summary>
+	/// Draws the body as <paramref name="scene"/> in place of the mannequin (docs/CHARACTER_MODELS.md):
+	/// a rigged humanoid whose skeleton is named as one of the rigs <see cref="HumanoidBones"/> knows. It
+	/// stands where the mannequin stands, turned as it is — both face +Z as imported — scaled to its
+	/// height as it stands (<see cref="CharacterModel.Stance"/>), so <see cref="Fit"/> stands it as tall as
+	/// the body's capsule, and with its soles on the mannequin's ground; its skeleton is posed every
+	/// frame as the mannequin's is (<see cref="CharacterRetarget"/>); and the mannequin is hidden, but
+	/// still animated, as the body everything else reads. False, the mannequin kept, for a scene it
+	/// cannot pose, and for a body already drawn as one.
+	/// </summary>
+	public bool Embody(PackedScene scene)
+	{
+		if (_character != null || scene == null || _animator == null || FindSkeleton() is not { } skeleton
+			|| GetNodeOrNull<Node3D>("Model") is not { } model)
+		{
+			return false;
+		}
+
+		var character = scene.Instantiate<Node3D>();
+		Skeleton3D target = CharacterModel.FindSkeleton(character);
+		int[] targetSlots = target == null ? null : CharacterModel.Slots(target, scene.ResourcePath);
+		int[] sourceSlots = CharacterModel.Slots(skeleton, ScenePath);
+		string key = string.IsNullOrEmpty(scene.ResourcePath) ? null : scene.ResourcePath;
+		Aabb? stance = target == null || targetSlots == null || sourceSlots == null ? null
+			: CharacterModel.Stance(key, character, target, targetSlots, skeleton, sourceSlots,
+				CharacterModel.Between(model, skeleton));
+		if (stance is not { } standing)
+		{
+			GD.PushWarning($"[humanoid] {scene.ResourcePath}: no humanoid skeleton and mesh to draw the body as");
+			character.Free();
+			return false;
+		}
+
+		// Its own player goes: the mannequin's tree poses it, through the retarget. And its skeleton
+		// starts from its rest: an import leaves it in the first pose of its clip, which may move bones
+		// the retarget never sets — the partisan's thighs sit a centimetre off their rests — when the
+		// retarget sets the slots' rotations and the hips' position and counts on every other bone
+		// being at its rest.
+		if (character.FindChild("AnimationPlayer", true, false) is AnimationPlayer imported)
+		{
+			imported.GetParent().RemoveChild(imported);
+			imported.Free();
+		}
+
+		target.ResetBonePoses();
+
+		character.Name = "Character";
+		character.Transform = CharacterModel.Placement(model.Transform, standing, ModelHeightMeters);
+		AddChild(character);
+
+		var retarget = new PoseRetarget(CharacterModel.Describe(skeleton, CharacterModel.Between(this, skeleton)), sourceSlots,
+			CharacterModel.Describe(target, CharacterModel.Between(this, target)), targetSlots);
+		// On the ground as the mannequin is on it: each rig's contacts, from its meshes at rest.
+		retarget.StandOn(CharacterModel.Contacts(ScenePath, model, skeleton, sourceSlots, CharacterModel.GlobalRests(skeleton)),
+			CharacterModel.Contacts(key, character, target, targetSlots, CharacterModel.GlobalRests(target)));
+		_retarget = new CharacterRetarget { Name = "CharacterRetarget" };
+		_retarget.Configure(skeleton, target, retarget);
+		skeleton.AddChild(_retarget);
+
+		_strideRatio = retarget.MotionScale;
+		foreach (Node node in model.FindChildren("*", nameof(MeshInstance3D), true, false))
+		{
+			((MeshInstance3D)node).Visible = false;
+		}
+
+		_character = character;
+		return true;
+	}
+
+	/// <summary>
+	/// What the legs show where the body runs (<see cref="BodyAnimator.RunClip"/>): <see cref="BodyClip.Run"/>,
+	/// or a character's own run, made onto the mannequin the first time a body asks for it. One that
+	/// cannot be made shows <see cref="BodyClip.Run"/>.
+	/// </summary>
+	public BodyClip RunClip
+	{
+		get => _animator?.RunClip ?? BodyClip.Run;
+		set
+		{
+			if (_animator != null)
+			{
+				_animator.RunClip = BodyAnimator.IsRun(value) && HasClip(value) ? value : BodyClip.Run;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Works out, once, what drawing a body as one of the characters whose runs are in the clip table
+	/// takes that is the same for every body: the character's run made onto the mannequin
+	/// (<see cref="CharacterClips"/>), how it stands (<see cref="CharacterModel.Stance"/>), and its contacts
+	/// and the mannequin's (<see cref="CharacterModel.Contacts"/>). <see cref="Embody"/> and
+	/// <see cref="RunClip"/> then find them made: made on the frame the first sniper was built, they
+	/// stalled it for about 0.2 s.
+	/// </summary>
+	private static void PrepareCharacters(Skeleton3D skeleton, Node3D model)
+	{
+		if (_charactersPrepared)
+		{
+			return;
+		}
+
+		_charactersPrepared = true;
+		if (CharacterModel.Slots(skeleton, ScenePath) is not { } mannequinSlots)
+		{
+			return;
+		}
+
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		var made = new List<string>();
+		CharacterModel.Contacts(ScenePath, model, skeleton, mannequinSlots, CharacterModel.GlobalRests(skeleton));
+		foreach (Clip entry in Clips)
+		{
+			if (entry.Source == null || ResourceLoader.Load<PackedScene>(entry.Source) is not { } scene)
+			{
+				continue;
+			}
+
+			CharacterClips.Ensure(entry.Name[(CharacterClips.LibraryName.Length + 1)..], entry.Source, entry.SourceClip,
+				skeleton, model);
+			var character = scene.Instantiate<Node3D>();
+			if (CharacterModel.FindSkeleton(character) is { } target && CharacterModel.Slots(target, entry.Source) is { } slots)
+			{
+				// Keyed as Embody keys them, by the scene's path.
+				CharacterModel.Stance(scene.ResourcePath, character, target, slots, skeleton, mannequinSlots,
+					CharacterModel.Between(model, skeleton));
+				CharacterModel.Contacts(scene.ResourcePath, character, target, slots, CharacterModel.GlobalRests(target));
+			}
+
+			character.Free();
+			made.Add(entry.Name);
+		}
+
+		GD.Print($"[humanoid] characters worked out ahead, with the first body, in {watch.Elapsed.TotalMilliseconds:0} ms:"
+			+ $" {string.Join(", ", made)}");
+	}
+
+	/// <summary>Whether the body's player has <paramref name="clip"/>, making a character's own onto the mannequin if it is one.</summary>
+	private bool HasClip(BodyClip clip)
+	{
+		if (_names[(int)clip] != null)
+		{
+			return true;
+		}
+
+		Clip entry = Clips[(int)clip];
+		if (entry.Source == null || FindSkeleton() is not { } skeleton || GetNodeOrNull<Node3D>("Model") is not { } model
+			|| !CharacterClips.Ensure(entry.Name[(CharacterClips.LibraryName.Length + 1)..], entry.Source, entry.SourceClip,
+				skeleton, model))
+		{
+			return false;
+		}
+
+		if (!_player.HasAnimationLibrary(CharacterClips.LibraryName))
+		{
+			_player.AddAnimationLibrary(CharacterClips.LibraryName, CharacterClips.Library);
+		}
+
+		if (!_player.HasAnimation(entry.Name))
+		{
+			return false;
+		}
+
+		_names[(int)clip] = entry.Name;
+		return true;
 	}
 
 	/// <summary>Whether the body casts a shadow, is drawn and casts one, or only casts one — a first-person body.</summary>
@@ -337,8 +560,10 @@ public partial class HumanoidRig : Node3D
 			_legsStarted = true;
 		}
 
+		// A stride measured on the mannequin covers less ground on shorter drawn legs.
 		Clip legs = Clips[(int)mix.Legs];
-		_tree.Set(HumanoidBlendTree.Speed(mix.Legs), legs.Rate * BodyAnimator.StrideScale(_meter.Speed, legs.StrideSpeed));
+		_tree.Set(HumanoidBlendTree.Speed(mix.Legs),
+			legs.Rate * BodyAnimator.StrideScale(_meter.Speed, legs.StrideSpeed * _strideRatio));
 
 		// A recoil or a throw that began, if it is still running: a body that fired while
 		// hidden does not recoil when it is next seen.
@@ -398,6 +623,13 @@ public partial class HumanoidRig : Node3D
 		for (int i = 0; i < Clips.Length; i++)
 		{
 			Clip clip = Clips[i];
+
+			// A character's own clip is made when a body first runs with it (HasClip).
+			if (clip.Source != null)
+			{
+				continue;
+			}
+
 			string found = _player.HasAnimation(clip.Name) ? clip.Name
 				: _player.HasAnimation(clip.Name + "_Loop") ? clip.Name + "_Loop"
 				: null;
