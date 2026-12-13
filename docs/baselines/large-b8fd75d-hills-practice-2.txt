@@ -1,0 +1,52 @@
+# docs/LARGE_MAPS.md §8: the standard map with the same build as large-b8fd75d-canyon512-practice-2.txt.
+# MAP=hills LE3_SECONDS=120 ./scripts/level-editor-checks.sh map-practice. The script's output.
+
+[checks] level map check: play
+[checks] PASS play: hills (data): navigation baked: 2348 vertices
+[checks] measured play: hills (data): the longest frame up to the first tick's bake: 3006.4 ms
+[checks] PASS play: hills (data): baked at 40°, LE-D23's walkable
+[checks] PASS play: hills (data): this process plays 'hills', which it was asked to ('hills')
+[checks] PASS play: hills (data): MapHost.tscn's LevelRoot built the world from the session's document
+[checks] PASS play: hills (data): 241 x 241 samples: the walls stand at x 120.0 m and z -120.0 m, the field's edge ±120 m; a round is played in ±115 m
+[checks] PASS play: hills (data): res://Maps/hills.map is in this build: 27299 bytes
+[checks] PASS play: hills (data): its SHA-256 is the catalog's, 6d0aa3ff6ebe3487…
+[checks] PASS play: hills (data): the document the world was built from is the file read again, field by field and sample by sample
+[checks] PASS play: hills (data): player_spawn markers: 4 in the world, 4 in the file
+[checks] PASS play: hills (data): barracks: 1 in the world, 1 in the file
+[checks] PASS play: hills (data): resource nodes: 3 in the world, 3 in the file
+[checks] PASS play: hills (data): weapon lockers: 1 in the world, 1 in the file
+[checks] PASS play: hills (data): vehicle kiosks: 1 in the world, 1 in the file
+[checks] PASS play: hills (data): emplacements: 2 in the world, 2 in the file
+[checks] PASS play: hills (data): ammo cans: 2 in the world, 2 in the file
+[checks] PASS play: hills (data): cover boxes: 18 in the world, 18 in the file
+[checks] PASS play: hills (data): strategist anchors: 1 in the world, 1 in the file
+[checks] PASS play: hills (data): the managers found them: 1 barracks, 3 nodes
+[checks] PASS play: hills (data): every padded object stands on its pad to the bit: the worst is 0.000 mm off
+[checks] PASS play: hills (data): 1000 of 1000 rays straight down met the ground, the worst 0.017 mm from the file's
+[checks] PASS play: hills (data): 2000 rays at a slant, 16-200 m in plan, from over the ground to under it: 0 passed through, 0 met it off the file's
+[checks] PASS play: hills (data): the navigation map has synchronised its 1 region(s): iteration 2
+[checks] measured play: hills (data): the mesh: 1 region(s), 4273 polygons
+[checks] measured play: hills (data): paths a round sends units on, searching at most 4,096 polygons, the engine's default, a unit's on this map: 7 of 7 reach their target; the longest 260 m; the slowest query 0.5 ms
+[checks] PASS play: hills (data): at a unit's search limit on this map, 7 of 7 paths from the spawn line and the barracks reach every node and each other
+[checks] measured play: hills (data): paths a round sends units on, searching at most 8,192 polygons: 7 of 7 reach their target; the longest 260 m; the slowest query 0.5 ms
+[checks] measured play: hills (data): paths a round sends units on, searching at most 16,384 polygons: 7 of 7 reach their target; the longest 260 m; the slowest query 0.5 ms
+[checks] measured play: hills (data): paths a round sends units on, searching without a limit: 7 of 7 reach their target; the longest 260 m; the slowest query 0.6 ms
+[checks] PASS play: hills (data): the round is live (6 on their sides)
+[checks] measured play: hills (data): a tick, frame to frame, over 120 s of ticks (40 s of wall time): n 7200, mean 5.491 ms, p50 5.332, p95 7.852, p99 9.393, max 165.546
+[checks] measured play: hills (data): the play: 1 round(s), phase Live at the end; units produced 14, lost 8, on the field 5.7 on average and 9 at the most; structures built 1, lost 2; re-bakes 1; rejected orders 0; ground deaths 8; nodes taken 5 times
+[checks] PASS play: hills (data): the strategist trained units: 14
+[checks] PASS play: hills (data): 13 navigation agents in the world, 0 of them searching other than 4,096 polygons
+[checks] PASS play: hills (data): a node was taken: 5 times
+[checks] PASS play: hills (data): there was a fight: 8 ground deaths
+[checks] play: 28 of 28 facts hold
+[map] playing Hills (hills, 6d0aa3ff) from res://Maps/hills.map, sha-256 6d0aa3ff6ebe3487e53d4f4488318b2ebe47ada2e27fb3ae568320a4a8450958
+[level] built 'Hills' (Hills (hills, 6d0aa3ff)) in 150 ms: terrain 241 x 241 samples, 225 shapes set in 69.1 ms, -1.53 … 10.57 m, water -5.00 m, over none, not drawn
+[level] built 1 spawn lines of 4 markers, 1 lockers, 1 kiosks, 1 barracks, 3 nodes, 1 anchors, 2 emplacements, 2 ammo cans, 18 cover boxes, 1 scenery, 0 bridge sections on 0 piers, the perimeter; 2 structures for the round to put up
+[match] round live | tickets 50 | points 1000 | baseline 120/min | 20 minutes
+[checks] PASS map-practice: the log has no 'no nodes in group'
+[checks] PASS map-practice: the log has no 'no NavigationRegion3D in group'
+[checks] PASS map-practice: the log has no 'navigation bake produced no geometry'
+[checks] PASS map-practice: the log has no 'is scaled or tilted'
+[checks] PASS map-practice: the log has no 'are addressable on the wire'
+map-practice, hills: exit 0
+exit 0

@@ -1290,6 +1290,11 @@ public partial class Unit : CharacterBody3D, IHumanoidPoseSource
 			// other out of the way with their collision shapes look close enough.
 			AvoidanceEnabled = false,
 		};
+		if (Gdpyr.Level.LevelRoot.PathSearchMaxPolygons is int searched)
+		{
+			_agent.PathSearchMaxPolygons = searched;
+		}
+
 		AddChild(_agent);
 	}
 

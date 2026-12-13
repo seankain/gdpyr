@@ -1,12 +1,14 @@
 # gdpyr — Larger maps: whether a map can be 2 km a side, and a canyon
 
-**Status: measured, not built.** A data map today is 240 m a side (241 × 241 samples at 1 m,
-LEVEL_EDITOR.md LE-D3), and the build refuses any other size. This document answers whether 4 km²
-— 2 km × 2 km — is possible, with every limit the 240 m field sets (file and line, §2), what the
-engine was measured to cost on fields of 240 m, 640 m and 2 km (§3), and what would have to change
-(§6). It also records two things built while answering it: a generator that carves a canyon map
-through the map editor's own commands (§4), bundled as `canyon`, and cover that keeps the ground
-about it, the least-change flag (§5), which the canyon's cover needed.
+**Status: 2 km measured, not built; 512 m built (§8).** A data map is 240 m a side (241 × 241
+samples at 1 m, LEVEL_EDITOR.md LE-D3) or, since §8, 512 m a side (513 × 513), with 500 m × 500 m
+to play in; the build refuses any other size. This document answers whether 4 km² — 2 km × 2 km —
+is possible, with every limit the 240 m field sets (file and line, §2), what the engine was
+measured to cost on fields of 240 m, 640 m and 2 km (§3), and what would have to change (§6). It
+also records three things built while answering it: a generator that carves a canyon map through
+the map editor's own commands (§4), bundled as `canyon`; cover that keeps the ground about it, the
+least-change flag (§5), which the canyon's cover needed; and the 512 m field, the canyon bundled on
+it (§8).
 
 ## 1. The answer
 
@@ -14,7 +16,8 @@ about it, the least-change flag (§5), which the canyon's cover needed.
 
 | Size | Samples | Area | What stands in the way |
 |---|---|---|---|
-| 240 m | 241 × 241 | 0.058 km² | nothing: today's maps |
+| 240 m | 241 × 241 | 0.058 km² | nothing: the standard map |
+| 512 m | 513 × 513 | 0.26 km² (0.25 km² to play in) | nothing since §8, which made it a second size: the extent from the map, and a unit's path search without a limit. The first tick bakes one navigation region for 8.5–9.3 s (§8.3) |
 | 640 m | 641 × 641 | 0.41 km² | the reader and the validator refuse its size (§2.1); the play bounds are constants (§2.3). Its positions fit the wire as it is (±327.67 m), its file fits under 1 MiB. The engine's costs: the collider is 171 MB and 0.6 s to build; one navigation region is 14 s to bake, which a round does on its first tick; 25 tiles are 12 s in all, at most 0.75 s each (§3). |
 | 2 km | 2001 × 2001 | 4.0 km² | all of 640 m's, and: positions do not fit the wire or the file (§2.2); the file is over 1 MiB (§3.1); the collider is 1.5 GB and 5.4–5.6 s to build; the engine refuses to bake one navigation region, 256 tiles take 128 s to bake, and the navigation server 30 s for each pass over the mesh, however it is tiled; a path query at the engine's default search limit gets no further than 687 m (§3.3) |
 
@@ -69,6 +72,10 @@ the demo format and the agent API's version move with it.
 | `Scripts/MapEditor/MapEditorRoot.Roads.cs:57`, `:162`; `RoadPath.cs:217`; `PrefabPlacement.cs:474`–`491`; `MapValidator.cs:322`, `:412` | the editor's and the rules' bounds |
 | `Scripts/Sim/Agent/AgentObservation.cs:254`, `AgentFeaturePlanes.cs:61` | the agent's observation normalises positions to 256 m and its feature planes cover ±128 m: a change to the observation, so trained policies are retrained |
 | `Scripts/Sim/Level/TerrainBrush.cs:33` | a brush is at most 64 m across its radius: a 2 km map by hand is many strokes (§4.3) |
+
+The line numbers in §2 are those before §8. §8 made the reader, the validator and the file's bounds
+of §2.1 take 513 × 513 as well, and replaced every row of this table but the last two with the map's
+own extent (§8.2); the agent's scale and the brush are as they were.
 
 ## 3. What the engine costs
 
@@ -206,12 +213,13 @@ validator; 86 or 87 objects, 72 of them cover; one or two ramps, two side canyon
 buttes. Of the faces over 40° the ground was carved with, the furnished map keeps 67.0–83.9 %
 (§5.1).
 
-The bundled map is seed 6: `gdpyr-map canyon Maps/canyon.map --seed 6 --name Canyon`, 39,137 B,
-SHA-256 `b735204202c106e80e573f49992e71f62721963a33c6224a29f8611c5b01dd7c`. 37 strokes of 3,055
-dabs, 2 ramps, 86 objects of which 72 cover (95 placements refused along the way), 2 side canyons, 3
-buttes; 10,268 faces over 40° carved, 8,612 furnished (83.9 %).
-`BundledMapTests.TheCanyonIsTheCanyonGeneratorsSeedSix` makes it again byte for byte; its catalog id
-is `canyon` (`Scripts/Core/MapCatalog.cs`).
+Seed 6 on this field, `gdpyr-map canyon Maps/canyon.map --seed 6 --name Canyon`, 39,137 B,
+SHA-256 `b735204202c106e80e573f49992e71f62721963a33c6224a29f8611c5b01dd7c`, was the bundled map
+until §8: 37 strokes of 3,055 dabs, 2 ramps, 86 objects of which 72 cover (95 placements refused
+along the way), 2 side canyons, 3 buttes; 10,268 faces over 40° carved, 8,612 furnished (83.9 %).
+The generator still makes it byte for byte
+(`CanyonGeneratorTests.TheStandardCanyon_IsByteForByteWhatItWasBeforeTheLargeField`). The bundled
+`canyon` is now seed 6 on the 512 m field (§8.5).
 
 ![The canyon, seed 6: shaded relief, cliffs over 40° in red, objects marked](baselines/large-canyon-seed6.png)
 
@@ -220,8 +228,8 @@ is `canyon` (`Scripts/Core/MapCatalog.cs`).
 `gdpyr-map canyon-terrain <file> --seed N --samples N` carves the ground alone on any odd size from
 81 to 4097, the network scaled to the field (the meander wider; side canyons, exits, pillars and
 buttes as many to the square metre), and writes the heights as raw little-endian int16. It places
-nothing: a round's pieces are held to ±115 m (§2.3). Seed 6, one process each, the tool built Release,
-on the machine of §3 (`docs/baselines/large-*-generator.txt`):
+nothing: a round's pieces are held to ±115 m (§2.3), ±250 m on the 512 m field (§8). Seed 6, one
+process each, the tool built Release, on the machine of §3 (`docs/baselines/large-*-generator.txt`):
 
 | Field | Strokes | Dabs | Ramps | Side canyons | Buttes | Carving | Peak RSS | Faces over 40° |
 |---|---|---|---|---|---|---|---|---|
@@ -235,6 +243,7 @@ with a brush no wider than 64 m in radius.
 
 ### 4.4 Played
 
+The 240 m canyon, before §8 replaced it with the 512 m one (played in §8.3):
 `MAP=canyon LE3_SECONDS=300 ./scripts/level-editor-checks.sh map-practice` at `3e283e9`: 24 of 24
 facts hold (`docs/baselines/large-3e283e9-canyon-practice.txt`). The navigation mesh bakes at 40° with
 6,538 vertices (hills: 2,348), the longest frame up to it 2,006 ms; every count in the world is the
@@ -294,7 +303,9 @@ started here.
    Let the reader and the validator take any odd size whose cells divide by 16, and replace every
    constant of §2.3 with the document's extent: the walls, the flight and drone bounds, the minimap,
    the editor's clamps, the bake's box. With step 4 this alone gives 640 m (0.41 km²), whose
-   positions fit the wire and whose file fits under 1 MiB.
+   positions fit the wire and whose file fits under 1 MiB. **Done for one more size, 513 samples
+   (§8):** every constant but the agent's reads the map's extent, and a unit searches the whole mesh
+   on that size; the reader takes 241 and 513 only.
 2. **The file, version 2.** Object and road points wider than int16 centimetres; `MaxFileBytes` raised
    to what a 2 km map needs — the 2 km canyon is 1,704,834 B, and a rougher ground compresses worse
    (the 240 m canyon's heights are 32 % of raw, the 2 km canyon's 21 %; at 32 % a 2 km field is
@@ -319,14 +330,172 @@ started here.
 
 | What | Command | Where its output is |
 |---|---|---|
-| The canyon, a seed | `dotnet run --project tools/Gdpyr.MapTool -- canyon Maps/canyon.map --seed 6 --name Canyon` | the bundled map's numbers, §4.2 |
+| The bundled canyon | `dotnet run --project tools/Gdpyr.MapTool -- canyon Maps/canyon.map --seed 6 --name Canyon --samples 513` | §8.5; `docs/baselines/large-b8fd75d-generator513.txt` |
+| The 240 m canyon, a seed | `dotnet run --project tools/Gdpyr.MapTool -- canyon canyon-241.map --seed 6 --name Canyon` | §4.2 |
 | The ground alone, any size | `dotnet run --project tools/Gdpyr.MapTool -- canyon-terrain ground.i16 --seed 6 --samples 2001` | §4.3 |
 | The engine at 240 m, 640 m, 2 km | `GODOT=<godot> ./scripts/large-map-checks.sh` | §3; `docs/baselines/large-*-engine-*.txt` |
-| The canyon played | `GODOT=<godot> MAP=canyon LE3_SECONDS=300 ./scripts/level-editor-checks.sh map-practice` | §4.4; `docs/baselines/large-3e283e9-canyon-practice.txt` |
-| The rules | `dotnet test Tests/` (`CanyonGeneratorTests`, `LeastChangeCoverTests`, `BundledMapTests`) | — |
+| The engine at 512 m | `GODOT=<godot> SIZES=513 ./scripts/large-map-checks.sh` | §8.3; `docs/baselines/large-b8fd75d-engine-7.txt` |
+| The canyon played | `GODOT=<godot> MAP=canyon LE3_SECONDS=300 ./scripts/level-editor-checks.sh map-practice` | §8.3; `docs/baselines/large-b8fd75d-canyon512-practice-*.txt` (the 240 m canyon, §4.4: `large-3e283e9-canyon-practice.txt`) |
+| The canyon from a server, to a client | `GODOT=<godot> MAP=canyon LE3_SECONDS=120 ./scripts/level-editor-checks.sh map-server` | §8.3; `docs/baselines/large-b8fd75d-canyon512-server.txt` |
+| The rules | `dotnet test Tests/` (`LargeMapTests`, `CanyonGeneratorTests`, `LeastChangeCoverTests`, `BundledMapTests`) | — |
 
 `scripts/large-map-checks.sh` runs `tools/EngineChecks/LargeMapChecks.cs` as the main scene of a
 copy of the tree; its header lists its settings (`SIZES`, `BAKES_<size>`, `TILE`, `DRAW`, `COLLIDER`,
 `IMPORT`, `KEEP`). Once, a 240 m process reported all its facts and then aborted in the engine's C#
 teardown as it quit (exit 134, `docs/baselines/large-*-engine-4.txt`); the script counts that as a
 failure. The other runs at that size exited 0.
+
+## 8. The large map: 512 m, 500 m × 500 m to play in
+
+Asked: whether 500 × 500 m (0.25 km²) is possible without significant change, and the canyon at
+that size. A field of exactly 500 m is 501 samples, which `TerrainNode` cannot build: it cuts the
+collider into chunks of 16 cells, and 500 does not divide by 16. The next size that does is 513
+samples, 512 m (32 chunks a side). So the large map is 513 × 513: walls at ±256 m, and a round's
+pieces, flight and drones held to ±250 m, a square 500 m × 500 m.
+
+### 8.1 The answer
+
+**Yes, with a moderate change and none to the wire or the file's format.** Positions on the
+512 m field (±256 m) fit int16 centimetres (±327.67 m, §2.2); the largest a 513-sample file may be,
+561,944 B, is under the 1 MiB every reader holds a file to; a 241-sample map keeps every bound it
+had. What it took is §6 step 1 for one more size — every bound of §2.3 but the agent's read from
+the map — and one change §3.3 predicted: a unit's path search without the engine's 4,096-polygon
+limit on the large map (§8.4). The cost is the navigation bake: one region, on the first tick,
+8.5–9.3 s with no tick run, against 2.0 s for the 240 m canyon and 3.0–3.3 s for `hills` (§8.3).
+
+The reader takes two sizes, 241 and 513, and refuses every other, so every map that loads is one of
+the two that were measured. A build before §8 refuses a 513-sample map's `TERR`, as it refused
+every size but 241; a client on such a build refuses the map and drops the link, saying why
+(LEVEL_EDITOR.md §9.3).
+
+### 8.2 What changed
+
+`Scripts/`: 22 files, 256 lines added and 90 removed against `f7ad890`, much of it comments.
+
+| Where | What |
+|---|---|
+| `Scripts/Sim/Level/MapLimits.cs` | `LargeTerrainSamples = 513`; `IsTerrainSize` (241 or 513); `FieldHalf(samples)` and `PlayHalf(samples)`: 256 m and 250 m for 513, 120 m and 115 m for every other |
+| `Scripts/Sim/Level/MapFile.cs` | the reader takes a `TERR` of either size; `MaxRawHeightBytes` 526,338 B (513² × 2), `MaxTerrainBytes` 526,531 B and `MaxMapBytes` 561,944 B derived from it. The format and its version are unchanged |
+| `MapValidator.cs`, `PrefabPlacement.cs`, `RoadPath.cs`, `BridgeRules.cs`, `MapEditSession.cs` | every bound from the document's field: on the large map a round's piece stands within ±250 m, and footprints, roads and bridges within the walls, ±256 m |
+| `Scripts/Sim/PlayField.cs` (new) | the round's play square, `HalfMeters`: `LevelRoot` sets it from the map on load and resets it to 115 m on exit. `Cargo.InField`, `CrewField`, drones (`CombatManager.Drones.cs`) and flight destinations (`UnitManager.Flight.cs`) read it in place of the constant |
+| `LevelRoot.cs`, `LevelBuilder.cs`, `UnitManager.cs`, `Minimap.cs`, `StrategistController.cs` | `LevelRoot.FieldHalfMeters`; the walls at it; the bake's box at it plus 1 m; the minimap's extent from it |
+| `MapEditorRoot.Roads.cs`, `MapEditorRoot.Deep.cs` | the editor's road clamps and its deep check's bake from the document |
+| `LevelRoot.PathSearchMaxPolygonsFor`, `Unit.cs`, `BotPilot.cs`, `MapEditorRoot.Deep.cs` | on a 513-sample map a unit's and a ground bot's `NavigationAgent3D` and the editor's deep check search without a limit (`PathSearchMaxPolygons = 0`, which the engine reads as none); on a 241-sample map the engine's default, 4,096, as before (§8.4) |
+| `tools/Gdpyr.MapTool/CanyonGenerator.cs`, `Program.cs` | `canyon --samples 513` (§8.5) |
+| `Scripts/Core/MapCatalog.cs`, `Maps/canyon.map` | the bundled `canyon` is the 513-sample one |
+
+The rules are held by `LargeMapTests` (the sizes and squares, a 513 map's round trip, the limits
+against ground that does not compress, the validator, placement and road bounds per map, `PlayField`),
+and by additions to `MapFileTests`, `MapTransferTests`, `CanyonGeneratorTests` and
+`BundledMapTests`: 5,438 tests pass. `tools/EngineChecks/LevelMapChecks.cs` adds three facts to a
+played data map: the walls stand at the map's ±`FieldHalf` and `PlayField` is its `PlayHalf`; every
+path a round sends units on — the spawn line and the barracks' door to every node and to each other
+— reaches its target at a unit's search limit on that map; and every `NavigationAgent3D` in the world
+searches at that limit. Its rays are cast over the whole field.
+
+### 8.3 What it costs
+
+The canyon played, `MAP=canyon LE3_SECONDS=300 ./scripts/level-editor-checks.sh map-practice`: 300 s
+of a bot round in one process (`docs/baselines/large-b8fd75d-canyon512-practice-1.txt`, before the
+path facts and the search limit; `-practice-2.txt`, after). Beside it, the 240 m canyon of §4.4 and
+`hills` with the same build as run 2 (`large-b8fd75d-hills-practice-2.txt`, 120 s).
+
+| | 240 m canyon (§4.4) | `hills`, 240 m | 512 m canyon, run 1 | 512 m canyon, run 2 |
+|---|---|---|---|---|
+| Facts | 24 of 24 | 28 of 28 | 25 of 25 | 28 of 28 |
+| File; chunks of 1,024 B; sent at one a tick | 39,137 B; 39; 0.7 s | 27,299 B; 27; 0.5 s | 161,435 B; 158; 2.6 s | the same |
+| World built; of it, the collider's 1,024 or 225 shapes | not recorded | 150 ms; 69 ms | 422 ms; 354 ms | 373 ms; 316 ms |
+| Navigation mesh | 6,538 vertices | 2,348 vertices, 4,273 polygons | 17,590 vertices | 17,590 vertices, 27,385 polygons |
+| The longest frame up to the first tick's bake | 2,006 ms | 3,006 ms | 8,486 ms | 8,925 ms |
+| Re-bakes around structures, in all; on the tick | 968 ms; 8.9 ms | not recorded | 6,794 and 7,072 ms; 29.3 and 36.7 ms | 6,494 and 7,429 ms; 32.5 and 33.2 ms |
+| A tick: mean, p95, p99, max | 7.07, 9.30, 12.35, 151 ms | 5.49, 7.85, 9.39, 166 ms | 8.88, 16.97, 22.44, 245 ms | 8.86, 15.65, 21.11, 266 ms |
+| Units trained; on the field, mean and most | 20; 9.2, 12 | 14; 5.7, 9 | 58; 22.8, 53 | 55; 20.9, 48 |
+| Nodes taken; ground deaths | 2; 23 | 5; 8 | 5; 24 | 5; 25 |
+
+- **The first tick.** The round bakes one region over the whole field on the main thread (§3.3), so
+  no tick runs for 8.5–9.3 s at round start. The engine check of the ground alone (seed 6, 513
+  samples, `docs/baselines/large-b8fd75d-engine-7.txt`) puts 8.09 s of that in the bake (13,498
+  vertices, 20,648 polygons, peak RSS 784 MB); 16 tiles of 128 m took 7.59 s in all and at most
+  0.81 s each, and answered all 200 of its seeded paths as the one region did. §6 step 4, tiles on a
+  thread at round start, would remove the stall; it is not done here.
+- **Re-bakes** run off the main thread, 6.5–7.8 s, against 1.0 s at 240 m: for that long after a
+  structure is finished or knocked down, paths do not know of it. 29–39 ms of each is on the tick.
+- **The tick.** The 512 m rounds' tick is slower at p95 and p99 (15.7–17.0 and 21.1–22.4 ms, against
+  9.3 and 12.3 ms), with 2.3–2.5 times as many units on the field: the strategist trained 55–58
+  units, against 20. These runs do not separate the field's size from the unit count. Run 2,
+  searching without a limit, had a mean, p95 and p99 no higher than run 1's at 4,096; its longest
+  tick was 266 ms against 245.
+- **The collider** (engine check): 1,024 shapes, 524,288 triangles, built in 544 ms with the
+  meshes, 173 MB of RSS for the ground; rays cost 13.1 µs down and 17.8 µs level, as on the other
+  sizes of §3.2. The meshes a client draws are 1,024 chunks; nothing here has a GPU to measure them on.
+- **A server in real time** (`map-server`, 120 s, `docs/baselines/large-b8fd75d-canyon512-server.txt`):
+  28 of 28 facts on the server, and 21 of 21 on a client that joined and checked the world it built
+  from its own copy of the map — the walls, every count, every pad, 1,000 rays down and 1,000 slanted.
+  The server's longest frame up to the bake was 9,324 ms; after it the tick held 60 Hz, a mean of
+  16.68 ms frame to frame, p99 20.65 ms, the longest 300 ms (`hills`, `le8-f81e7ef-map-server.txt`:
+  3,339 ms; 16.67, 20.17 and 66 ms). Re-bakes took 7,783 and 7,284 ms, 32.7 and 39.4 ms of each on
+  the tick.
+- **The file** of the bundled map is 161,435 B: 2.6 s to send to a client that lacks it, at
+  MapTransfer's one 1,024 B chunk a tick. The largest a 513-sample map may be, 561,944 B, is 549
+  chunks, 9.15 s (NETCODE.md §12.4, `MapTransferTests`).
+
+### 8.4 Paths and the search limit
+
+The round's paths on the 512 m canyon — the spawn line and 3 m out of the barracks' door, to every
+node and to each other, 11 paths — asked of the round's own navigation map once it has synchronised,
+at four search limits (run 2; `LevelMapChecks.Paths`):
+
+| Search limit | 512 m canyon: reached | The longest path | The slowest query | `hills`: reached |
+|---|---|---|---|---|
+| 4,096 polygons, the engine's default | 5 of 11 | 392 m | 5.1 ms | 7 of 7, 260 m |
+| 8,192 | 7 of 11 | 499 m | 8.8 ms | 7 of 7 |
+| 16,384 | 11 of 11 | 593 m | 7.3 ms | 7 of 7 |
+| none | 11 of 11 | 593 m | 6.7 ms | 7 of 7, 0.6 ms the slowest |
+
+At the default 6 of the 11 end short of their target — the spawn line to nodes 1, 2 and 4, the
+barracks to nodes 3 and 5, and the barracks to the spawn line — as §3.3 found for long paths at
+640 m and 2 km: a unit sent along one stops short. The mesh is 27,385 polygons; a search to
+the far side of it passes more than 4,096. On a 513-sample map a unit's, a bot's and the editor's
+searches have no limit; on a 241-sample map they keep the default, under which every path of
+`hills` is reached. The engine check holds both: 11 of 11 paths reached at a unit's limit on the
+canyon, 7 of 7 on `hills`; 53 agents searching without a limit on the canyon, 13 at 4,096 on `hills`.
+The real-time server of §8.3 found the same counts at each limit, its slowest queries 6.4–9.1 ms.
+
+### 8.5 The canyon at 512 m
+
+`gdpyr-map canyon <file> --seed N --name TEXT --samples 513` makes the same canyon on the large
+field, its network scaled by 256 / 120: the meander and its constraints, the side canyons, the
+exits, the buttes, the base at (−166.4, 187.7) and the barracks at (192, −192). The base's pieces
+keep their offsets from it. On this field it adds a ramp out every 130 m beyond the two by the basin,
+on alternating walls; two nodes more on the plateau, each at least 120 m from every other node, five
+in all; and up to 96 cover, at most 44 of them on the canyons' floors — 96 is the most a map may
+hold. Without `--samples` it makes the 240 m canyon byte for byte as before (§4.2).
+
+Seeds 1 to 12 (`docs/baselines/large-b8fd75d-generator513.txt`): every one 0 errors and 0 warnings;
+112 or 113 objects of which 96 cover; 5 nodes, 4 ramps, 5 side canyons and 13 buttes; 147,581 to
+161,435 B; 0.75–1.06 s a process. Of the faces over 40° carved, the furnished map keeps 87.4–92.0 %.
+
+The bundled map is seed 6: `gdpyr-map canyon Maps/canyon.map --seed 6 --name Canyon --samples 513`,
+161,435 B, SHA-256 `d4d979684be690f50756e435de85c97c897fb82e015b27c1629ca820e0b92b4e`. 82 strokes
+of 9,243 dabs, 4 ramps, 113 objects of which 96 cover (70 placements refused along the way), 5
+nodes, 5 side canyons, 13 buttes; 34,560 faces over 40° carved, 30,218 furnished (87.4 %).
+`BundledMapTests.TheCanyonIsTheCanyonGeneratorsSeedSix_OnTheLargeField` makes it again byte for
+byte; `CanyonGeneratorTests.OnTheLargeField_ItIsTheSameCanyon…` holds its shape (the floor, at
+least four side canyons and three ramps, the sites, five nodes 50 m apart or more, pieces beyond
+±115 m and within ±250 m, the cover flagged, two thirds of the steep faces kept).
+
+![The canyon on the 512 m field, seed 6: shaded relief, cliffs over 40° in red, objects marked](baselines/large-canyon512-seed6.png)
+
+### 8.6 What is left
+
+- **The first tick's bake**, 8.5–9.3 s with no tick after the map is loaded (§8.3). §6 step 4.
+- **Re-bakes**, 6.5–7.8 s during which paths ignore a new or fallen structure.
+- **The agent API.** Positions are divided by 256 m (`AgentObservation.PositionScaleMeters`), which
+  holds ±250 m; the feature planes cover ±128 m (`AgentFeaturePlanes.HalfExtentMeters`), so a body
+  outside the middle 256 m of the large field is off the grid. Changing that is a change to the
+  observation, and trained policies are retrained (§2.3).
+- **The game at that scale**: speeds, ticket rates, the time to cross 500 m on foot. The bot rounds
+  above took five nodes and fought; nothing here judges how a round plays.
+- **The client's drawing** of 1,024 chunks, which needs a GPU to measure.
+- **Other sizes.** A 641-sample field would take the same code with one more size and the costs of
+  §3 (14 s for one region); none is allowed.

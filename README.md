@@ -136,7 +136,8 @@ dedicated-server authoritative.
   hold, where they live, how to check one and how to bundle one with the build
 - [`docs/LARGE_MAPS.md`](docs/LARGE_MAPS.md) — whether a map can be 2 km a side (4 km²): every
   limit the 240 m field sets, with its file and line, what the engine was measured to cost at 640 m
-  and 2 km, and what would have to change; the canyon generator, which carves a map through the
+  and 2 km, and what would have to change; the large map, 512 m between its walls and 500 m × 500 m
+  to play in, which the build now takes; the canyon generator, which carves a map through the
   editor's own commands, and cover that keeps the ground about it (`K`)
 - [`docs/LEVEL_EDITOR.md`](docs/LEVEL_EDITOR.md) — a level editor in the game, and maps as data;
   LE0–LE9, all built: terrain raised and lowered with brushes that set its grade and textured by

@@ -293,7 +293,7 @@ new map with a new hash, and the same bytes under two names are one map.
 |---|---|
 | The map editor | **Map editor** on the main menu, or `godot --path . -- --edit [name]`: terrain brushes, prefabs, roads and bridges, undo, save and autosave, **Validate**, **Deep** and **Test** ([`LEVEL_EDITOR.md`](LEVEL_EDITOR.md) §8; the keys are in the [README](../README.md)) |
 | The generator | `dotnet run --project tools/Gdpyr.MapTool -- generate <file> --seed N --name TEXT`: rolling hills with a round's pieces levelled into them. It made the bundled `hills`, and the maps the fetch and upload checks play |
-| The canyon generator | `dotnet run --project tools/Gdpyr.MapTool -- canyon <file> --seed N --name TEXT`: a canyon carved by the map editor's own brush, ramp and placement commands, with cover scattered over its floor and rim ([`LARGE_MAPS.md`](LARGE_MAPS.md) §4). It made the bundled `canyon` |
+| The canyon generator | `dotnet run --project tools/Gdpyr.MapTool -- canyon <file> --seed N --name TEXT [--samples 241\|513]`: a canyon carved by the map editor's own brush, ramp and placement commands, with cover scattered over its floor and rim ([`LARGE_MAPS.md`](LARGE_MAPS.md) §4), on the standard field or the large one (§8). It made the bundled `canyon`, a large map |
 | A server | a map a client fetched is kept in its cache; a map clients upload to a dedicated server started with `--map-upload-token` is kept in the server's ([`LEVEL_EDITOR.md`](LEVEL_EDITOR.md) §9.5) |
 
 ### 6.2 Where it lives

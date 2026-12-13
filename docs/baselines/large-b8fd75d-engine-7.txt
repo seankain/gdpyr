@@ -1,0 +1,22 @@
+# docs/LARGE_MAPS.md §8.3. Tree at b8fd75d with the uncommitted changes of large-b8fd75d-canyon512-practice-2.txt: .NET SDK 8.0.134, Godot 4.6.stable.mono.official.89cea1439, four cores of a cloud VM, 16 GB. Nothing else ran beside it.
+# GODOT=<godot> SIZES=513 ./scripts/large-map-checks.sh  (SEED 6, TILE 128, DRAW 1, trimesh; BAKES single,tiles)
+
+canyon-513.i16: 513 × 513 samples, 526,338 bytes raw; carved in 0.5 s by 76 strokes of 8,871 dabs and 1 ramps
+ground -14.00 … 19.86 m; steepest face 84.4°; 7.57 % of faces over 40°; 5 side canyons, 1 exits, 13 buttes
+as a map file: 158,074 bytes (30.0 % of raw), 155 chunks, 2.6 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 512 m: field 513 x 513 samples, 262,144 cells, 524,288 triangles; RSS 279 MB before
+[large] measured 512 m: trimesh collider, 1,024 shapes and meshes: built in 544 ms, entered in 5 ms; RSS 453 MB, 173 MB for the ground
+[large] PASS 512 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 512 m: rays: 13.1 µs straight down, 17.8 µs 300 m level a body high (61 % stopped)
+[large] PASS 512 m: one region: source 64 ms, bake 8092 ms; 13,498 vertices, 20,648 polygons; RSS 515 → 565 MB, peak 784 MB
+[large] measured 512 m: one region: the map synced in 17 frames, 107 ms: the first iteration ended at 3 ms, the next, all of it after the regions were in, took 104 ms
+[large] measured 512 m: one region, searching at most 4,096 polygons: 82 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 568 m; 2.27 ms a query on average, 5.1 ms the slowest
+[large] measured 512 m: one region, searching without a limit: 89 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 780 m; 3.45 ms a query on average, 11.1 ms the slowest
+[large] PASS 512 m: 16 tiles of 128 m: source 84 ms, bake 7589 ms in all, slowest tile 807 ms; 14,042 vertices, 21,035 polygons; 0 empty; RSS 589 → 671 MB, peak 784 MB
+[large] measured 512 m: 16 tiles: the map synced in 32 frames, 394 ms: the first iteration ended at 131 ms, the next, all of it after the regions were in, took 262 ms
+[large] measured 512 m: 16 tiles, searching at most 4,096 polygons: 82 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 585 m; 2.37 ms a query on average, 4.5 ms the slowest
+[large] measured 512 m: 16 tiles, searching at most 4,096 polygons: 0 of 200 pairs answered otherwise than by one region
+[large] measured 512 m: 16 tiles, searching without a limit: 89 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 775 m; 3.40 ms a query on average, 9.4 ms the slowest
+[large] measured 512 m: 16 tiles, searching without a limit: 0 of 200 pairs answered otherwise than by one region
+[large] done: 0 facts failed
+exit 0

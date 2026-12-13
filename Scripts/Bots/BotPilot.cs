@@ -1514,8 +1514,19 @@ public sealed partial class BotPilot
 		return agent;
 	}
 
-	/// <summary>A ground bot's navigation agent, not yet in the tree.</summary>
-	public static NavigationAgent3D NewNavigationAgent() => new()
+	/// <summary>A ground bot's navigation agent, not yet in the tree: on a large map searching the whole mesh (docs/LARGE_MAPS.md §8).</summary>
+	public static NavigationAgent3D NewNavigationAgent()
+	{
+		NavigationAgent3D agent = NewAgent();
+		if (Gdpyr.Level.LevelRoot.PathSearchMaxPolygons is int searched)
+		{
+			agent.PathSearchMaxPolygons = searched;
+		}
+
+		return agent;
+	}
+
+	private static NavigationAgent3D NewAgent() => new()
 	{
 		Name = "BotNavigationAgent",
 		Radius = 0.5f,

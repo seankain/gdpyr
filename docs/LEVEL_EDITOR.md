@@ -274,7 +274,7 @@ was written; a class reference quoted here is the XML that site is generated fro
 |---|---|---|
 | LE-D1 | **A map made here is a data file, not a scene.** One binary file, `.map`, magic `GDPYRMAP`, that one fixed scene (`Scenes/Maps/MapHost.tscn`) builds the world from. Scene maps and `MapCatalog` stay as they are. | A scene cannot be sent to a peer. It is an object graph that can carry scripts, and the engine's own warning for objects taken off the wire is that they "can contain code which gets executed" (§3). Bytes with no object in them can be hashed, bounded and refused. |
 | LE-D2 | **The editor is in the game**: a button on the main menu and `--edit`. The Godot editor stays the way to make a scene map. | Asked 4: a map has to be made, saved and passed on by somebody running an export, and the server has no editor. One load path — file to world — for the editor, a client and a server. |
-| LE-D3 | **Terrain is a heightfield of 241 × 241 samples, 1 m apart, over the 240 m field. A sample is an `int16` in 1/256 m.** The file carries its dimensions and spacing; this plan builds only this size. | 240 m and ±120 m are the field the code assumes (§2). 1 m is the one spacing a heightmap takes without scaling (§3), and the spacing LE0 measured the collider, the bake and a tick at (§10). Every `int16`/256 is exact as a `float` (§10), so every peer builds the same collider. 116,162 B raw. |
+| LE-D3 | **Terrain is a heightfield of 241 × 241 samples, 1 m apart, over the 240 m field. A sample is an `int16` in 1/256 m.** The file carries its dimensions and spacing; this plan builds only this size. [`LARGE_MAPS.md`](LARGE_MAPS.md) §8 adds one other, 513 × 513: a 512 m field. | 240 m and ±120 m are the field the code assumes (§2). 1 m is the one spacing a heightmap takes without scaling (§3), and the spacing LE0 measured the collider, the bake and a tick at (§10). Every `int16`/256 is exact as a `float` (§10), so every peer builds the same collider. 116,162 B raw. |
 | LE-D4 | **Heights are held to −16 m … +64 m**, by the brushes and by the validator. | Inside every absolute constant in §2 with no change to any: the kill plane (−50), the drone's floor (−20) and ceiling (120), the agent's rays (80 down to −40). |
 | LE-D5 | **The collider is the heightfield's triangles as `ConcavePolygonShape3D`s, one for each 16 × 16 cells: 225 of them on one body, on layer 1, in group `navmesh`.** A cell's two triangles are the ones a heightmap would make of it (§3). The mesh drawn uses the same triangles. *Changed by LE0 to the fallback this row was written with.* | Every consumer already asks layer 1, and the bake parses these shapes into the triangles it made of a heightmap, to the same mesh (§10): no consumer learns a new source of truth. One `HeightMapShape3D` was the first choice. LE0 found the defect its fallback was held for, in the shape's ray walk: of 10,000 rays 16 m or longer in plan, each from over the ground to under it, 36 passed through it over level ground and 29 over hills (§3, §10); none passed through the triangle meshes. Rounds, sight lines and the fog are such rays. The heightmap is cheaper to update — 0.2 ms for the whole field, against 0.2–0.3 ms a chunk and 37–48 ms for all 225 — and dearer to tick, by 2–4 ms with a round of bots on it. Both hand the same face test to the same solver (§3), and LE0 measured a body the same on both (§7.4). |
 | LE-D6 | **Two families of brush.** *Sculpt* adds or removes height under a falloff: radius, rate and core. *Grade-locked* raises or lowers a cone of a set grade. With them, smooth, level and ramp. Named presets are starting points. | Asked 1. Sculpt is what sculpting feels like, and its grade follows from its settings (§6.2). Grade-locked is the one that can promise a grade, which is what "walkable" and "a wall" need. |
@@ -857,8 +857,9 @@ ROAD  count (u8), then for each: style (u8) · width (u8, dm) · grade limit (u8
 than this build's, a length past the end of the file or past its limit, a height outside LE-D4, or
 a heights stream that inflates to anything but width × depth × 2 bytes is a refusal with its
 reason, and nothing is kept. `MapLimits`: 1 MiB a file; 512 objects of 8 parameters; 32 roads of
-64 points; this plan's reader takes 241 × 241 at 1,000 mm and refuses the rest. Inside those a 1 m
-map's file is at most 151,643 B (§10). `MapFileTests` holds the truncated, spliced, oversized and
+64 points; this plan's reader takes 241 × 241 at 1,000 mm — or 513 × 513, a large map
+([`LARGE_MAPS.md`](LARGE_MAPS.md) §8) — and refuses the rest. Inside those a 1 m map's file is at
+most 151,643 B (§10), a large one's 561,944 B. `MapFileTests` holds the truncated, spliced, oversized and
 hostile cases, as `DemoCodecTests` does.
 
 A map's hash is the SHA-256 of its file. A file is not re-encoded to be hashed, sent or cached
@@ -869,7 +870,8 @@ on what inflates, and the format §10's sizes were measured in: a new map's heig
 C# as from Python. The six band numbers are, in order, the slope's gain, the slope that costs
 nothing, the sand's, mud's and grass's tops and the blend. A file has its four chunks, so its chunk
 count is 4; nothing may follow the last, and nothing may be left in a chunk once it is read. Each
-chunk's limit is §10's largest — META 424 B, TERR 116,230, OBJS 26,626, ROAD 8,321 — and is checked
+chunk's limit is §10's largest — META 424 B, TERR 526,531 (a large map's; a 241-sample map's at most
+116,230), OBJS 26,626, ROAD 8,321 — and is checked
 before anything is allocated. Text is UTF-8 with no control character, but for a line break in a
 description; a parameter given twice is refused. What a map *means* — a count, a place, a pad, a
 number in its range — is the validator's: the reader takes a prefab id past the catalog, a road 5 m
@@ -1392,8 +1394,8 @@ when it is selected — from the host panel, as a client told its server's map, 
 map that does not play is said so before the port is opened or the scene is changed. `MapNames` is
 the one parser of a name and of a reference (§9.5). The bundled maps are `hills`,
 `res://Maps/hills.map`: `gdpyr-map generate --seed 3 --name Hills`, 27,299 B, SHA-256
-`6d0aa3ff…`; and `canyon`, `res://Maps/canyon.map`: `gdpyr-map canyon --seed 6 --name Canyon`,
-39,137 B, `b7352042…` ([`LARGE_MAPS.md`](LARGE_MAPS.md) §4). `BundledMapTests` makes each again from its
+`6d0aa3ff…`; and `canyon`, `res://Maps/canyon.map`, a large map: `gdpyr-map canyon --seed 6 --name
+Canyon --samples 513`, 161,435 B, `d4d97968…` ([`LARGE_MAPS.md`](LARGE_MAPS.md) §4, §8). `BundledMapTests` makes each again from its
 generator byte for byte. The preset's
 `include_filter` is `*.map`, and a `.map` is binary to git (`.gitattributes`).
 
@@ -1606,8 +1608,9 @@ do better; the bound that matters is the raw size.
 **Sending one**, at a chunk a tick: the heights stored raw are 114 chunks and 1.89 s; the largest
 above, 87 and 1.44 s; a new map, one chunk. The largest file a 1 m map can be, with deflate's
 bound on what it cannot shrink and every limit of §6.8 reached: 10 + 32 + 424 (`META`) + 116,230
-(`TERR`) + 26,626 (`OBJS`) + 8,321 (`ROAD`) = 151,643 B, 149 chunks, 2.47 s. A file at the 1 MiB
-limit is 17.1 s.
+(`TERR`) + 26,626 (`OBJS`) + 8,321 (`ROAD`) = 151,643 B, 149 chunks, 2.47 s. A large map
+([`LARGE_MAPS.md`](LARGE_MAPS.md) §8), 513 × 513: `TERR` at most 526,531 B and the file 561,944 B,
+549 chunks, 9.15 s. A file at the 1 MiB limit is 17.1 s.
 
 **LE2's files**, written by `MapFile` and measured by `gdpyr-map` (`docs/baselines/le2-ceaaec9-maptool.txt`).
 `MapFileTests` holds the chunk limits above as `MapFile`'s constants, and a file at every limit at

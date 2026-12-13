@@ -1692,6 +1692,7 @@ shorter one is a fatal start-up error, and a long random one is the defence (LEV
 
 A fetching peer is sent 61,440 B/s — a chunk a tick — over §7's 21 KB/s, before it is on the
 field: 0.45 s for a 27 KB map, 2.5 s for the largest file a map of this field can be (151,643 B,
-LEVEL_EDITOR §10), and 17.1 s for the reader's limit of 1 MiB. Four chunks a tick go out in all,
+LEVEL_EDITOR §10), 9.1 s for the largest a large map can be (561,944 B, LARGE_MAPS §8) — the
+bundled canyon, 161,435 B, is 2.6 s — and 17.1 s for the reader's limit of 1 MiB. Four chunks a tick go out in all,
 245,760 B/s: more than four peers fetching share them in turn, and six are each sent a chunk every
 tick and a half.
