@@ -3,7 +3,7 @@
 **Status: built, LE0–LE9.** The game has a level editor — **Map editor** on the main menu, or
 `--edit` — with a terrain tool, a prefab tool, and road and bridge tools; undo, save and autosave;
 validate, the deep check and test. A map it makes is a `.map` file: played from its file (`--map`,
-`--practice`, one bundled map), listed in the host panel, fetched by a client from the server it
+`--practice`, two bundled maps), listed in the host panel, fetched by a client from the server it
 joins and kept in its cache, named in a demo and in the agent's `welcome`, and given to a dedicated
 server — by `scripts/deploy-map.sh` and `maps/active`, or by the editor's **Publish** to one started
 with `--map-upload-token` — which plays its round out and is started again on it. MAPS.md, LAN.md,
@@ -281,7 +281,7 @@ was written; a class reference quoted here is the XML that site is generated fro
 | LE-D7 | **Texture is computed, never painted**: a band from height above the water and slope, by one formula that only moves forward through water, sand, mud, grass, stone as either rises. | Asked 1. Nothing to store, and nothing to go stale when the ground under it is edited. |
 | LE-D8 | **Water is a level, a look, and a floor for the navigation bake**: units do not path where the bed is more than 1 m under the water. Bodies, vehicles and rounds are not affected by it. | A river has to stop something for a bridge to matter, and the bake's box does that in one property (§3). Wading, drowning and fording are rules of their own (§14). **Flag if a player hidden under water is not acceptable for a first cut.** |
 | LE-D9 | **A prefab is a catalog entry with an authored footprint, placed upright: a point and a yaw.** Three kinds: scenery, the pieces a round needs (MAPS.md §3), and strategist structures that stand when a round starts. | `StructurePose` is a point and a yaw (§2). A stripped server has no mesh to measure, so a footprint is data. A map without spawns, a locker, a barracks and a node is not a map, so the editor has to place them. "Pillbox" is both a scenery bunker and a live structure in this codebase. |
-| LE-D10 | **A placed prefab levels its ground** with one operator (§6.3): the pad is level at the mean height under the footprint — the least-squares plane's height at its centre — out to 1.5 m past it, with a skirt no steeper than 30°. The edit is destructive; undo restores it. | Asked 2. The operator is proven to level exactly, to touch nothing that did not need it, and to steepen nothing past the skirt (§6.3). Upright prefabs need level ground, not merely planar. A stack of live modifiers is §14. |
+| LE-D10 | **A placed prefab levels its ground** with one operator (§6.3): the pad is level at the mean height under the footprint — the least-squares plane's height at its centre — out to 1.5 m past it, with a skirt no steeper than 30°. The edit is destructive; undo restores it. Cover may carry the least-change flag instead ([`LARGE_MAPS.md`](LARGE_MAPS.md) §5): its pad meets the ground by §6.3's least form, which steepens nothing and leaves a cliff beside it standing. | Asked 2. The operator is proven to level exactly, to touch nothing that did not need it, and to steepen nothing past the skirt (§6.3). Upright prefabs need level ground, not merely planar. A stack of live modifiers is §14. |
 | LE-D11 | **"In the way" is engine-free**: two objects collide when a box of one overlaps a box of the other in plan (separating axes, `Footprint.Overlaps`) and in height. | Asked 2. One answer for the editor's ghost, the validator and a test; a bridge may pass over a pillbox. The physics world is not asked, so the answer does not depend on a frame. |
 | LE-D12 | **A road is a polyline that grades the ground**: its profile is the one closest to the ground at its grade limit (§6.6), levelled across, skirted by §6.3. The terrain's shader draws its surface. | Asked 3. No decals in this renderer (§3). The profile is provably the least cut and fill. |
 | LE-D13 | **A bridge is prefab sections with connectors at their ends**: a 12 m span and a 12 m ramp, 6 m wide. A section snaps end to end and to a road's end; its height is free. Piers are a switch per section, and their lengths are written in the file. | Asked 3. 6 m passes a tank (2.6 m) and two 4x4s. |
@@ -1186,6 +1186,7 @@ the count of validator issues. The camera is the spectator's fly camera
 | `1` `2` `3` `4` | terrain, prefabs, roads, bridges |
 | `[` `]` · `-` `=` · `,` `.` | brush radius · rate or strength · core or grade |
 | `R`, `Shift+R` · `G` | turn a prefab or a bridge section 15° either way · snap to the metre grid |
+| `K` | cover placed keeping the ground about it ([`LARGE_MAPS.md`](LARGE_MAPS.md) §5) |
 | `Tab` · `PgUp` `PgDn` | turn a bridge section end for end · raise or lower it |
 | `Enter` · `U` | grade the road drawn · a bridge section's supports on or off (LE6) |
 | `M` | pick the selected bridge section up, to put it down elsewhere |
@@ -1253,7 +1254,8 @@ ghost is the prefab's boxes, at its pad's level, and §6.5's answer is asked aga
 cursor, the yaw, the prefab or the map moves. A click picks the smallest thing under it — a box, else
 a footprint, else a marker within 2 m — so cover on a node's disc is picked over the node. `R` and
 `Shift+R` turn the selected object, or else the ghost, to the next 15° step; `G` snaps to the metre
-grid; `Del` takes the selected object up; `Esc` or the right button drops the selection. A node's
+grid; `K` places cover with the least-change flag ([`LARGE_MAPS.md`](LARGE_MAPS.md) §5), which a piece
+keeps when it is turned; `Del` takes the selected object up; `Esc` or the right button drops the selection. A node's
 perk and capture radius are sliders. The map's structures are drawn and solid in the editor as their
 boxes, which the round puts up itself.
 
@@ -1388,9 +1390,11 @@ and refuses it with every error's reason; a bundled map whose bytes do not hash 
 is refused as not the file the build was made with. `Session.TrySelectMap` does that for a data map
 when it is selected — from the host panel, as a client told its server's map, or by `--map` — so a
 map that does not play is said so before the port is opened or the scene is changed. `MapNames` is
-the one parser of a name and of a reference (§9.5). The one bundled map is `hills`,
+the one parser of a name and of a reference (§9.5). The bundled maps are `hills`,
 `res://Maps/hills.map`: `gdpyr-map generate --seed 3 --name Hills`, 27,299 B, SHA-256
-`6d0aa3ff…`, which `BundledMapTests` makes again from the generator byte for byte. The preset's
+`6d0aa3ff…`; and `canyon`, `res://Maps/canyon.map`: `gdpyr-map canyon --seed 6 --name Canyon`,
+39,137 B, `b7352042…` ([`LARGE_MAPS.md`](LARGE_MAPS.md) §4). `BundledMapTests` makes each again from its
+generator byte for byte. The preset's
 `include_filter` is `*.map`, and a `.map` is binary to git (`.gitattributes`).
 
 *Built by LE7*: the host panel's picker lists the catalog, then every map in `user://maps/` that

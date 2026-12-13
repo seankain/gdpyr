@@ -134,11 +134,15 @@ dedicated-server authoritative.
   (`Scenes/Maps/MapBase.tscn`), what a map scene must hold, and the catalog entry that puts it in
   the host panel's map picker; and data maps, the `.map` files the map editor makes — what one must
   hold, where they live, how to check one and how to bundle one with the build
+- [`docs/LARGE_MAPS.md`](docs/LARGE_MAPS.md) — whether a map can be 2 km a side (4 km²): every
+  limit the 240 m field sets, with its file and line, what the engine was measured to cost at 640 m
+  and 2 km, and what would have to change; the canyon generator, which carves a map through the
+  editor's own commands, and cover that keeps the ground about it (`K`)
 - [`docs/LEVEL_EDITOR.md`](docs/LEVEL_EDITOR.md) — a level editor in the game, and maps as data;
   LE0–LE9, all built: terrain raised and lowered with brushes that set its grade and textured by
   height and slope, prefabs placed on ground levelled for them, roads and bridges (**Map editor** on
   the menu, `--edit`, `Scenes/MapEditor/`); maps as `.map` files, saved, cloned and exported,
-  validated, played (`--map`, `Scenes/Maps/MapHost.tscn`, one bundled map), fetched by a client from
+  validated, played (`--map`, `Scenes/Maps/MapHost.tscn`, two bundled maps), fetched by a client from
   the server it joins (`user://maps/cache/`), and given to a dedicated server
   (`scripts/deploy-map.sh`, `maps/active`, `--map-upload-token` and the editor's **Publish**, the next
   map); the engine-free rules in `Scripts/Sim/Level/` with a script for each phase that breaks each
@@ -325,7 +329,7 @@ Four more choose the map and play it on your own, make one, or let a server be s
 
 | Flag | Effect |
 |---|---|
-| `--map <map>` | with `--server`, `--listen` or `--practice`: a catalog id (`greybox`, `gully`, `hills`), a map's name in `user://maps`, 8 or more hex digits of a map file's SHA-256 (one's own, bundled or received), or a path ending `.map`. A map file that does not read or does not pass the validator is a launch error. A client that has not got the map fetches it from the server |
+| `--map <map>` | with `--server`, `--listen` or `--practice`: a catalog id (`greybox`, `gully`, `hills`, `canyon`), a map's name in `user://maps`, 8 or more hex digits of a map file's SHA-256 (one's own, bundled or received), or a path ending `.map`. A map file that does not read or does not pass the validator is a launch error. A client that has not got the map fetches it from the server |
 | `--map-upload-token <token>` | with `--server`: take maps from clients that prove they hold this token — the editor's **Publish…** — to `user://maps/cache/`, and let them name the map it plays next. 16 characters or more; off unless given, and `deploy/gdpyr-server.service` does not give it |
 | `--practice` | the main menu's "Practice offline", with no menu |
 | `--edit [name]` | the main menu's **Map editor**, with no menu: one's own map `user://maps/<name>.map`, or a new one by that name; with no name, the editor's list of maps to open and to clone. Leaving it comes back to the menu |
@@ -339,7 +343,8 @@ camera flies on `WASD`, `Space`/`E` and `Q`, and looks on the middle button; `T`
 down. The prefab tool (`2`, LE5) places a round's pieces, cover, scenery and structures from a
 palette that counts each against its limit: a ghost of the prefab's boxes stands on its pad under the
 cursor, green or red with why; a click places it and levels its pad, a click on a placed one selects
-it, `R` and `Shift+R` turn it 15°, `G` snaps to the metre grid, `Del` takes it up. A structure stands
+it, `R` and `Shift+R` turn it 15°, `G` snaps to the metre grid, `Del` takes it up; with `K` on, cover
+is placed keeping the ground about it, so a wall at a cliff's foot leaves the cliff standing. A structure stands
 when each round starts, the strategist's and as destructible as one a builder made. **Deep**, on the
 validator's list, bakes the navigation mesh and asks for a path from every barracks door and the
 spawn line to every node. The road tool (`3`, LE6) draws a road a click a point, its ribbon and
@@ -360,6 +365,7 @@ a drag, a second click or `M` moves it, a click puts it down and `Esc` puts it b
 | left / right button | terrain: raise / lower the ground; prefabs and bridges: place or select / drop the selection; roads: the next point / drop what is drawn |
 | `[` `]` · `-` `=` · `,` `.` | brush radius or road width · rate, strength or grade limit · core or grade |
 | `R`, `Shift+R` · `G` | turn a prefab or a bridge section 15° · snap to the metre grid |
+| `K` | cover placed from now on keeps the ground about it rather than laying it back to 30° |
 | `Tab` · `PgUp` `PgDn` · `U` | turn a bridge section end for end · raise or lower it · its supports on or off |
 | `M` | pick up the selected bridge section to move it; a click puts it down |
 | `Enter` · `Del` · `Esc` | grade the road drawn · take up what is selected · drop it, or put a section being moved back |

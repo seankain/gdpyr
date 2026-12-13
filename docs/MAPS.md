@@ -292,7 +292,8 @@ new map with a new hash, and the same bytes under two names are one map.
 | Made by | How |
 |---|---|
 | The map editor | **Map editor** on the main menu, or `godot --path . -- --edit [name]`: terrain brushes, prefabs, roads and bridges, undo, save and autosave, **Validate**, **Deep** and **Test** ([`LEVEL_EDITOR.md`](LEVEL_EDITOR.md) §8; the keys are in the [README](../README.md)) |
-| The generator | `dotnet run --project tools/Gdpyr.MapTool -- generate <file> --seed N --name TEXT`: rolling hills with a round's pieces levelled into them. It made the bundled map, and the maps the fetch and upload checks play |
+| The generator | `dotnet run --project tools/Gdpyr.MapTool -- generate <file> --seed N --name TEXT`: rolling hills with a round's pieces levelled into them. It made the bundled `hills`, and the maps the fetch and upload checks play |
+| The canyon generator | `dotnet run --project tools/Gdpyr.MapTool -- canyon <file> --seed N --name TEXT`: a canyon carved by the map editor's own brush, ramp and placement commands, with cover scattered over its floor and rim ([`LARGE_MAPS.md`](LARGE_MAPS.md) §4). It made the bundled `canyon` |
 | A server | a map a client fetched is kept in its cache; a map clients upload to a dedicated server started with `--map-upload-token` is kept in the server's ([`LEVEL_EDITOR.md`](LEVEL_EDITOR.md) §9.5) |
 
 ### 6.2 Where it lives
@@ -358,8 +359,8 @@ file that does not read or does not validate is a launch error, exit 1, with eve
    ```
    The hash is the file's: `dotnet run --project tools/Gdpyr.MapTool -- hash Maps/ridge.map`.
 3. `dotnet test`. `BundledMapTests` holds each bundled map's file to its entry's hash, reads and
-   validates it with no warning, and holds it to what a round needs. It also holds that there is
-   exactly one bundled map (`ThereIsOne`), so a second changes that test.
+   validates it with no warning, and holds it to what a round needs. It also holds the list of bundled
+   maps (`ThereAreTwo_TheHillsThenTheCanyon`), so a third changes that test.
 
 Bundling is only for a map every build should carry. A map a server plays does not need it: a client
 fetches it (LAN.md §3.4), and a dedicated server is given one with `scripts/deploy-map.sh`
