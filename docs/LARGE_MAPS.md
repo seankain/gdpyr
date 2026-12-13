@@ -316,7 +316,8 @@ started here.
    NETCODE.md's budget.
 4. **The navigation mesh in tiles** (§3.3): baked from the chunks a tile reaches, on a thread at round
    start rather than on the first tick, and only the tiles a structure touches re-baked when it is
-   finished or knocked down (the canyon's one region took 968 ms to re-bake in §4.4).
+   finished or knocked down (the canyon's one region took 968 ms to re-bake in §4.4). The work is
+   set out in §9.
 5. **The collider and the ground drawn** (§3.2): the collider's memory is the server's; the drawn
    ground needs chunks that cover more ground far from the camera (levels of detail, or a clipmap
    from the height data), measured on a GPU, which nothing here has.
@@ -488,8 +489,9 @@ least four side canyons and three ramps, the sites, five nodes 50 m apart or mor
 
 ### 8.6 What is left
 
-- **The first tick's bake**, 8.5–9.3 s with no tick after the map is loaded (§8.3). §6 step 4.
-- **Re-bakes**, 6.5–7.8 s during which paths ignore a new or fallen structure.
+- **The first tick's bake**, 8.5–9.3 s with no tick after the map is loaded (§8.3). §6 step 4; the
+  work is set out in §9.
+- **Re-bakes**, 6.5–7.8 s during which paths ignore a new or fallen structure (§9).
 - **The agent API.** Positions are divided by 256 m (`AgentObservation.PositionScaleMeters`), which
   holds ±250 m; the feature planes cover ±128 m (`AgentFeaturePlanes.HalfExtentMeters`), so a body
   outside the middle 256 m of the large field is off the grid. Changing that is a change to the
@@ -499,3 +501,136 @@ least four side canyons and three ramps, the sites, five nodes 50 m apart or mor
 - **The client's drawing** of 1,024 chunks, which needs a GPU to measure.
 - **Other sizes.** A 641-sample field would take the same code with one more size and the costs of
   §3 (14 s for one region); none is allowed.
+
+## 9. Navigation in the background and in parallel: the work
+
+**Status: not started.** What it would take to bake the navigation mesh without stopping the tick,
+and to bake and re-bake it in parallel pieces; written for the session that does it. Tracked in
+GitHub issue `seankain/gdpyr#182`. Line numbers are those at the commit that added this section.
+
+### 9.1 Where it stands
+
+| What | Where | Cost measured |
+|---|---|---|
+| The first bake: one region over the whole field, `BakeNavigationMesh(onThread: false)`, on the first server tick | `UnitManager.EnsureStarted` (`Scripts/Rts/UnitManager.cs:409`) → `BakeNavigation` (`:3049`, the bake at `:3082`) | no tick for 8.5–9.3 s at 512 m, 2.0–3.3 s at 240 m (§8.3) |
+| Re-bakes: the whole field, `BakeNavigationMesh(onThread: true)`; requests made while one runs folded into the next (`_navigationDirty`) | `UnitManager.ServerNavigation` (`Scripts/Rts/UnitManager.Structures.cs:1117`), called every server tick (`:670`) | 6.5–7.8 s on a worker at 512 m, 1.0 s at 240 m; of it on the tick, where the geometry is parsed, 29–39 ms at 512 m and 8.9 ms at 240 m |
+| The map's own structures: put up after the first bake, with `requireNavigation: false` (`:281`), each one `RequestNavigationRebake()` (`:290`) | `PlaceMapStructures` (`:930`) | a map with structures (the canyon has three) re-bakes the whole field once at round start, right after the first bake |
+| Readiness: `NavigationReady` (`UnitManager.cs:158`), set once after the first bake and never cleared | units' and bots' paths: `Unit.cs:1315`, `:1333`; `BotPilot.cs:1381`, `:1484`. Placement's mesh checks: `UnitManager.Structures.cs:444`, `UnitManager.Deploy.cs:120`, `UnitManager.Cargo.cs:882`, `UnitManager.Flight.cs:247` | while false, a unit or bot steers straight at its goal and placement skips the mesh; a re-bake swaps the mesh under units still pathing on the old one |
+| The editor's deep check: its own region, `BakeNavigationMesh(onThread: false)` | `Scripts/MapEditor/MapEditorRoot.Deep.cs:71` | the editor stops for the bake; not measured on a large map |
+| One region per map, found by group `navigation_region` | `Scenes/Maps/MapHost.tscn:31`, the scene maps, `UnitManager._navigationRegion`, `LevelMapChecks.cs:238`, `:315`, `:578`, `LevelChecks.cs:213`, `:599`, `:643`, `UnitStressTest` | — |
+
+Who the first bake stops: a listen server or practice host, whose window stops drawing; a dedicated
+server, which runs no tick and polls no connection for that long, at start and after each restart
+for a next map (`MapTransferService.LeaveForNextMap`, `Scripts/Net/MapTransferService.cs:799`, exits
+the process); the editor's Test process. The synchronous bake is deliberate (the comment on
+`BakeNavigation`): "a unit that spawns into a half-baked map paths through a wall". Any change has
+to keep that promise by another means.
+
+### 9.2 What is measured to build on
+
+- **Tiles join and answer as one region.** `LargeMapChecks.Tiles` (`tools/EngineChecks/LargeMapChecks.cs:221`)
+  bakes 128 m tiles as regions of one navigation map, each from the terrain chunks it reaches
+  (`Add`, `:418`, from `TerrainNode.ChunkFaces`) with a 2 m border: `NavigationMesh.BorderSize` 2 m
+  and `FilterBakingAabb` the tile grown by 2 m (`Configured`, `:434`). At 512 m: 16 tiles, 7.59 s in
+  all, the slowest 0.81 s; all 200 seeded paths answered as by one region, at 4,096 polygons and
+  without a limit (`docs/baselines/large-b8fd75d-engine-7.txt`). The same at 240 m and 640 m, and
+  256 tiles at 2 km (§3.3).
+- **The map's sync follows the mesh's size, not the tile count**: at 512 m 107 ms for one region,
+  394 ms for 16 tiles; at 2 km 29–30 s an iteration either way (§3.3). Tiles do not make that
+  cheaper.
+- **Not measured: tiles baked at the same time.** The check bakes them one after another with
+  `NavigationServer3D.BakeFromSourceGeometryData`. 7.59 s over four cores is 1.9 s at best, by
+  arithmetic.
+- **Not measured: source geometry from the map's data beyond the terrain.** The check bakes the
+  ground alone; the round's mesh also has the map's objects, the perimeter, bridges and structures
+  (17,590 vertices against the bare ground's 13,498 at 512 m).
+
+The engine's calls this needs are all in `GodotSharp` 4.6: `NavigationServer3D.ParseSourceGeometryData`
+(reads the scene tree: main thread only), `BakeFromSourceGeometryDataAsync` (a worker),
+`IsBakingNavigationMesh`, `MapGetIterationId`, `RegionGetIterationId`, `MapGetUseAsyncIterations`,
+`RegionCreate` and `RegionSetNavigationMesh`; `NavigationMeshSourceGeometryData3D.AddFaces`,
+`AppendArrays` and `Merge`.
+
+### 9.3 The work, in order
+
+Each step can be checked before the next.
+
+**A. The first bake on a worker, behind a gate.** Removes the stall; the wait remains.
+
+1. `BakeNavigation` bakes with `onThread: true`. `NavigationReady` turns true in `BakeFinished`, and
+   only once the navigation map's iteration includes the new mesh (`MapGetIterationId` past the
+   iteration at the swap). `LevelMapChecks` waits for the map's first iteration before its path
+   facts (`LevelMapChecks.cs:309`).
+2. A gate for what must not run without a mesh. Recommended: the round stays in warmup until
+   `NavigationReady` (`CombatManager.ServerRound`, `Scripts/Match/CombatManager.cs:2021`), and
+   barracks deploy no unit and ground bots do not move until then. To find out first: what the
+   strategist and the bots do during warmup today. The straight-line fallback stays for a bake that
+   yields nothing.
+3. The map's structures put up before the bake, which they do not need (`requireNavigation: false`),
+   so that the first bake includes them and the round no longer starts with a second whole-field
+   bake. A structure's body is in group `navmesh` from the start (`Structure.cs:463`) and the bake
+   reads it once it is on the world layer; the map's are placed finished (`PlaceFinished`), so
+   placing them before the parse is enough. Between rounds,
+   `ClearStructures` and `PlaceMapStructures` put the same ones back; a re-bake is needed only if
+   other structures stood.
+4. Checks. `LevelMapChecks`: "the longest frame up to the first tick's bake" becomes a fact with a
+   bound (100 ms, say) on every map; the path facts hold once ready; a new fact that no unit was
+   deployed and no bot moved before `NavigationReady`. Measured: load to ready, at 240 m and 512 m.
+
+**B. Tiles on data maps.** Shortens the wait and the re-bakes; scene maps keep their one region.
+
+1. Regions: N × N tiles of 128 m (4 on the 240 m field, 16 on the 512 m one), each with its own
+   `NavigationMesh` from `ConfigureBake` plus `FilterBakingAabb` (the tile grown by the border) and
+   `BorderSize`, as `LargeMapChecks.Configured` does. Either nodes made by `LevelBuilder` in group
+   `navigation_region`, or regions `UnitManager` owns through `NavigationServer3D.RegionCreate`.
+2. Source geometry per tile, built off the main thread. The terrain from `TerrainNode.ChunkFaces`,
+   which is data from the `HeightField` and safe on any thread; cached per chunk for the map's life,
+   since the ground does not change in a round. Everything else the bake reads — on a data map the
+   children of `Geometry` (group `navmesh`, parsed with its children, `MapHost.tscn:29`): the map's
+   objects, the perimeter and bridges; and structures and ladders, which join the group themselves
+   (`Structure.cs:463`, `Ladder.cs:147`) — parsed on the main thread with `ParseSourceGeometryData`,
+   with the terrain taken out of what it parses (it is a child of `Geometry` now), and split by tile
+   in C#. That parse reads boxes, not the ground's 524,288 triangles. One source per tile, so that
+   no source is read by two bakes at once.
+3. Each tile baked with `BakeFromSourceGeometryDataAsync`; at most one bake of a tile in flight
+   (`IsBakingNavigationMesh`); a request for a tile while it bakes folded into its next, the rule
+   `_navigationDirty` keeps now, per tile.
+4. A re-bake takes only the tiles a structure's footprint touches, grown by the agent's radius and
+   the border: one to four tiles at 128 m for a 3.6 m pillbox, against the whole field now. The
+   footprint-to-tiles function belongs in `Scripts/Sim` and in `Tests/`, with no engine.
+5. Readiness: every tile baked and the map synced. After that a tile's re-bake swaps that tile only;
+   units keep pathing on the old tile until then, as they do on the old mesh now.
+6. Everything that assumes one region (§9.1's last row) changed to take several: the
+   polygon count and "1 region(s)" facts, `TheBedIsLeftOut`, the path probe's map,
+   `LevelChecks`' bake and re-bake checks.
+7. Settings to read before measuring: how much of the worker pool the bakes may take beside physics
+   and the tick on a four-core server (the project settings under `navigation/baking/thread_model`),
+   and `navigation/3d/default_edge_connection_margin` against the border, so that tiles join (they
+   did in the engine check with the defaults).
+8. Checks: per tile non-empty; the 200-pair comparison of `LargeMapChecks` run on the round's own
+   tiled mesh against one region baked from the same source; a structure re-bakes the tiles the
+   function names and no other. Measured: load to ready, and a structure's re-bake, at 240 m and
+   512 m.
+
+**C. The editor's deep check on the same code**, without freezing the editor, and on the same
+tiles, so that its answer stays the round's (`ConfigureBake`: "the map editor's deep check (LE5),
+which must bake the same mesh").
+
+### 9.4 What must not change
+
+- One set of bake settings for the round and the editor: `ConfigureBake` (`UnitManager.cs:3097`).
+- The fallback: a unit or a bot with no mesh steers straight at its goal.
+- Units keep pathing on the old mesh while a new one bakes.
+- Clients: units are simulated on the server only; clients and demos receive snapshots, so when a
+  bake finishes changes nothing on a client. Re-bakes already finish at a time that depends on the
+  machine. The engine scenarios with structures (`Tests/Scenarios/builder_fortifies.json` and the
+  others of NETCODE.md §10.5, run by `scripts/playtest.sh`) are to be run again after B.
+
+### 9.5 What to expect
+
+At 512 m, by the measurements of §9.2, not yet by a run of the change: after A, no frame near the
+current 8.5–9.3 s, and the round waits about that long in warmup instead; after B, the wait is the
+tiles baked in parallel (1.9 s at best on four cores, by arithmetic) plus the sync (0.39 s for 16
+tiles), and a structure's re-bake one to four tiles of at most 0.81 s each, against 6.5–7.8 s now.
+At 2 km tiles are necessary (one region is refused, §3.3) but not sufficient: the sync's 30 s an
+iteration remains.
