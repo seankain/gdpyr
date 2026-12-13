@@ -77,6 +77,9 @@ public enum EditorAction : byte
 
 	/// <summary><c>Esc</c>: drop a ramp's first click, or a stroke under way.</summary>
 	Cancel,
+
+	/// <summary><c>K</c>: cover placed keeping the ground about it, by the least change (docs/LARGE_MAPS.md §5).</summary>
+	KeepGround,
 }
 
 /// <summary>What a click with the bridge tool does (§8.5): <see cref="MapEditorControls.ClickOf"/>.</summary>
@@ -248,6 +251,7 @@ public static class MapEditorControls
 		new(Key.R, false, false, EditorAction.TurnLeft),
 		new(Key.R, false, true, EditorAction.TurnRight),
 		new(Key.G, false, false, EditorAction.SnapToGrid),
+		new(Key.K, false, false, EditorAction.KeepGround),
 		new(Key.Tab, false, false, EditorAction.TurnEndForEnd),
 		new(Key.Pageup, false, false, EditorAction.RaiseSection),
 		new(Key.Pagedown, false, false, EditorAction.LowerSection),

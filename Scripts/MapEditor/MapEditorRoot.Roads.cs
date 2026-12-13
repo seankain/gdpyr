@@ -54,8 +54,8 @@ public partial class MapEditorRoot
 			return false;
 		}
 
-		var at = new Vector2(Math.Clamp(x, -MapLimits.FieldHalfMeters, MapLimits.FieldHalfMeters),
-			Math.Clamp(z, -MapLimits.FieldHalfMeters, MapLimits.FieldHalfMeters));
+		float half = MapLimits.FieldHalf(Editing.Document.Terrain.Width);
+		var at = new Vector2(Math.Clamp(x, -half, half), Math.Clamp(z, -half, half));
 		List<Connector> free = BridgeRules.Free(Editing.Document, -1, RoadEditing);
 		if (BridgeRules.Nearest(free, at.X, at.Y, BridgeRules.SnapMeters, out Connector connector))
 		{
@@ -159,8 +159,8 @@ public partial class MapEditorRoot
 			return false;
 		}
 
-		_roadDraft[point] = new Vector2(Math.Clamp(x, -MapLimits.FieldHalfMeters, MapLimits.FieldHalfMeters),
-			Math.Clamp(z, -MapLimits.FieldHalfMeters, MapLimits.FieldHalfMeters));
+		float half = MapLimits.FieldHalf(Editing.Document.Terrain.Width);
+		_roadDraft[point] = new Vector2(Math.Clamp(x, -half, half), Math.Clamp(z, -half, half));
 		RoadPointHeld = -1;
 		RoadChanged();
 		return true;

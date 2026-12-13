@@ -270,6 +270,125 @@ public partial class LevelMapChecks : Node
 			+ $" at ({F(closest.X, "0.0")}, {F(closest.Y)}, {F(closest.Z, "0.0")}), the ground there at {F(bank)} m");
 	}
 
+	/// <summary>
+	/// The paths a round sends units on (docs/LARGE_MAPS.md §8): from the spawn line and from the
+	/// barracks to every node, and between the two, each end the mesh's closest point to the piece.
+	/// Asked at the search limit a unit's <c>NavigationAgent3D</c> uses and with none; a path is
+	/// reached when it ends within 1.5 m of its target. With no limit every one must be.
+	/// </summary>
+	private void Paths(Rid map)
+	{
+		var spawns = new List<(string Name, Vector3 At)>();
+		var targets = new List<(string Name, Vector3 At)>();
+		int nodes = 0;
+		foreach (MapObject placed in LevelRoot.Current.Document.Objects)
+		{
+			if (placed.PrefabId == PrefabSpecs.SpawnLine)
+			{
+				spawns.Add(("the spawn line", placed.Position));
+			}
+
+			// From 3 m outside the barracks' door, where its units come out, not inside the building.
+			if (placed.PrefabId == PrefabSpecs.Barracks && PrefabSpecs.TryGetDoor(placed, out Vector3 door))
+			{
+				Vector3 outward = new Vector3(door.X - placed.Position.X, 0f, door.Z - placed.Position.Z).Normalized();
+				spawns.Add(("the barracks", door + (outward * 3f)));
+			}
+
+			if (placed.PrefabId == PrefabSpecs.ResourceNode)
+			{
+				targets.Add(($"node {++nodes}", placed.Position));
+			}
+		}
+
+		if (spawns.Count == 2)
+		{
+			targets.Add(spawns[1]);
+		}
+
+		Fact(NavigationServer3D.MapGetIterationId(map) > 0 && NavigationServer3D.MapGetRegions(map).Count > 0,
+			$"the navigation map has synchronised its {NavigationServer3D.MapGetRegions(map).Count} region(s): iteration {NavigationServer3D.MapGetIterationId(map)}");
+		int engineLimit = EngineSearchLimit;
+		int unitLimit = LevelRoot.PathSearchMaxPolygons ?? engineLimit;
+		int pairs = 0;
+		Measured($"the mesh: {NavigationServer3D.MapGetRegions(map).Count} region(s), "
+			+ $"{(LevelRoot.Current.GetTree().GetFirstNodeInGroup("navigation_region") as NavigationRegion3D)?.NavigationMesh?.GetPolygonCount() ?? 0} polygons");
+		foreach (int limit in new[] { engineLimit, engineLimit * 2, engineLimit * 4, 0 })
+		{
+			var query = new NavigationPathQueryParameters3D { Map = map, PathSearchMaxPolygons = limit };
+			var result = new NavigationPathQueryResult3D();
+			int reached = 0;
+			float longestPath = 0f;
+			double slowest = 0d;
+			var missed = new List<string>();
+			pairs = 0;
+			foreach ((string fromName, Vector3 fromAt) in spawns)
+			{
+				foreach ((string toName, Vector3 toAt) in targets)
+				{
+					if (fromName == toName)
+					{
+						continue;
+					}
+
+					pairs++;
+					query.StartPosition = NavigationServer3D.MapGetClosestPoint(map, fromAt);
+					query.TargetPosition = NavigationServer3D.MapGetClosestPoint(map, toAt);
+					long one = Stopwatch.GetTimestamp();
+					NavigationServer3D.QueryPath(query, result);
+					slowest = Math.Max(slowest, Ms(one));
+					Vector3[] path = result.Path;
+					float length = 0f;
+					for (int i = 1; i < path.Length; i++)
+					{
+						length += path[i].DistanceTo(path[i - 1]);
+					}
+
+					longestPath = MathF.Max(longestPath, length);
+					if (path.Length > 0 && path[^1].DistanceTo(query.TargetPosition) <= 1.5f)
+					{
+						reached++;
+					}
+					else
+					{
+						missed.Add($"{fromName} to {toName}");
+					}
+				}
+			}
+
+			string searched = (limit > 0 ? $"searching at most {limit:N0} polygons" : "searching without a limit")
+				+ (limit == engineLimit ? ", the engine's default" : string.Empty)
+				+ (limit == unitLimit ? ", a unit's on this map" : string.Empty);
+			Measured($"paths a round sends units on, {searched}: {reached} of {pairs} reach their target; the longest "
+				+ $"{F(longestPath, "0")} m; the slowest query {F(slowest, "0.0")} ms"
+				+ (missed.Count > 0 ? $"; short: {string.Join(", ", missed)}" : string.Empty));
+			if (limit == unitLimit)
+			{
+				Fact(reached == pairs, $"at a unit's search limit on this map, {reached} of {pairs} paths from the spawn line and the "
+					+ "barracks reach every node and each other");
+			}
+		}
+	}
+
+	/// <summary>The engine's default search limit for a path query: 4,096 polygons in Godot 4.6.</summary>
+	private static int EngineSearchLimit => new NavigationPathQueryParameters3D().PathSearchMaxPolygons;
+
+	/// <summary>Every unit's and bot's navigation agent in the world searches what the map asks (docs/LARGE_MAPS.md §8).</summary>
+	private void AgentsSearchWhatTheMapAsks()
+	{
+		int expected = LevelRoot.PathSearchMaxPolygons ?? EngineSearchLimit;
+		int agents = 0;
+		int other = 0;
+		foreach (Node node in GetTree().Root.FindChildren("*", nameof(NavigationAgent3D), true, false))
+		{
+			agents++;
+			other += ((NavigationAgent3D)node).PathSearchMaxPolygons == expected ? 0 : 1;
+		}
+
+		Fact(agents > 0 && other == 0, $"{agents} navigation agents in the world, {other} of them searching other than "
+			+ (expected > 0 ? $"{expected:N0} polygons" : "without a limit"));
+	}
+
 	// ---- the map and the world -------------------------------------------------------------
 
 	/// <summary>The map is the one asked for, from its file, and the world is that file's.</summary>
@@ -289,6 +408,16 @@ public partial class LevelMapChecks : Node
 		{
 			return;
 		}
+
+		// The field's size (docs/LARGE_MAPS.md §8): its walls at its edge, and the square a round is played in.
+		int samples = level.Document.Terrain.Width;
+		float edge = MapLimits.FieldHalf(samples);
+		CollisionShape3D east = level.GetNodeOrNull<CollisionShape3D>("Geometry/Perimeter/EastShape");
+		CollisionShape3D north = level.GetNodeOrNull<CollisionShape3D>("Geometry/Perimeter/NorthShape");
+		Fact(east != null && north != null && MathF.Abs(east.Position.X - edge) < 0.01f && MathF.Abs(north.Position.Z + edge) < 0.01f
+				&& PlayField.HalfMeters == MapLimits.PlayHalf(samples),
+			$"{samples} x {samples} samples: the walls stand at x {F(east?.Position.X ?? float.NaN, "0.0")} m and z "
+			+ $"{F(north?.Position.Z ?? float.NaN, "0.0")} m, the field's edge ±{F(edge, "0")} m; a round is played in ±{F(PlayField.HalfMeters, "0")} m");
 
 		// The file again, read here and not through the game: its hash, and what it holds.
 		bool read = MapLibrary.TryReadBytes(Session.Map.Path, out byte[] bytes, out string error);
@@ -360,13 +489,17 @@ public partial class LevelMapChecks : Node
 
 		PhysicsDirectSpaceState3D space = GetViewport().World3D.DirectSpaceState;
 		HeightField field = LevelRoot.Current.Document.Terrain;
+
+		// Over the whole field, 2 m in from its edge: ±118 m, or ±254 m on a large map (docs/LARGE_MAPS.md §8).
+		double inside = MapLimits.FieldHalf(field.Width) - 2f;
+		double starts = MapLimits.FieldHalf(field.Width) - 10f;
 		var random = new Random(3);
 		int met = 0;
 		float worst = 0f;
 		for (int i = 0; i < down; i++)
 		{
-			float x = (float)((random.NextDouble() * 236d) - 118d);
-			float z = (float)((random.NextDouble() * 236d) - 118d);
+			float x = (float)((random.NextDouble() * 2d * inside) - inside);
+			float z = (float)((random.NextDouble() * 2d * inside) - inside);
 			if (TerrainHit(space, terrain, new Vector3(x, 80f, z), new Vector3(x, -40f, z), out Vector3 hit))
 			{
 				met++;
@@ -381,12 +514,12 @@ public partial class LevelMapChecks : Node
 		int offSample = 0;
 		for (int i = 0; i < slanted; i++)
 		{
-			float x = (float)((random.NextDouble() * 220d) - 110d);
-			float z = (float)((random.NextDouble() * 220d) - 110d);
+			float x = (float)((random.NextDouble() * 2d * starts) - starts);
+			float z = (float)((random.NextDouble() * 2d * starts) - starts);
 			float angle = (float)(random.NextDouble() * Math.PI * 2d);
 			float length = 16f + (float)(random.NextDouble() * 184d);
-			float ex = Math.Clamp(x + (MathF.Cos(angle) * length), -118f, 118f);
-			float ez = Math.Clamp(z + (MathF.Sin(angle) * length), -118f, 118f);
+			float ex = Math.Clamp(x + (MathF.Cos(angle) * length), (float)-inside, (float)inside);
+			float ez = Math.Clamp(z + (MathF.Sin(angle) * length), (float)-inside, (float)inside);
 			var from = new Vector3(x, field.Sample(x, z) + 1f + (float)(random.NextDouble() * 29d), z);
 			var to = new Vector3(ex, field.Sample(ex, ez) - 0.5f - (float)(random.NextDouble() * 4.5d), ez);
 			if (!TerrainHit(space, terrain, from, to, out Vector3 hit))
@@ -473,6 +606,12 @@ public partial class LevelMapChecks : Node
 		}
 
 		TheBedIsLeftOut(region);
+		if (Session.Map.IsData && region != null)
+		{
+			// The region's map as the region resolves it: RegionGetMap answers an empty RID for a
+			// region on the world's own map.
+			Paths(region.GetNavigationMap());
+		}
 
 		CombatManager combat = CombatManager.Instance;
 		UnitManager units = UnitManager.Instance;
@@ -543,6 +682,7 @@ public partial class LevelMapChecks : Node
 			+ $" structures built {total[2]}, lost {total[3]}; re-bakes {total[4]}; rejected orders {total[5]};"
 			+ $" ground deaths {total[6]}; nodes taken {captures} times");
 		Fact(total[0] > 0, $"the strategist trained units: {total[0]}");
+		AgentsSearchWhatTheMapAsks();
 		Fact(captures > 0, $"a node was taken: {captures} times");
 		Fact(total[6] > 0, $"there was a fight: {total[6]} ground deaths");
 

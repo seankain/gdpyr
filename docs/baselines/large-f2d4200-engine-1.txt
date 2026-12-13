@@ -1,0 +1,43 @@
+# docs/LARGE_MAPS.md §3. Tree at f2d4200 (the check before its path diagnostics, and MapGetPath at the engine's default search limit): .NET SDK 8.0.134, Godot 4.6.stable.mono.official.89cea1439, four cores of a cloud VM, 16 GB. Nothing else ran beside it.
+# GODOT=<godot> ./scripts/large-map-checks.sh  (SIZES 241 641 2001, SEED 6, TILE 128, DRAW 1, COLLIDER trimesh)
+
+/tmp/gdpyr-large-checks.1b1I0p/canyon-241.i16: 241 × 241 samples, 116,162 bytes raw; carved in 0.1 s by 32 strokes of 2,718 dabs and 0 ramps
+ground -14.00 … 15.76 m; steepest face 84.9°; 10.34 % of faces over 40°; 2 side canyons, 0 exits, 3 buttes
+as a map file: 37,532 bytes (32.3 % of raw), 37 chunks, 0.6 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 240 m: field 241 x 241 samples, 57,600 cells, 115,200 triangles; RSS 281 MB before
+[large] measured 240 m: trimesh collider, 225 shapes and meshes: built in 165 ms, entered in 1 ms; RSS 350 MB, 68 MB for the ground
+[large] PASS 240 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 240 m: rays: 16.7 µs straight down, 34.4 µs 300 m level a body high (62 % stopped)
+[large] PASS 240 m: one region: source 27 ms, bake 1587 ms; 3,360 vertices, 4,897 polygons; RSS 420 → 429 MB, peak 455 MB
+[large] measured 240 m: one region: the map synced in 14 frames, 45 ms
+[large] measured 240 m: one region: 80 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 258 m; 0.61 ms a query on average, 1.1 ms the slowest
+[large] PASS 240 m: 4 tiles of 128 m: source 15 ms, bake 1563 ms in all, slowest tile 523 ms; 3,410 vertices, 4,881 polygons; 0 empty; RSS 429 → 434 MB, peak 455 MB
+[large] measured 240 m: 4 tiles: the map synced in 15 frames, 63 ms
+[large] measured 240 m: 4 tiles: 80 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 261 m; 0.63 ms a query on average, 1.3 ms the slowest
+[large] done: 0 facts failed
+/tmp/gdpyr-large-checks.1b1I0p/canyon-641.i16: 641 × 641 samples, 821,762 bytes raw; carved in 0.6 s by 99 strokes of 13,466 dabs and 2 ramps
+ground -14.00 … 20.09 m; steepest face 84.5°; 7.49 % of faces over 40°; 6 side canyons, 2 exits, 20 buttes
+as a map file: 239,649 bytes (29.2 % of raw), 235 chunks, 3.9 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 640 m: field 641 x 641 samples, 409,600 cells, 819,200 triangles; RSS 282 MB before
+[large] measured 640 m: trimesh collider, 1,600 shapes and meshes: built in 812 ms, entered in 7 ms; RSS 539 MB, 257 MB for the ground
+[large] PASS 640 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 640 m: rays: 12.6 µs straight down, 17.0 µs 300 m level a body high (62 % stopped)
+[large] PASS 640 m: one region: source 122 ms, bake 13987 ms; 21,692 vertices, 33,498 polygons; RSS 617 → 696 MB, peak 1038 MB
+[large] measured 640 m: one region: the map synced in 19 frames, 162 ms
+[large] measured 640 m: one region: 67 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 575 m; 3.26 ms a query on average, 5.4 ms the slowest
+[large] PASS 640 m: 25 tiles of 128 m: source 200 ms, bake 11956 ms in all, slowest tile 751 ms; 22,563 vertices, 34,083 polygons; 0 empty; RSS 732 → 776 MB, peak 1038 MB
+[large] measured 640 m: 25 tiles: the map synced in 53 frames, 732 ms
+[large] measured 640 m: 25 tiles: 65 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 543 m; 3.47 ms a query on average, 5.9 ms the slowest
+[large] done: 0 facts failed
+/tmp/gdpyr-large-checks.1b1I0p/canyon-2001.i16: 2001 × 2001 samples, 8,008,002 bytes raw; carved in 5.9 s by 481 strokes of 98,354 dabs and 10 ramps
+ground -14.50 … 21.78 m; steepest face 84.5°; 5.39 % of faces over 40°; 18 side canyons, 10 exits, 200 buttes
+as a map file: 1,704,834 bytes (21.3 % of raw), 1,665 chunks, 27.7 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 2000 m: field 2001 x 2001 samples, 4,000,000 cells, 8,000,000 triangles; RSS 281 MB before
+[large] measured 2000 m: trimesh collider, 15,625 shapes and meshes: built in 7252 ms, entered in 72 ms; RSS 2229 MB, 1947 MB for the ground
+[large] PASS 2000 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 2000 m: rays: 15.4 µs straight down, 25.4 µs 300 m level a body high (56 % stopped)
+[large] PASS 2000 m: 256 tiles of 128 m: source 1514 ms, bake 128317 ms in all, slowest tile 882 ms; 187,003 vertices, 290,140 polygons; 0 empty; RSS 2312 → 2852 MB, peak 2856 MB
+[large] measured 2000 m: 256 tiles: the map synced in 3402 frames, 56518 ms
+[large] measured 2000 m: 256 tiles: 4 of 200 paths, each over a quarter of the field or longer, end at their target; 0 empty; the longest 687 m; 20.73 ms a query on average, 31.4 ms the slowest
+[large] done: 0 facts failed
+exit 0

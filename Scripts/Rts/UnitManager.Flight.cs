@@ -62,8 +62,8 @@ public partial class UnitManager
 			return unit.GlobalPosition;
 		}
 
-		destination.X = Mathf.Clamp(destination.X, -Cargo.FieldHalfExtentMeters, Cargo.FieldHalfExtentMeters);
-		destination.Z = Mathf.Clamp(destination.Z, -Cargo.FieldHalfExtentMeters, Cargo.FieldHalfExtentMeters);
+		destination.X = Mathf.Clamp(destination.X, -PlayField.HalfMeters, PlayField.HalfMeters);
+		destination.Z = Mathf.Clamp(destination.Z, -PlayField.HalfMeters, PlayField.HalfMeters);
 		return destination;
 	}
 

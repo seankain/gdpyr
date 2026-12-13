@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Gdpyr.Core;
+using Gdpyr.Sim;
 using Gdpyr.Sim.Level;
 using Godot;
 
@@ -42,6 +43,26 @@ public partial class LevelRoot : WorldRoot
 	/// </summary>
 	public float BakeFloorMeters => HasWater ? WaterLevelMeters - 1f : float.NegativeInfinity;
 
+	/// <summary>
+	/// The field's edge from its middle on the map in the tree [m]: a data map's own
+	/// (<see cref="MapLimits.FieldHalf"/>), and ±120 m on a scene map.
+	/// </summary>
+	public static float FieldHalfMeters =>
+		Current?.Document is MapDocument document ? MapLimits.FieldHalf(document.Terrain.Width) : MapLimits.FieldHalfMeters;
+
+	/// <summary>
+	/// The most polygons a path query searches on a map <paramref name="samples"/> a side, for a
+	/// unit's and a bot's <c>NavigationAgent3D</c> and the editor's deep check: none on a large map,
+	/// where the engine's default of 4,096 stops paths across the field short (docs/LARGE_MAPS.md
+	/// §8: 5 of 11 of a round's paths on the canyon reached their target at 4,096, all 11 at 16,384
+	/// and with none); null, the engine's default, on every other.
+	/// </summary>
+	public static int? PathSearchMaxPolygonsFor(int samples) => samples == MapLimits.LargeTerrainSamples ? 0 : null;
+
+	/// <summary><see cref="PathSearchMaxPolygonsFor"/> for the map in the tree; null on a scene map.</summary>
+	public static int? PathSearchMaxPolygons =>
+		Current?.Document is MapDocument document ? PathSearchMaxPolygonsFor(document.Terrain.Width) : null;
+
 	/// <summary>Whether this process draws: not a dedicated server, and not headless (§7.1).</summary>
 	public static bool Draws => !Bootstrap.IsDedicatedServer && DisplayServer.GetName() != "headless";
 
@@ -58,6 +79,9 @@ public partial class LevelRoot : WorldRoot
 			base._EnterTree();
 			return;
 		}
+
+		// Before anything ticks: the square exit slots, vehicles and drones are kept in (docs/LARGE_MAPS.md §8).
+		PlayField.Use(MapLimits.PlayHalf(Document.Terrain.Width));
 
 		long started = Stopwatch.GetTimestamp();
 		bool draws = Draws;
@@ -86,6 +110,7 @@ public partial class LevelRoot : WorldRoot
 		if (Current == this)
 		{
 			Current = null;
+			PlayField.Reset();
 		}
 	}
 }

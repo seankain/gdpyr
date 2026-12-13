@@ -690,7 +690,8 @@ public static class CrewSeats
 /// </summary>
 public static class CrewField
 {
-	public const float HalfExtentMeters = Cargo.FieldHalfExtentMeters;
+	/// <summary>Half the side of the field's square [m]: <see cref="PlayField.HalfMeters"/>.</summary>
+	public static float HalfExtentMeters => PlayField.HalfMeters;
 
 	public const float FloorMeters = SimConfig.ProjectileKillPlaneY;
 
@@ -708,17 +709,22 @@ public static class CrewField
 			return velocity;
 		}
 
+		float half = HalfExtentMeters;
 		return new Vector3(
-			LimitAxis(position.X, velocity.X, -HalfExtentMeters, HalfExtentMeters, dt),
+			LimitAxis(position.X, velocity.X, -half, half, dt),
 			LimitAxis(position.Y, velocity.Y, FloorMeters, CeilingMeters, dt),
-			LimitAxis(position.Z, velocity.Z, -HalfExtentMeters, HalfExtentMeters, dt));
+			LimitAxis(position.Z, velocity.Z, -half, half, dt));
 	}
 
 	/// <summary><paramref name="position"/> put back inside the field; a non-finite axis goes to its middle.</summary>
-	public static Vector3 Clamp(Vector3 position) => new(
-		ClampAxis(position.X, -HalfExtentMeters, HalfExtentMeters),
-		ClampAxis(position.Y, FloorMeters, CeilingMeters),
-		ClampAxis(position.Z, -HalfExtentMeters, HalfExtentMeters));
+	public static Vector3 Clamp(Vector3 position)
+	{
+		float half = HalfExtentMeters;
+		return new Vector3(
+			ClampAxis(position.X, -half, half),
+			ClampAxis(position.Y, FloorMeters, CeilingMeters),
+			ClampAxis(position.Z, -half, half));
+	}
 
 	private static float LimitAxis(float at, float speed, float min, float max, float dt)
 	{

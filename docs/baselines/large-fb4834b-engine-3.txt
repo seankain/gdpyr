@@ -1,0 +1,38 @@
+# docs/LARGE_MAPS.md §3.3. Tree at fb4834b: .NET SDK 8.0.134, Godot 4.6.stable.mono.official.89cea1439, four cores of a cloud VM, 16 GB. Nothing else ran beside it.
+# GODOT=<godot> SIZES=2001 DRAW=0 BAKES_2001=single ./scripts/large-map-checks.sh, twice; the second with KEEP=1, whose log holds the engine's reason.
+
+/tmp/gdpyr-large-checks.vHEysb/canyon-2001.i16: 2001 × 2001 samples, 8,008,002 bytes raw; carved in 5.6 s by 481 strokes of 98,354 dabs and 10 ramps
+ground -14.50 … 21.78 m; steepest face 84.5°; 5.39 % of faces over 40°; 18 side canyons, 10 exits, 200 buttes
+as a map file: 1,704,834 bytes (21.3 % of raw), 1,665 chunks, 27.7 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 2000 m: field 2001 x 2001 samples, 4,000,000 cells, 8,000,000 triangles; RSS 281 MB before
+[large] measured 2000 m: trimesh collider, 15,625 shapes: built in 5424 ms, entered in 36 ms; RSS 1792 MB, 1510 MB for the ground
+[large] PASS 2000 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 2000 m: rays: 14.3 µs straight down, 28.2 µs 300 m level a body high (56 % stopped)
+[large] FAIL 2000 m: one region: source 1087 ms, bake 137 ms; 0 vertices, 0 polygons; RSS 1852 → 2234 MB, peak 2234 MB
+[large] done: 1 facts failed
+[large] FAIL 2001 samples: the process ended with 1
+ERROR: Baking interrupted.
+exit 1
+
+# the second run's [large] lines and the engine's message, from its log:
+[large] measured 2000 m: field 2001 x 2001 samples, 4,000,000 cells, 8,000,000 triangles; RSS 278 MB before
+[large] measured 2000 m: trimesh collider, 15,625 shapes: built in 5593 ms, entered in 42 ms; RSS 1790 MB, 1512 MB for the ground
+[large] PASS 2000 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 2000 m: rays: 13.5 µs straight down, 23.9 µs 300 m level a body high (56 % stopped)
+ERROR: Baking interrupted.
+NavigationMesh baking process would likely crash the engine.
+Source geometry is suspiciously big for the current Cell Size and Cell Height in the NavMesh Resource bake settings.
+If baking does not crash the engine or fail, the resulting NavigationMesh will create serious pathfinding performance issues.
+It is advised to increase Cell Size and/or Cell Height in the NavMesh Resource bake settings or reduce the size / scale of the source geometry.
+If you would like to try baking anyway, disable the 'navigation/baking/use_crash_prevention_checks' project setting.
+   at: generator_bake_from_source_geometry_data (modules/navigation_3d/3d/nav_mesh_generator_3d.cpp:413)
+[large] FAIL 2000 m: one region: source 1065 ms, bake 138 ms; 0 vertices, 0 polygons; RSS 1851 → 2233 MB, peak 2233 MB
+[large] done: 1 facts failed
+
+# the same, run in the second run's copy with navigation/baking/use_crash_prevention_checks=false added to its project.godot; peak RSS also sampled every 2 s from outside: 5803772 kB
+[large] measured 2000 m: field 2001 x 2001 samples, 4,000,000 cells, 8,000,000 triangles; RSS 282 MB before
+[large] measured 2000 m: trimesh collider, 15,625 shapes: built in 5589 ms, entered in 39 ms; RSS 1792 MB, 1510 MB for the ground
+[large] PASS 2000 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 2000 m: rays: 13.2 µs straight down, 24.8 µs 300 m level a body high (56 % stopped)
+[large] FAIL 2000 m: one region: source 1054 ms, bake 14749 ms; 0 vertices, 0 polygons; RSS 1852 → 2231 MB, peak 5667 MB
+[large] done: 1 facts failed

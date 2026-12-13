@@ -127,7 +127,8 @@ public static class Cargo
 	/// Half the side of the square inside the perimeter walls (their inner faces are
 	/// at ±119.5 m) that exit slots, landing spots and aircraft destinations are kept
 	/// in. The ground outside the walls is a navigation island of its own, so no
-	/// navmesh test keeps anything off it.
+	/// navmesh test keeps anything off it. A large map plays in a square of its own
+	/// (<see cref="PlayField"/>); this is every other map's.
 	/// </summary>
 	public const float FieldHalfExtentMeters = 115f;
 
@@ -242,11 +243,12 @@ public static class Cargo
 
 	/// <summary>
 	/// Whether a point is inside the field — |x| and |z| at most
-	/// <see cref="FieldHalfExtentMeters"/>. The one bound for exit slots, landing spots
-	/// and aircraft destinations. A non-finite point is not.
+	/// <see cref="PlayField.HalfMeters"/>, <see cref="FieldHalfExtentMeters"/> but on a
+	/// large map. The one bound for exit slots, landing spots and aircraft destinations.
+	/// A non-finite point is not.
 	/// </summary>
 	public static bool InField(Vector3 point) =>
-		MathF.Abs(point.X) <= FieldHalfExtentMeters && MathF.Abs(point.Z) <= FieldHalfExtentMeters;
+		MathF.Abs(point.X) <= PlayField.HalfMeters && MathF.Abs(point.Z) <= PlayField.HalfMeters;
 
 	/// <summary>How far, flat, the first ring of exit slots is from the vehicle's centre.</summary>
 	public static float ExitRingMeters(float vehicleRadius, float passengerRadius) =>

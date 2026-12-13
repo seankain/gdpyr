@@ -111,6 +111,7 @@
          are its, so "every seed tried passes the validator and reads back from its
          file as it was written" is a test, not a thing to find out from a bundled map. -->
     <Compile Include="../tools/Gdpyr.MapTool/MapGenerator.cs" />
+    <Compile Include="../tools/Gdpyr.MapTool/CanyonGenerator.cs" />
   </ItemGroup>
 
   <ItemGroup>

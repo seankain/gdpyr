@@ -5,6 +5,7 @@ using Gdpyr.Level;
 using Gdpyr.Match;
 using Gdpyr.Rts;
 using Gdpyr.Sim;
+using Gdpyr.Sim.Level;
 using Godot;
 
 namespace Gdpyr.Ui;
@@ -58,7 +59,7 @@ public partial class Minimap : Control
 	/// <summary>A mouse event on the map, in map pixels from its top-left corner (<see cref="InputEventMouse.Position"/>).</summary>
 	public event Action<InputEvent> MapEvent;
 
-	public MinimapView View { get; } = new();
+	public MinimapView View { get; private set; } = new();
 
 	/// <summary>The size this map is drawn at: square, whatever the layout says.</summary>
 	public Vector2 MapSize => new(SizePixels, SizePixels);
@@ -97,10 +98,16 @@ public partial class Minimap : Control
 	/// <summary>
 	/// Starts taking the picture of the ground, with rays from <see cref="RayAboveMeters"/> over
 	/// <paramref name="anchorY"/> — the strategist anchor's height, which the camera's own limits
-	/// are measured from — to <see cref="RayBelowMeters"/> under it.
+	/// are measured from — to <see cref="RayBelowMeters"/> under it, over a field
+	/// <paramref name="fieldHalfMeters"/> from its middle to its edge.
 	/// </summary>
-	public void Survey(float anchorY)
+	public void Survey(float anchorY, float fieldHalfMeters = MapLimits.FieldHalfMeters)
 	{
+		if (fieldHalfMeters != View.FieldHalf)
+		{
+			View = new MinimapView(fieldHalfMeters);
+		}
+
 		_anchorY = anchorY;
 		_heights = new float[TerrainCells * TerrainCells];
 		_scanned = 0;

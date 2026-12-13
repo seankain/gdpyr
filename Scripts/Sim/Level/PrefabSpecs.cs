@@ -118,19 +118,30 @@ public readonly struct PadArea
 	public readonly float Z;
 	public readonly float Radius;
 
-	private PadArea(bool disc, in Footprint rect, float x, float z, float radius)
+	/// <summary>
+	/// Whether the ground about the pad is met by the least change (§6.3's
+	/// <see cref="TerrainConform.Least"/>) rather than laid back to the 30° skirt: a cover
+	/// object with <see cref="MapObject.LeastChangeFlag"/> (docs/LARGE_MAPS.md §5).
+	/// </summary>
+	public readonly bool LeastChange;
+
+	private PadArea(bool disc, in Footprint rect, float x, float z, float radius, bool leastChange = false)
 	{
 		IsDisc = disc;
 		Rect = rect;
 		X = x;
 		Z = z;
 		Radius = radius;
+		LeastChange = leastChange;
 	}
 
 	public static PadArea Of(in Footprint rect) => new(false, rect, rect.Center.X, rect.Center.Z,
 		MathF.Sqrt((rect.HalfWidth * rect.HalfWidth) + (rect.HalfDepth * rect.HalfDepth)));
 
 	public static PadArea Disc(float x, float z, float radius) => new(true, default, x, z, radius);
+
+	/// <summary>The same pad, the ground about it met by the least change or by the skirt.</summary>
+	public PadArea WithLeastChange(bool leastChange) => new(IsDisc, Rect, X, Z, Radius, leastChange);
 
 	/// <summary>How far a point is from the footprint, flat; zero on or in it. The distance a pad's skirt is measured by (§6.3).</summary>
 	public float DistanceTo(float x, float z)
@@ -159,9 +170,36 @@ public readonly struct PadArea
 			.Intersect(field.Bounds);
 	}
 
-	/// <summary>Levels the ground under it to <paramref name="level"/>, with the 30° skirt (§6.3). The samples moved.</summary>
-	public SampleRect Apply(HeightField field, float level) =>
-		IsDisc ? TerrainConform.Disc(field, X, Z, Radius, level) : TerrainConform.Pad(field, Rect, level);
+	/// <summary>
+	/// Levels the ground under it to <paramref name="level"/>: every sample within the margin
+	/// of the footprint at the level, exactly, and the ground about it with the 30° skirt
+	/// (§6.3) — or, with <see cref="LeastChange"/>, by the least change that leaves no edge of
+	/// the collider steeper than the steeper of what it was and the skirt, so that a cliff
+	/// beside the pad stays a cliff. The samples moved.
+	/// </summary>
+	public SampleRect Apply(HeightField field, float level)
+	{
+		if (!LeastChange)
+		{
+			return IsDisc ? TerrainConform.Disc(field, X, Z, Radius, level) : TerrainConform.Pad(field, Rect, level);
+		}
+
+		SampleRect bounds = Bounds(field, TerrainConform.PadMarginMeters);
+		var anchors = new List<(int X, int Z)>(bounds.Count);
+		for (int z = bounds.MinZ; z <= bounds.MaxZ; z++)
+		{
+			for (int x = bounds.MinX; x <= bounds.MaxX; x++)
+			{
+				if (DistanceTo(field.WorldX(x), field.WorldZ(z)) <= TerrainConform.PadMarginMeters)
+				{
+					anchors.Add((x, z));
+				}
+			}
+		}
+
+		return TerrainConform.Least(field, anchors, Math.Clamp(level, MapLimits.MinHeightMeters, MapLimits.MaxHeightMeters),
+			TerrainConform.SkirtGrade);
+	}
 }
 
 /// <summary>
@@ -390,7 +428,8 @@ public static class PrefabSpecs
 			return true;
 		}
 
-		area = PadArea.Of(new Footprint(at, placed.YawRadians, spec.HalfWidth, spec.HalfDepth));
+		area = PadArea.Of(new Footprint(at, placed.YawRadians, spec.HalfWidth, spec.HalfDepth))
+			.WithLeastChange(placed.LeastChange && spec.Kind == PrefabKind.Cover);
 		return true;
 	}
 

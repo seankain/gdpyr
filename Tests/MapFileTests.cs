@@ -121,10 +121,11 @@ public class MapFileTests
 	{
 		Assert.Equal(424, MapFile.MaxMetaBytes);
 		Assert.Equal(116_162, MapFile.RawHeightBytes);
-		Assert.Equal(116_230, MapFile.MaxTerrainBytes);
+		Assert.Equal(526_338, MapFile.MaxRawHeightBytes);
+		Assert.Equal(526_531, MapFile.MaxTerrainBytes);
 		Assert.Equal(26_626, MapFile.MaxObjectsBytes);
 		Assert.Equal(8_321, MapFile.MaxRoadsBytes);
-		Assert.Equal(151_643, MapFile.MaxMapBytes);
+		Assert.Equal(561_944, MapFile.MaxMapBytes);
 		Assert.Equal(1 << 20, MapLimits.MaxFileBytes);
 		Assert.True(MapFile.MaxMapBytes < MapLimits.MaxFileBytes);
 	}
@@ -330,7 +331,11 @@ public class MapFileTests
 		byte[] file = Valid();
 		short[] small = new short[240 * 241];
 		LevelMaps.Refused(LevelMaps.With(file, "TERR", LevelMaps.Terrain(240, 241, 1000, small)),
-			"the terrain is 240 × 241 samples at 1000 mm; this build reads 241 × 241 at 1,000 mm");
+			"the terrain is 240 × 241 samples at 1000 mm; this build reads 241 × 241 or 513 × 513 at 1,000 mm");
+		LevelMaps.Refused(LevelMaps.With(file, "TERR", LevelMaps.Terrain(257, 257, 1000, new short[257 * 257])),
+			"the terrain is 257 × 257 samples");
+		LevelMaps.Refused(LevelMaps.With(file, "TERR", LevelMaps.Terrain(513, 241, 1000, new short[513 * 241])),
+			"the terrain is 513 × 241 samples");
 		LevelMaps.Refused(LevelMaps.With(file, "TERR", LevelMaps.Terrain(241, 241, 500, new short[241 * 241])),
 			"at 500 mm; this build reads");
 		LevelMaps.Refused(LevelMaps.With(file, "TERR", LevelMaps.Terrain(0, 0, 1000, Array.Empty<short>())),

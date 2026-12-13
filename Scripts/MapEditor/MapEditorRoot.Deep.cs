@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Gdpyr.Level;
 using Gdpyr.Rts;
 using Gdpyr.Sim.Level;
 using Godot;
@@ -59,7 +60,8 @@ public partial class MapEditorRoot
 
 		var mesh = new NavigationMesh();
 		UnitManager.ConfigureBake(mesh, true,
-			Terrain.HasWater ? Editing.Document.Bands.WaterLevelMeters - 1f : float.NegativeInfinity);
+			Terrain.HasWater ? Editing.Document.Bands.WaterLevelMeters - 1f : float.NegativeInfinity,
+			MapLimits.FieldHalf(Editing.Document.Terrain.Width));
 		_navigation.NavigationMesh = mesh;
 
 		Rid map = GetWorld3D().NavigationMap;
@@ -90,7 +92,8 @@ public partial class MapEditorRoot
 		}
 
 		MapReport report = MapValidator.Validate(Editing.Document);
-		DeepWalks = MapValidator.Reach(Editing.Document, (from, to) => Reaches(map, from, to), report);
+		int? searched = LevelRoot.PathSearchMaxPolygonsFor(Editing.Document.Terrain.Width);
+		DeepWalks = MapValidator.Reach(Editing.Document, (from, to) => Reaches(map, from, to, searched), report);
 		DeepReport = report;
 		_deepAt = Editing.Changes;
 		DeepRunning = false;
@@ -102,11 +105,30 @@ public partial class MapEditorRoot
 
 	/// <summary>
 	/// A path asked of the baked mesh from one point to another ends near enough the second, from
-	/// near enough the first. One that does not is logged with where it began and ended.
+	/// near enough the first. One that does not is logged with where it began and ended. The search
+	/// is a unit's: on a large map, the whole mesh (<see cref="LevelRoot.PathSearchMaxPolygonsFor"/>).
 	/// </summary>
-	private static bool Reaches(Rid map, Vector3 from, Vector3 to)
+	private static bool Reaches(Rid map, Vector3 from, Vector3 to, int? searched)
 	{
-		Vector3[] path = NavigationServer3D.MapGetPath(map, from, to, true);
+		Vector3[] path;
+		if (searched is int limit)
+		{
+			var query = new NavigationPathQueryParameters3D
+			{
+				Map = map,
+				StartPosition = from,
+				TargetPosition = to,
+				PathSearchMaxPolygons = limit,
+			};
+			var result = new NavigationPathQueryResult3D();
+			NavigationServer3D.QueryPath(query, result);
+			path = result.Path;
+		}
+		else
+		{
+			path = NavigationServer3D.MapGetPath(map, from, to, true);
+		}
+
 		bool reaches = path.Length > 0 && Near(path[0], from) && Near(path[^1], to);
 		if (!reaches)
 		{

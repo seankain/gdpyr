@@ -1,0 +1,20 @@
+# docs/LARGE_MAPS.md §3.2. Tree at f90335d: .NET SDK 8.0.134, Godot 4.6.stable.mono.official.89cea1439, four cores of a cloud VM, 16 GB. Nothing else ran beside it.
+# GODOT=<godot> COLLIDER=heightmap SIZES="641 2001" DRAW=0 ./scripts/large-map-checks.sh  (SEED 6; no bakes with this collider)
+
+/tmp/gdpyr-large-checks.FiOD0Z/canyon-641.i16: 641 × 641 samples, 821,762 bytes raw; carved in 0.6 s by 99 strokes of 13,466 dabs and 2 ramps
+ground -14.00 … 20.09 m; steepest face 84.5°; 7.49 % of faces over 40°; 6 side canyons, 2 exits, 20 buttes
+as a map file: 239,649 bytes (29.2 % of raw), 235 chunks, 3.9 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 640 m: field 641 x 641 samples, 409,600 cells, 819,200 triangles; RSS 281 MB before
+[large] measured 640 m: heightmap collider, 1,600 shapes: built in 41 ms, entered in 2 ms; RSS 296 MB, 14 MB for the ground
+[large] PASS 640 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 640 m: rays: 12.5 µs straight down, 15.3 µs 300 m level a body high (62 % stopped)
+[large] done: 0 facts failed
+/tmp/gdpyr-large-checks.FiOD0Z/canyon-2001.i16: 2001 × 2001 samples, 8,008,002 bytes raw; carved in 6.1 s by 481 strokes of 98,354 dabs and 10 ramps
+ground -14.50 … 21.78 m; steepest face 84.5°; 5.39 % of faces over 40°; 18 side canyons, 10 exits, 200 buttes
+as a map file: 1,704,834 bytes (21.3 % of raw), 1,665 chunks, 27.7 s to send at one a tick; the reader's limit is 1,048,576 bytes
+[large] measured 2000 m: field 2001 x 2001 samples, 4,000,000 cells, 8,000,000 triangles; RSS 281 MB before
+[large] measured 2000 m: heightmap collider, 15,625 shapes: built in 419 ms, entered in 30 ms; RSS 433 MB, 151 MB for the ground
+[large] PASS 2000 m: 20,000 rays straight down: 0 missed; worst 0.00 cm off Sample
+[large] measured 2000 m: rays: 12.0 µs straight down, 23.1 µs 300 m level a body high (56 % stopped)
+[large] done: 0 facts failed
+exit 0

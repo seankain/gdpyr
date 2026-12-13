@@ -1015,6 +1015,13 @@ public partial class MapEditorRoot : Node3D
 				}
 
 				break;
+			case EditorAction.KeepGround:
+				if (Tool == EditorTool.Prefabs)
+				{
+					ToggleKeepGround();
+				}
+
+				break;
 			case EditorAction.TakeUp:
 				if (Tool == EditorTool.Roads && RoadEditing >= 0)
 				{

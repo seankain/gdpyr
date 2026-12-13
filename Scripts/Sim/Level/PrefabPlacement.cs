@@ -16,7 +16,7 @@ public enum PrefabPlacementResult : byte
 	/// <summary>The map already holds as many of the kind as it may, or as many objects.</summary>
 	LimitReached,
 
-	/// <summary>A box leaves ±120 m, a round's piece has its origin outside ±115 m, or the height is outside LE-D4.</summary>
+	/// <summary>A box leaves ±120 m, a round's piece has its origin outside ±115 m (±256 m and ±250 m on a large map), or the height is outside LE-D4.</summary>
 	OutOfBounds,
 
 	/// <summary>A box overlaps a box of another object or a pier, in plan by more than 0.05 m and in height (LE-D11).</summary>
@@ -53,9 +53,16 @@ public struct PlacementRequest
 
 	public MapParameter[] Parameters;
 
+	/// <summary>
+	/// The object's flags: <see cref="MapObject.LeastChangeFlag"/> asks a cover prefab's pad to
+	/// meet the ground about it by the least change. Dropped for any prefab that is not cover.
+	/// </summary>
+	public byte Flags;
+
 	public PlacementRequest(ushort prefabId, float x, float z, float yaw, float height = 0f,
-		MapParameter[] parameters = null)
+		MapParameter[] parameters = null, byte flags = 0)
 	{
+		Flags = flags;
 		PrefabId = prefabId;
 		X = x;
 		Z = z;
@@ -264,7 +271,8 @@ public static class PrefabPlacement
 		short x = Quantize.MetersToI16(request.X);
 		short z = Quantize.MetersToI16(request.Z);
 		ushort yaw = Quantize.YawToU16(request.Yaw);
-		var provisional = new MapObject(spec.Id, x, 0, z, yaw, 0, request.Parameters);
+		byte flags = spec.Kind == PrefabKind.Cover ? (byte)(request.Flags & MapObject.LeastChangeFlag) : (byte)0;
+		var provisional = new MapObject(spec.Id, x, 0, z, yaw, flags, request.Parameters);
 		bool hasArea = PrefabSpecs.TryGetPadArea(provisional, out PadArea area);
 		float mean = 0f;
 		if (hasArea)
@@ -296,7 +304,7 @@ public static class PrefabPlacement
 			return check;
 		}
 
-		if (IsOutOfBounds(placed))
+		if (IsOutOfBounds(placed, document.Terrain))
 		{
 			check.Result = PrefabPlacementResult.OutOfBounds;
 			return check;
@@ -447,10 +455,12 @@ public static class PrefabPlacement
 	}
 
 	/// <summary>
-	/// Whether an object is outside what a map holds: a box past ±120 m, a node's disc
-	/// past it, a round's piece's origin past ±115 m, or a height outside LE-D4.
+	/// Whether an object is outside what a map of <paramref name="field"/>'s size holds: a
+	/// box past ±120 m, a node's disc past it, a round's piece's origin past ±115 m — on a
+	/// large map ±256 m and ±250 m (<see cref="MapLimits.FieldHalf"/>,
+	/// <see cref="MapLimits.PlayHalf"/>) — or a height outside LE-D4.
 	/// </summary>
-	public static bool IsOutOfBounds(MapObject placed)
+	public static bool IsOutOfBounds(MapObject placed, HeightField field)
 	{
 		if (!PrefabSpecs.TryGet(placed.PrefabId, out PrefabSpec spec))
 		{
@@ -463,14 +473,15 @@ public static class PrefabPlacement
 			return true;
 		}
 
-		if (spec.IsRoundPiece && (MathF.Abs(at.X) > MapLimits.PlayHalfMeters || MathF.Abs(at.Z) > MapLimits.PlayHalfMeters))
+		float playHalf = MapLimits.PlayHalf(field.Width);
+		float fieldHalf = MapLimits.FieldHalf(field.Width);
+		if (spec.IsRoundPiece && (MathF.Abs(at.X) > playHalf || MathF.Abs(at.Z) > playHalf))
 		{
 			return true;
 		}
 
 		if (spec.DiscFootprint && PrefabSpecs.TryGetPadArea(placed, out PadArea disc)
-			&& (MathF.Abs(disc.X) + disc.Radius > MapLimits.FieldHalfMeters
-				|| MathF.Abs(disc.Z) + disc.Radius > MapLimits.FieldHalfMeters))
+			&& (MathF.Abs(disc.X) + disc.Radius > fieldHalf || MathF.Abs(disc.Z) + disc.Radius > fieldHalf))
 		{
 			return true;
 		}
@@ -480,7 +491,7 @@ public static class PrefabPlacement
 			for (int corner = 0; corner < 4; corner++)
 			{
 				Vector3 point = box.Plan.Corner(corner);
-				if (MathF.Abs(point.X) > MapLimits.FieldHalfMeters || MathF.Abs(point.Z) > MapLimits.FieldHalfMeters)
+				if (MathF.Abs(point.X) > fieldHalf || MathF.Abs(point.Z) > fieldHalf)
 				{
 					return true;
 				}

@@ -148,7 +148,7 @@ public static class BridgeRules
 				continue;
 			}
 
-			RoadPath path = RoadPath.Of(document.Roads[r]);
+			RoadPath path = RoadPath.Of(document.Roads[r], MapLimits.FieldHalf(document.Terrain.Width));
 			if (path.Shape != RoadResult.Ok)
 			{
 				continue;

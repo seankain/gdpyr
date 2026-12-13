@@ -78,10 +78,21 @@ public sealed class MapObject : IEquatable<MapObject>
 		}
 	}
 
+	/// <summary>
+	/// <see cref="Flags"/>' one bit: a cover object whose pad meets the ground about it by the
+	/// least change rather than the 30° skirt (docs/LARGE_MAPS.md §5; LEVEL_EDITOR.md §6.3).
+	/// Valid on cover only; the validator refuses it on anything else.
+	/// </summary>
+	public const byte LeastChangeFlag = 0x01;
+
+	/// <summary>Every bit of <see cref="Flags"/> this build defines.</summary>
+	public const byte DefinedFlags = LeastChangeFlag;
+
 	/// <summary>An object at a point in metres and a yaw in radians, both quantized as the file stores them.</summary>
-	public static MapObject At(ushort prefabId, Vector3 position, float yaw, ReadOnlySpan<MapParameter> parameters = default) =>
+	public static MapObject At(ushort prefabId, Vector3 position, float yaw, ReadOnlySpan<MapParameter> parameters = default,
+		byte flags = 0) =>
 		new(prefabId, Quantize.MetersToI16(position.X), Quantize.MetersToI16(position.Y), Quantize.MetersToI16(position.Z),
-			Quantize.YawToU16(yaw), 0, parameters);
+			Quantize.YawToU16(yaw), flags, parameters);
 
 	public ushort PrefabId { get; }
 
@@ -99,8 +110,14 @@ public sealed class MapObject : IEquatable<MapObject>
 	/// <summary>Which way it faces, in 1/65,536 of a turn: a node's <c>Rotation.Y</c>, as <see cref="StructurePose.Yaw"/> is.</summary>
 	public ushort Yaw { get; }
 
-	/// <summary>None is defined at this version: a set bit is the validator's to refuse.</summary>
+	/// <summary>
+	/// <see cref="LeastChangeFlag"/>, on cover; a bit this build does not define is the
+	/// validator's to refuse, as every bit was before it was defined.
+	/// </summary>
 	public byte Flags { get; }
+
+	/// <summary>Its pad meets the ground about it by the least change: <see cref="LeastChangeFlag"/>.</summary>
+	public bool LeastChange => (Flags & LeastChangeFlag) != 0;
 
 	/// <summary>The parameters, sorted by key.</summary>
 	public ReadOnlySpan<MapParameter> Parameters => _parameters;

@@ -1,0 +1,55 @@
+# docs/LARGE_MAPS.md §8. At b8fd75d with, uncommitted, LevelMapChecks.cs's wall fact, field-wide rays and the round's paths, and units' and bots' agents searching the whole mesh on a large map: .NET SDK 8.0.134, Godot 4.6.stable.mono.official.89cea1439, four cores of a cloud VM.
+# MAP=canyon LE3_SECONDS=300 ./scripts/level-editor-checks.sh map-practice: the 513-sample canyon (161,435 B). The script's output; the game's [rts] lines on the bake and re-bakes were, from its log:
+#   [rts] navigation baked: 17590 vertices
+#   [rts] navigation re-baked around the structures in 7429 ms, 33.2 ms of it on the tick (1 this round)
+#   [rts] navigation re-baked around the structures in 6494 ms, 32.5 ms of it on the tick (2 this round)
+
+[checks] level map check: play
+[checks] PASS play: canyon (data): navigation baked: 17590 vertices
+[checks] measured play: canyon (data): the longest frame up to the first tick's bake: 8925.1 ms
+[checks] PASS play: canyon (data): baked at 40°, LE-D23's walkable
+[checks] PASS play: canyon (data): this process plays 'canyon', which it was asked to ('canyon')
+[checks] PASS play: canyon (data): MapHost.tscn's LevelRoot built the world from the session's document
+[checks] PASS play: canyon (data): 513 x 513 samples: the walls stand at x 256.0 m and z -256.0 m, the field's edge ±256 m; a round is played in ±250 m
+[checks] PASS play: canyon (data): res://Maps/canyon.map is in this build: 161435 bytes
+[checks] PASS play: canyon (data): its SHA-256 is the catalog's, d4d979684be690f5…
+[checks] PASS play: canyon (data): the document the world was built from is the file read again, field by field and sample by sample
+[checks] PASS play: canyon (data): player_spawn markers: 4 in the world, 4 in the file
+[checks] PASS play: canyon (data): barracks: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): resource nodes: 5 in the world, 5 in the file
+[checks] PASS play: canyon (data): weapon lockers: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): vehicle kiosks: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): emplacements: 2 in the world, 2 in the file
+[checks] PASS play: canyon (data): ammo cans: 2 in the world, 2 in the file
+[checks] PASS play: canyon (data): cover boxes: 96 in the world, 96 in the file
+[checks] PASS play: canyon (data): strategist anchors: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): the managers found them: 1 barracks, 5 nodes
+[checks] PASS play: canyon (data): every padded object stands on its pad to the bit: the worst is 0.000 mm off
+[checks] PASS play: canyon (data): 1000 of 1000 rays straight down met the ground, the worst 0.016 mm from the file's
+[checks] PASS play: canyon (data): 2000 rays at a slant, 16-200 m in plan, from over the ground to under it: 0 passed through, 0 met it off the file's
+[checks] PASS play: canyon (data): the navigation map has synchronised its 1 region(s): iteration 2
+[checks] measured play: canyon (data): the mesh: 1 region(s), 27385 polygons
+[checks] measured play: canyon (data): paths a round sends units on, searching at most 4,096 polygons, the engine's default: 5 of 11 reach their target; the longest 392 m; the slowest query 5.1 ms; short: the barracks to node 3, the barracks to node 5, the barracks to the spawn line, the spawn line to node 1, the spawn line to node 2, the spawn line to node 4
+[checks] measured play: canyon (data): paths a round sends units on, searching at most 8,192 polygons: 7 of 11 reach their target; the longest 499 m; the slowest query 8.8 ms; short: the barracks to node 3, the barracks to the spawn line, the spawn line to node 2, the spawn line to node 4
+[checks] measured play: canyon (data): paths a round sends units on, searching at most 16,384 polygons: 11 of 11 reach their target; the longest 593 m; the slowest query 7.3 ms
+[checks] measured play: canyon (data): paths a round sends units on, searching without a limit, a unit's on this map: 11 of 11 reach their target; the longest 593 m; the slowest query 6.7 ms
+[checks] PASS play: canyon (data): at a unit's search limit on this map, 11 of 11 paths from the spawn line and the barracks reach every node and each other
+[checks] PASS play: canyon (data): the round is live (6 on their sides)
+[checks] measured play: canyon (data): a tick, frame to frame, over 300 s of ticks (159 s of wall time): n 18000, mean 8.864 ms, p50 7.842, p95 15.651, p99 21.105, max 266.071
+[checks] measured play: canyon (data): the play: 1 round(s), phase Live at the end; units produced 55, lost 8, on the field 20.9 on average and 48 at the most; structures built 1, lost 0; re-bakes 1; rejected orders 0; ground deaths 25; nodes taken 5 times
+[checks] PASS play: canyon (data): the strategist trained units: 55
+[checks] PASS play: canyon (data): 53 navigation agents in the world, 0 of them searching other than without a limit
+[checks] PASS play: canyon (data): a node was taken: 5 times
+[checks] PASS play: canyon (data): there was a fight: 25 ground deaths
+[checks] play: 28 of 28 facts hold
+[map] playing Canyon (canyon, d4d97968) from res://Maps/canyon.map, sha-256 d4d979684be690f50756e435de85c97c897fb82e015b27c1629ca820e0b92b4e
+[level] built 'Canyon' (Canyon (canyon, d4d97968)) in 373 ms: terrain 513 x 513 samples, 1024 shapes set in 316.1 ms, -14.00 … 18.98 m, water -16.00 m, over none, not drawn
+[level] built 1 spawn lines of 4 markers, 1 lockers, 1 kiosks, 1 barracks, 5 nodes, 1 anchors, 2 emplacements, 2 ammo cans, 96 cover boxes, 0 scenery, 0 bridge sections on 0 piers, the perimeter; 3 structures for the round to put up
+[match] round live | tickets 50 | points 1000 | baseline 120/min | 20 minutes
+[checks] PASS map-practice: the log has no 'no nodes in group'
+[checks] PASS map-practice: the log has no 'no NavigationRegion3D in group'
+[checks] PASS map-practice: the log has no 'navigation bake produced no geometry'
+[checks] PASS map-practice: the log has no 'is scaled or tilted'
+[checks] PASS map-practice: the log has no 'are addressable on the wire'
+map-practice, canyon: exit 0
+exit 0

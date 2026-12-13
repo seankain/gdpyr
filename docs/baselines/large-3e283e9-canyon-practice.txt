@@ -1,0 +1,40 @@
+# docs/LARGE_MAPS.md §4.4. At 3e283e9: .NET SDK 8.0.134, Godot 4.6.stable.mono.official.89cea1439, four cores of a cloud VM.
+# MAP=canyon LE3_SECONDS=300 ./scripts/level-editor-checks.sh map-practice: --practice --map canyon. A short engine check (scripts/large-map-checks.sh, 241 samples) may have overlapped its first seconds.
+
+[checks] level map check: play
+[rts] navigation baked: 6538 vertices
+[checks] PASS play: canyon (data): navigation baked: 6538 vertices
+[checks] measured play: canyon (data): the longest frame up to the first tick's bake: 2006.3 ms
+[checks] PASS play: canyon (data): baked at 40°, LE-D23's walkable
+[checks] PASS play: canyon (data): this process plays 'canyon', which it was asked to ('canyon')
+[checks] PASS play: canyon (data): MapHost.tscn's LevelRoot built the world from the session's document
+[checks] PASS play: canyon (data): res://Maps/canyon.map is in this build: 39137 bytes
+[checks] PASS play: canyon (data): its SHA-256 is the catalog's, b735204202c106e8…
+[checks] PASS play: canyon (data): the document the world was built from is the file read again, field by field and sample by sample
+[checks] PASS play: canyon (data): player_spawn markers: 4 in the world, 4 in the file
+[checks] PASS play: canyon (data): barracks: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): resource nodes: 3 in the world, 3 in the file
+[checks] PASS play: canyon (data): weapon lockers: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): vehicle kiosks: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): emplacements: 2 in the world, 2 in the file
+[checks] PASS play: canyon (data): ammo cans: 2 in the world, 2 in the file
+[checks] PASS play: canyon (data): cover boxes: 72 in the world, 72 in the file
+[checks] PASS play: canyon (data): strategist anchors: 1 in the world, 1 in the file
+[checks] PASS play: canyon (data): the managers found them: 1 barracks, 3 nodes
+[checks] PASS play: canyon (data): every padded object stands on its pad to the bit: the worst is 0.000 mm off
+[checks] PASS play: canyon (data): 1000 of 1000 rays straight down met the ground, the worst 0.016 mm from the file's
+[checks] PASS play: canyon (data): 2000 rays at a slant, 16-200 m in plan, from over the ground to under it: 0 passed through, 0 met it off the file's
+[rts] navigation re-baked around the structures in 968 ms, 8.9 ms of it on the tick (1 this round)
+[checks] PASS play: canyon (data): the round is live (6 on their sides)
+[checks] measured play: canyon (data): a tick, frame to frame, over 300 s of ticks (127 s of wall time): n 18000, mean 7.072 ms, p50 6.959, p95 9.298, p99 12.347, max 151.467
+[checks] measured play: canyon (data): the play: 1 round(s), phase Live at the end; units produced 20, lost 11, on the field 9.2 on average and 12 at the most; structures built 0, lost 0; re-bakes 0; rejected orders 0; ground deaths 23; nodes taken 2 times
+[checks] PASS play: canyon (data): the strategist trained units: 20
+[checks] PASS play: canyon (data): a node was taken: 2 times
+[checks] PASS play: canyon (data): there was a fight: 23 ground deaths
+[checks] play: 24 of 24 facts hold
+[checks] PASS map-practice: the log has no 'no nodes in group'
+[checks] PASS map-practice: the log has no 'no NavigationRegion3D in group'
+[checks] PASS map-practice: the log has no 'navigation bake produced no geometry'
+[checks] PASS map-practice: the log has no 'is scaled or tilted'
+[checks] PASS map-practice: the log has no 'are addressable on the wire'
+map-practice, canyon: exit 0

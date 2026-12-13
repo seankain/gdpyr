@@ -3071,7 +3071,8 @@ public partial class UnitManager : Node
 
 		bool dataMap = Gdpyr.Level.LevelRoot.Current is { Document: not null };
 		Gdpyr.Level.LevelRoot level = Gdpyr.Level.LevelRoot.Current;
-		ConfigureBake(mesh, dataMap, dataMap && level.HasWater ? level.BakeFloorMeters : float.NegativeInfinity);
+		ConfigureBake(mesh, dataMap, dataMap && level.HasWater ? level.BakeFloorMeters : float.NegativeInfinity,
+			Gdpyr.Level.LevelRoot.FieldHalfMeters);
 		if (dataMap)
 		{
 			GD.Print($"[rts] baking a data map: slope {mesh.AgentMaxSlope:0}°, "
@@ -3089,10 +3090,12 @@ public partial class UnitManager : Node
 	/// <summary>
 	/// The bake's settings (docs/LEVEL_EDITOR.md §7.3): the rifleman's, from colliders in group
 	/// <c>navmesh</c>; on a data map walkable to 40° (LE-D23), and with water a floor at
-	/// <paramref name="floor"/> (LE-D8; negative infinity for none). What a round bakes with,
-	/// and the map editor's deep check (LE5), which must bake the same mesh.
+	/// <paramref name="floor"/> (LE-D8; negative infinity for none) under a box to the field's
+	/// edge, <paramref name="fieldHalfMeters"/> from its middle. What a round bakes with, and
+	/// the map editor's deep check (LE5), which must bake the same mesh.
 	/// </summary>
-	public static void ConfigureBake(NavigationMesh mesh, bool dataMap, float floor)
+	public static void ConfigureBake(NavigationMesh mesh, bool dataMap, float floor,
+		float fieldHalfMeters = Gdpyr.Sim.Level.MapLimits.FieldHalfMeters)
 	{
 		UnitDefinition infantry = UnitCatalog.Definition(UnitCatalog.Infantry);
 
@@ -3128,7 +3131,7 @@ public partial class UnitManager : Node
 			mesh.AgentMaxSlope = Gdpyr.Sim.Level.MapLimits.WalkableSlopeDegrees;
 			if (float.IsFinite(floor))
 			{
-				float half = Gdpyr.Sim.Level.MapLimits.FieldHalfMeters + 1f;
+				float half = fieldHalfMeters + 1f;
 				float ceiling = Gdpyr.Sim.Level.MapLimits.MaxHeightMeters + BakeHeadroomMeters;
 				mesh.FilterBakingAabb = new Aabb(new Vector3(-half, floor, -half),
 					new Vector3(2f * half, ceiling - floor, 2f * half));

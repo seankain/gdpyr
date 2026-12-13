@@ -258,7 +258,7 @@ public partial class StrategistController : Node3D
 		_hud.SquadPressed += PressSquad;
 		_hud.Minimap.MapEvent += OnMapEvent;
 		_hud.Minimap.Track(_selected);
-		_hud.Minimap.Survey(_groundY);
+		_hud.Minimap.Survey(_groundY, Gdpyr.Level.LevelRoot.FieldHalfMeters);
 
 		// A strategist needs a pointer. The first-person rig takes the mouse back when
 		// this node goes away (fps_controller.EnterFirstPerson).

@@ -17,7 +17,15 @@ namespace Gdpyr.MapTool;
 ///   gdpyr-map hash     &lt;file&gt;      the SHA-256 the wire names it by
 ///   gdpyr-map validate &lt;file&gt;      §6.8's reader and §6.9's validator: exit 0 if it plays
 ///   gdpyr-map generate &lt;file&gt; [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--hills METRES]
+///   gdpyr-map canyon   &lt;file&gt; [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--samples 241|513]
+///   gdpyr-map canyon-terrain &lt;file&gt; [--seed N] [--samples N]
 /// </code>
+///
+/// <c>canyon</c> makes docs/LARGE_MAPS.md's canyon through the map editor's commands, on the
+/// standard field or, with <c>--samples 513</c>, the large one (§8);
+/// <c>canyon-terrain</c> its ground alone on a field of any odd size, as raw little-endian
+/// int16 samples of 1/256 m, row by row — what the large-map engine check builds from — and
+/// prints what a map file of that ground would weigh.
 ///
 /// Exit codes: 0 the file is a map that plays (or was written, or hashed); 1 it is
 /// refused, by the reader or by the validator's errors; 2 the command line or the disk
@@ -44,6 +52,8 @@ public static class Program
 				"hash" when args.Length == 2 => Hash(args[1]),
 				"validate" when args.Length == 2 => Validate(args[1]),
 				"generate" => Generate(args[1], args[2..]),
+				"canyon" => Canyon(args[1], args[2..]),
+				"canyon-terrain" => CanyonTerrain(args[1], args[2..]),
 				_ => Help(),
 			};
 		}
@@ -65,6 +75,8 @@ public static class Program
 		Console.Error.WriteLine("       gdpyr-map hash <file>");
 		Console.Error.WriteLine("       gdpyr-map validate <file>");
 		Console.Error.WriteLine("       gdpyr-map generate <file> [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--hills METRES]");
+		Console.Error.WriteLine("       gdpyr-map canyon <file> [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--samples 241|513]");
+		Console.Error.WriteLine("       gdpyr-map canyon-terrain <file> [--seed N] [--samples N]");
 		return Usage;
 	}
 
@@ -226,6 +238,122 @@ public static class Program
 		}
 
 		return report.IsPlayable ? Plays : Refused;
+	}
+
+	private static int Canyon(string path, string[] options)
+	{
+		int seed = 1;
+		string name = null;
+		string author = string.Empty;
+		long time = 0;
+		int samples = MapLimits.TerrainSamples;
+		for (int i = 0; i < options.Length; i++)
+		{
+			string value = i + 1 < options.Length ? options[i + 1] : null;
+			bool ok = options[i] switch
+			{
+				"--seed" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out seed),
+				"--name" => (name = value) != null,
+				"--author" => (author = value) != null,
+				"--time" => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out time),
+				"--samples" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out samples)
+					&& MapLimits.IsTerrainSize(samples),
+				_ => false,
+			};
+			if (!ok)
+			{
+				Console.Error.WriteLine($"gdpyr-map: '{options[i]}' {(value == null ? "wants a value" : $"does not take '{value}'")}");
+				return Usage;
+			}
+
+			i++;
+		}
+
+		CanyonGenerator.Result made;
+		try
+		{
+			made = CanyonGenerator.Generate(seed, name, time, author, samples);
+		}
+		catch (InvalidOperationException exception)
+		{
+			Console.Error.WriteLine($"gdpyr-map: {exception.Message}");
+			return Refused;
+		}
+
+		MapDocument document = made.Document;
+		if (!MapFile.TryWrite(document, out byte[] file, out string error))
+		{
+			Console.Error.WriteLine($"gdpyr-map: {error}");
+			return Usage;
+		}
+
+		File.WriteAllBytes(path, file);
+		MapReport report = MapValidator.Validate(document);
+		Console.WriteLine($"{path}: '{document.Name}', seed {seed}, {samples} x {samples} samples, {file.Length:N0} bytes, "
+			+ $"sha-256 {MapFile.HashHex(file)}");
+		Console.WriteLine($"editor commands: {made.Strokes} strokes of {made.Dabs:N0} dabs, {made.Ramps} ramps "
+			+ $"({made.RampsRefused} refused as too steep), {document.Objects.Count} objects of which {made.Cover} cover "
+			+ $"({made.CoverRefused} placements refused), {document.CountOf(PrefabGroup.ResourceNode)} nodes; "
+			+ $"{made.Network.Sides.Count} side canyons, {made.Network.Buttes.Count} buttes");
+		Console.WriteLine($"cliffs: {made.SteepFacesCarved:N0} faces over {MapLimits.WalkableSlopeDegrees:0}° carved, "
+			+ $"{made.SteepFacesFurnished:N0} once furnished ({100d * made.SteepFacesFurnished / Math.Max(1, made.SteepFacesCarved):0.0} %)");
+		Console.WriteLine(Summary(report));
+		foreach (MapIssue issue in report.Issues)
+		{
+			Console.WriteLine($"  {issue}");
+		}
+
+		return report.IsPlayable ? Plays : Refused;
+	}
+
+	private static int CanyonTerrain(string path, string[] options)
+	{
+		int seed = 1;
+		int samples = MapLimits.TerrainSamples;
+		for (int i = 0; i < options.Length; i++)
+		{
+			string value = i + 1 < options.Length ? options[i + 1] : null;
+			bool ok = options[i] switch
+			{
+				"--seed" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out seed),
+				"--samples" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out samples)
+					&& samples >= 81 && samples <= 4097 && (samples & 1) == 1,
+				_ => false,
+			};
+			if (!ok)
+			{
+				Console.Error.WriteLine($"gdpyr-map: '{options[i]}' {(value == null ? "wants a value" : $"does not take '{value}'")}");
+				return Usage;
+			}
+
+			i++;
+		}
+
+		var clock = System.Diagnostics.Stopwatch.StartNew();
+		CanyonGenerator.Result made = CanyonGenerator.Terrain(seed, samples);
+		double carved = clock.Elapsed.TotalSeconds;
+		HeightField field = made.Document.Terrain;
+		short[] stored = field.ToSamples();
+		var raw = new byte[stored.Length * 2];
+		for (int i = 0; i < stored.Length; i++)
+		{
+			System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(raw.AsSpan(i * 2), stored[i]);
+		}
+
+		File.WriteAllBytes(path, raw);
+
+		// What MapFile would write for this ground: its writer takes any size; its reader takes only 241 × 241.
+		byte[] file = MapFile.Write(made.Document);
+		Faces(field, out int faces, out int steep);
+		Console.WriteLine($"{path}: {samples} × {samples} samples, {raw.Length:N0} bytes raw; carved in {carved:0.0} s "
+			+ $"by {made.Strokes} strokes of {made.Dabs:N0} dabs and {made.Ramps} ramps");
+		Console.WriteLine($"ground {field.Heights.Min():0.00} … {field.Heights.Max():0.00} m; steepest face "
+			+ $"{HeightField.Degrees(field.SteepestFace()):0.0}°; {100d * steep / faces:0.00} % of faces over {MapLimits.WalkableSlopeDegrees:0}°; "
+			+ $"{made.Network.Sides.Count} side canyons, {made.Ramps} exits, {made.Network.Buttes.Count} buttes");
+		Console.WriteLine($"as a map file: {file.Length:N0} bytes ({100d * file.Length / raw.Length:0.0} % of raw), "
+			+ $"{(file.Length + 1023) / 1024:N0} chunks, {file.Length / 61_440d:0.0} s to send at one a tick; "
+			+ $"the reader's limit is {MapLimits.MaxFileBytes:N0} bytes");
+		return Plays;
 	}
 
 	private static void Faces(HeightField field, out int faces, out int steep)

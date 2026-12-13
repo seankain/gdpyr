@@ -30,7 +30,7 @@ public enum MapIssueCode : byte
 	UnknownPrefab,
 
 	// ---- errors: place
-	/// <summary>An object outside ±120 m, or a round's piece outside ±115 m.</summary>
+	/// <summary>An object outside ±120 m, or a round's piece outside ±115 m (±256 m and ±250 m on a large map).</summary>
 	OutOfBounds,
 
 	/// <summary>Two objects in the way of each other.</summary>
@@ -170,7 +170,7 @@ public sealed class MapReport
 /// |---|---|
 /// | counts | no spawn line; no locker; barracks not 1–4; nodes not 1–8; more than 8 guns and launchers, 12 cans, 96 cover boxes, 16 structures, one kiosk or one anchor |
 /// | ids | a prefab id at or past this build's catalog |
-/// | place | an object outside ±120 m, or a round's piece outside ±115 m; two objects in the way of each other |
+/// | place | an object outside ±120 m, or a round's piece outside ±115 m (±256 m and ±250 m on a large map); two objects in the way of each other |
 /// | ground | a padded object not on its pad; a round's piece under the water |
 /// | limits | a height outside −16 … +64 m; a number outside its range |
 ///
@@ -238,10 +238,11 @@ public static class MapValidator
 	private static void Limits(MapDocument document, MapReport report)
 	{
 		HeightField field = document.Terrain;
-		if (field.Width != MapLimits.TerrainSamples || field.Depth != MapLimits.TerrainSamples)
+		if (!MapLimits.IsTerrainSize(field.Width) || field.Depth != field.Width)
 		{
 			report.Error(MapIssueCode.NumberOutOfRange,
-				$"the terrain is {field.Width} × {field.Depth} samples, not {MapLimits.TerrainSamples} × {MapLimits.TerrainSamples}");
+				$"the terrain is {field.Width} × {field.Depth} samples, not {MapLimits.TerrainSamples} × {MapLimits.TerrainSamples}"
+				+ $" or {MapLimits.LargeTerrainSamples} × {MapLimits.LargeTerrainSamples}");
 		}
 
 		int outside = 0;
@@ -291,11 +292,11 @@ public static class MapValidator
 
 		for (int i = 0; i < document.Roads.Count; i++)
 		{
-			Road(report, i, document.Roads[i]);
+			Road(report, i, document.Roads[i], MapLimits.FieldHalf(document.Terrain.Width));
 		}
 	}
 
-	private static void Road(MapReport report, int index, MapRoad road)
+	private static void Road(MapReport report, int index, MapRoad road, float half)
 	{
 		string wrong = null;
 		if (road.Style != MapRoad.StyleDirt)
@@ -319,7 +320,7 @@ public static class MapValidator
 		{
 			foreach (RoadPoint point in road.Points)
 			{
-				if (MathF.Abs(point.XMeters) > MapLimits.FieldHalfMeters || MathF.Abs(point.ZMeters) > MapLimits.FieldHalfMeters)
+				if (MathF.Abs(point.XMeters) > half || MathF.Abs(point.ZMeters) > half)
 				{
 					wrong = "a point off the field";
 					break;
@@ -379,10 +380,16 @@ public static class MapValidator
 	private static void Object(MapDocument document, MapReport report, int index, MapObject placed, PrefabSpec spec)
 	{
 		Vector3 at = placed.Position;
-		if (placed.Flags != 0)
+		if ((placed.Flags & ~MapObject.DefinedFlags) != 0)
 		{
-			report.Error(MapIssueCode.NumberOutOfRange, $"{Name(index, spec)} has flags {placed.Flags:x2}, none of which this build defines",
+			report.Error(MapIssueCode.NumberOutOfRange,
+				$"{Name(index, spec)} has flags {placed.Flags:x2}, of which {placed.Flags & ~MapObject.DefinedFlags:x2} this build does not define",
 				index, -1, at);
+		}
+		else if (placed.LeastChange && spec.Kind != PrefabKind.Cover)
+		{
+			report.Error(MapIssueCode.NumberOutOfRange,
+				$"{Name(index, spec)} has the least-change flag, which only cover takes", index, -1, at);
 		}
 
 		foreach (MapParameter parameter in placed.Parameters)
@@ -399,12 +406,13 @@ public static class MapValidator
 			}
 		}
 
-		if (PrefabPlacement.IsOutOfBounds(placed))
+		if (PrefabPlacement.IsOutOfBounds(placed, document.Terrain))
 		{
+			float fieldHalf = MapLimits.FieldHalf(document.Terrain.Width);
 			report.Error(MapIssueCode.OutOfBounds,
 				spec.IsRoundPiece
-					? $"{Name(index, spec)} is off the map: a round's piece stands inside ±{MapLimits.PlayHalfMeters:0} m and its body inside ±{MapLimits.FieldHalfMeters:0} m"
-					: $"{Name(index, spec)} is off the map: it stands inside ±{MapLimits.FieldHalfMeters:0} m",
+					? $"{Name(index, spec)} is off the map: a round's piece stands inside ±{MapLimits.PlayHalf(document.Terrain.Width):0} m and its body inside ±{fieldHalf:0} m"
+					: $"{Name(index, spec)} is off the map: it stands inside ±{fieldHalf:0} m",
 				index, -1, at);
 		}
 
@@ -535,7 +543,7 @@ public static class MapValidator
 				continue;
 			}
 
-			RoadPath path = RoadPath.Of(road);
+			RoadPath path = RoadPath.Of(road, MapLimits.FieldHalf(field.Width));
 			Vector3 first = new(road.Points[0].XMeters, 0f, road.Points[0].ZMeters);
 			if (path.Shape != RoadResult.Ok)
 			{
