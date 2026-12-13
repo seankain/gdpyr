@@ -15,8 +15,8 @@ about it, the least-change flag (§5), which the canyon's cover needed.
 | Size | Samples | Area | What stands in the way |
 |---|---|---|---|
 | 240 m | 241 × 241 | 0.058 km² | nothing: today's maps |
-| 640 m | 641 × 641 | 0.41 km² | the reader and the validator refuse its size (§2.1); the play bounds are constants (§2.3). Its positions fit the wire as it is (±327.67 m), its file fits under 1 MiB, and the engine's costs are ‹640›. |
-| 2 km | 2001 × 2001 | 4.0 km² | all of 640 m's, and: positions do not fit the wire or the file (§2.2); the file is over 1 MiB (§3.1); ‹2001 summary› |
+| 640 m | 641 × 641 | 0.41 km² | the reader and the validator refuse its size (§2.1); the play bounds are constants (§2.3). Its positions fit the wire as it is (±327.67 m), its file fits under 1 MiB. The engine copes: the collider is 171 MB and 0.6 s to build; one navigation region is 14 s to bake on the first tick, 25 tiles 12 s in pieces of at most 0.75 s (§3). |
+| 2 km | 2001 × 2001 | 4.0 km² | all of 640 m's, and: positions do not fit the wire or the file (§2.2); the file is over 1 MiB (§3.1); the collider is 1.5 GB and 5.6 s to build; the engine refuses to bake one navigation region, and 256 tiles take 129 s to bake and the navigation server ‹sync› to take in; a path query at the engine's default search limit gets no further than 687 m (§3.3) |
 
 The three large changes for 2 km: positions on the wire and in the file wider than int16
 centimetres (every snapshot codec, demos, the agent API); the navigation mesh baked in tiles rather
@@ -72,7 +72,93 @@ the demo format and the agent API's version move with it.
 
 ## 3. What the engine costs
 
-‹measurements›
+Measured by `scripts/large-map-checks.sh` (§7) on the canyon generator's ground, seed 6, at each
+size (§4.3): the game's `TerrainNode` built from it, its collider entered in the physics space
+(GodotPhysics3D, as `project.godot` has it), rays, and the navigation bake with the round's settings
+(`UnitManager.ConfigureBake`). Godot `4.6.stable.mono.official.89cea1439`, headless, four cores of a
+cloud VM with 16 GB and nothing else running; every line is in `docs/baselines/large-*-engine-*.txt`.
+Where two runs measured the same thing both are given. RSS is the process's resident memory, read
+from `/proc/self/status`; "for the ground" is what building and entering it added.
+
+### 3.1 The file
+
+`MapFile.Write` of the ground alone, which it writes at any size (§2.1):
+
+| Field | Raw heights | Map file | Of raw | Chunks of 1,024 B | Sent at one chunk a tick |
+|---|---|---|---|---|---|
+| 240 m | 116,162 B | 37,532 B | 32.3 % | 37 | 0.6 s |
+| 640 m | 821,762 B | 239,649 B | 29.2 % | 235 | 3.9 s |
+| 2 km | 8,008,002 B | 1,704,834 B | 21.3 % | 1,665 | 27.7 s |
+
+### 3.2 The collider, the meshes and rays
+
+| Field | Shapes | Triangles | Collider built | RSS for it | Collider and meshes built | RSS for both | Rays down | Rays 300 m level |
+|---|---|---|---|---|---|---|---|---|
+| 240 m | 225 | 115,200 | ‹240c› | ‹240r› | 165 ms | 68 MB | 16.7 µs | 34.4 µs |
+| 640 m | 1,600 | 819,200 | 605 ms | 171 MB | 812 ms | 257 MB | 12.6–14.0 µs | 16.7–17.0 µs |
+| 2 km | 15,625 | 8,000,000 | 5,593 ms | 1,511 MB | 7,252 ms | 1,947 MB | 13.9–15.4 µs | 24.9–25.4 µs |
+
+Every one of 20,000 rays straight down met the collider at each size, to 0.00 cm of `Sample`. A ray
+costs the same on the 2 km field as on the 240 m one: the physics space's tree finds the chunks a
+ray crosses. Building is linear in the field's area, about 0.7 µs a triangle, and so is memory:
+the collider holds about 200 B a triangle (1,511 MB for 8 M, 171 MB for 0.82 M). That is the server's cost of the 2 km
+ground: 1.5 GB and 5.6 s on the main thread before the first tick, against 25–68 MB and 0.1–0.2 s
+today.
+
+The meshes were built headless, so their arrays are counted and the GPU's copy is not. By
+arithmetic, not measurement: the 2 km ground is 15,625 meshes of 289 vertices, 4.5 M vertices,
+which at 40 B a vertex (position, normal, colour) is 181 MB of vertex buffers, and up to 15,625 draw
+calls with the whole field in view. Nothing here has a GPU to measure it on (§6, step 5).
+
+### 3.3 Navigation
+
+The round bakes one region over the whole field, on the first tick (`UnitManager.BakeNavigation`,
+`onThread: false`). The check bakes the same triangles with the same settings as one region, and as
+tiles of 128 m, each from the chunks it reaches with a 2 m border, as regions of the same map, which
+joins them at their edges.
+
+| Field | One region | Its vertices | Peak RSS | 128 m tiles | All tiles' bake | The slowest tile | Their vertices | The map's sync |
+|---|---|---|---|---|---|---|---|---|
+| 240 m | 1.59 s | 3,360 | 455 MB | 4 | 1.56 s | 0.52 s | 3,410 | 45 ms one region, 63 ms tiles |
+| 640 m | 14.0–14.1 s | 21,692 | 918–1,038 MB | 25 | 12.0–12.1 s | 0.73–0.75 s | 22,563 | 163 ms one region, 736 ms tiles |
+| 2 km | refused | 0 | 2,234 MB | 256 | 128.3–129.1 s | 0.85–0.88 s | 187,003 | 56.5–58.7 s tiles‹2kss› |
+
+**Paths.** The same 200 seeded pairs of points under 15° of slope, each pair at least a quarter of
+the field apart, asked of each mesh at the search limit a unit's `NavigationAgent3D` and the editor's
+deep check use — the engine's default, 4,096 polygons — and with none. A pair is reached when its
+path ends within 1.5 m of its target; the canyon's buttes and some of its floor are not reachable
+from everywhere, so the counts are compared rather than held to 200.
+
+| Field | Mesh | Reached at 4,096 polygons | The longest path | Reached with no limit | The longest path | A query, average and slowest, with no limit |
+|---|---|---|---|---|---|---|
+| 240 m | one region | 80 | 258 m | — | — | — |
+| 240 m | 4 tiles | 80 | 261 m | — | — | — |
+| 640 m | one region | 67 | 575 m | 83 | 910 m | 6.3 ms, 13.2 ms |
+| 640 m | 25 tiles | 65 | 543 m | 83 | 904 m | 7.2 ms, 15.9 ms |
+| 2 km | 256 tiles | 4 | 687 m | 191 | 2,649 m | 45.9 ms, 214 ms |
+
+With no limit, the 25 tiles answer every one of the 200 pairs as the one region does: the tiles join.
+At the default limit six pairs differ, because a search cut off at 4,096 polygons stops in a
+different place on a differently cut mesh.
+
+What this says:
+
+- **One region does not scale.** 7.1 times the area took 8.9 times as long to bake. 14 s at 640 m is
+  14 s on the first tick; the canyon's 240 m bake is already the round's longest frame, 2.0 s (§4.4).
+  At 2 km the engine refuses to bake it: "NavigationMesh baking process would likely crash the
+  engine. Source geometry is suspiciously big for the current Cell Size and Cell Height"
+  (`nav_mesh_generator_3d.cpp:413`, `docs/baselines/large-*-engine-3.txt`), a check behind the project
+  setting `navigation/baking/use_crash_prevention_checks`.With that setting off, the bake ran 14.7 s,
+  peaked at 5.7 GB and returned an empty mesh, with no message.
+- **Tiles do.** The 2 km field's 256 tiles took about what one region would per square metre, and no
+  tile took more than 0.88 s, so they can be baked on worker threads, or spread over frames, and only
+  the tiles a structure touches baked again.
+- **The map's sync is the new cost.** With 256 regions the navigation server took 57–59 s to take
+  them all in, during which queries are answered from the map before them; with 25 it took 0.7 s.
+  ‹syncnote›
+- **The search limit is a real limit.** At 4,096 polygons no path on the 2 km mesh is longer than
+  687 m, and 4 of 200 reach their target: a unit sent across the map stops short. Without a limit
+  191 of 200 do, at up to 214 ms a query on the calling thread.
 
 ## 4. The canyon generator
 
