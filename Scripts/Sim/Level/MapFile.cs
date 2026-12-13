@@ -85,15 +85,18 @@ public static class MapFile
 	/// <summary>TERR's fixed part: the size, the spacing, the water and the six numbers.</summary>
 	public const int TerrainFixedBytes = 2 + 2 + 2 + 2 + (6 * 2);
 
-	/// <summary>A map's heights, raw: 241 × 241 int16, 116,162 B.</summary>
+	/// <summary>A standard map's heights, raw: 241 × 241 int16, 116,162 B.</summary>
 	public const int RawHeightBytes = MapLimits.TerrainSamples * MapLimits.TerrainSamples * 2;
 
+	/// <summary>A large map's heights, raw: 513 × 513 int16, 526,338 B (docs/LARGE_MAPS.md §8).</summary>
+	public const int MaxRawHeightBytes = MapLimits.MaxTerrainSamples * MapLimits.MaxTerrainSamples * 2;
+
 	/// <summary>
-	/// The longest TERR, 116,230 B (§10): its fixed part and zlib's bound on what
-	/// deflating the raw heights can come to, for ground that does not shrink.
+	/// The longest TERR, 526,531 B (§10): its fixed part and zlib's bound on what
+	/// deflating a large map's raw heights can come to, for ground that does not shrink.
 	/// </summary>
-	public const int MaxTerrainBytes = TerrainFixedBytes + RawHeightBytes + (RawHeightBytes >> 12)
-		+ (RawHeightBytes >> 14) + (RawHeightBytes >> 25) + 13;
+	public const int MaxTerrainBytes = TerrainFixedBytes + MaxRawHeightBytes + (MaxRawHeightBytes >> 12)
+		+ (MaxRawHeightBytes >> 14) + (MaxRawHeightBytes >> 25) + 13;
 
 	/// <summary>One object at its most: id, position, yaw, flags, count, and eight parameters.</summary>
 	public const int MaxObjectBytes = 2 + 6 + 2 + 1 + 1 + (MapLimits.MaxObjectParameters * 5);
@@ -104,7 +107,7 @@ public static class MapFile
 	/// <summary>The longest ROAD, 8,321 B.</summary>
 	public const int MaxRoadsBytes = 1 + (MapLimits.MaxRoads * (4 + (MapLimits.MaxRoadPoints * 4)));
 
-	/// <summary>The largest file a 1 m map can be, every limit reached: 151,643 B (§10).</summary>
+	/// <summary>The largest file a map can be, large and every limit reached: 561,944 B (§10).</summary>
 	public const int MaxMapBytes = HeaderBytes + (ChunkCount * ChunkHeaderBytes) + MaxMetaBytes + MaxTerrainBytes
 		+ MaxObjectsBytes + MaxRoadsBytes;
 
@@ -600,11 +603,11 @@ public static class MapFile
 		int width = BinaryPrimitives.ReadUInt16LittleEndian(payload);
 		int depth = BinaryPrimitives.ReadUInt16LittleEndian(payload[2..]);
 		int spacing = BinaryPrimitives.ReadUInt16LittleEndian(payload[4..]);
-		if (width != MapLimits.TerrainSamples || depth != MapLimits.TerrainSamples
-			|| spacing != MapLimits.TerrainSpacingMillimeters)
+		if (!MapLimits.IsTerrainSize(width) || depth != width || spacing != MapLimits.TerrainSpacingMillimeters)
 		{
 			error = $"the terrain is {width} × {depth} samples at {spacing} mm; this build reads "
-				+ $"{MapLimits.TerrainSamples} × {MapLimits.TerrainSamples} at {MapLimits.TerrainSpacingMillimeters:N0} mm";
+				+ $"{MapLimits.TerrainSamples} × {MapLimits.TerrainSamples} or {MapLimits.LargeTerrainSamples} × "
+				+ $"{MapLimits.LargeTerrainSamples} at {MapLimits.TerrainSpacingMillimeters:N0} mm";
 			return false;
 		}
 

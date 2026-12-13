@@ -474,7 +474,7 @@ public sealed class MapEditSession
 		float nearest = float.MaxValue;
 		for (int r = 0; r < document.Roads.Count; r++)
 		{
-			RoadPath path = RoadPath.Of(document.Roads[r]);
+			RoadPath path = RoadPath.Of(document.Roads[r], MapLimits.FieldHalf(document.Terrain.Width));
 			float distance = path.DistanceTo(x, z);
 			if (distance <= path.HalfWidth && distance < nearest)
 			{

@@ -109,10 +109,10 @@ public class MapTransferTests
 		Assert.Equal(245_760, MapTransfer.ChunkBytes * MapTransfer.MaxChunksPerTick * SimConfig.TickRate);
 		Assert.True(MapTransfer.ChunkBytes * (MapTransfer.MaxChunksPerTick + 1) * SimConfig.TickRate > 256 * 1024);
 
-		// §10: the largest a 1 m map's file can be is 149 chunks, 2.47 s; a new map one chunk; 1 MiB, 17.1 s.
-		Assert.Equal(151_643, MapFile.MaxMapBytes);
-		Assert.Equal(149, MapTransfer.ChunkCount(MapFile.MaxMapBytes));
-		Assert.Equal(2.47, Math.Round(MapFile.MaxMapBytes / 61_440.0, 2));
+		// §10: the largest a map's file can be, a large one's, is 549 chunks, 9.15 s; a new map one chunk; 1 MiB, 17.1 s.
+		Assert.Equal(561_944, MapFile.MaxMapBytes);
+		Assert.Equal(549, MapTransfer.ChunkCount(MapFile.MaxMapBytes));
+		Assert.Equal(9.15, Math.Round(MapFile.MaxMapBytes / 61_440.0, 2));
 		Assert.Equal(1, MapTransfer.ChunkCount(FileOf(LevelMaps.Empty()).Length));
 		Assert.Equal(1024, MapTransfer.ChunkCount(MapLimits.MaxFileBytes));
 		Assert.Equal(17.1, Math.Round(MapLimits.MaxFileBytes / 61_440.0, 1));

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Gdpyr.Core;
+using Gdpyr.Sim;
 using Gdpyr.Sim.Level;
 using Godot;
 
@@ -42,6 +43,13 @@ public partial class LevelRoot : WorldRoot
 	/// </summary>
 	public float BakeFloorMeters => HasWater ? WaterLevelMeters - 1f : float.NegativeInfinity;
 
+	/// <summary>
+	/// The field's edge from its middle on the map in the tree [m]: a data map's own
+	/// (<see cref="MapLimits.FieldHalf"/>), and ±120 m on a scene map.
+	/// </summary>
+	public static float FieldHalfMeters =>
+		Current?.Document is MapDocument document ? MapLimits.FieldHalf(document.Terrain.Width) : MapLimits.FieldHalfMeters;
+
 	/// <summary>Whether this process draws: not a dedicated server, and not headless (§7.1).</summary>
 	public static bool Draws => !Bootstrap.IsDedicatedServer && DisplayServer.GetName() != "headless";
 
@@ -58,6 +66,9 @@ public partial class LevelRoot : WorldRoot
 			base._EnterTree();
 			return;
 		}
+
+		// Before anything ticks: the square exit slots, vehicles and drones are kept in (docs/LARGE_MAPS.md §8).
+		PlayField.Use(MapLimits.PlayHalf(Document.Terrain.Width));
 
 		long started = Stopwatch.GetTimestamp();
 		bool draws = Draws;
@@ -86,6 +97,7 @@ public partial class LevelRoot : WorldRoot
 		if (Current == this)
 		{
 			Current = null;
+			PlayField.Reset();
 		}
 	}
 }

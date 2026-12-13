@@ -101,12 +101,14 @@ public class BundledMapTests
 	}
 
 	[Fact]
-	public void TheCanyonIsTheCanyonGeneratorsSeedSix()
+	public void TheCanyonIsTheCanyonGeneratorsSeedSix_OnTheLargeField()
 	{
-		// As for the hills: `gdpyr-map canyon --seed 6 --name Canyon`, byte for byte.
-		byte[] made = MapFile.Write(CanyonGenerator.Generate(6, "Canyon").Document);
+		// As for the hills: `gdpyr-map canyon --seed 6 --name Canyon --samples 513`, byte for byte.
+		byte[] made = MapFile.Write(CanyonGenerator.Generate(6, "Canyon", samples: MapLimits.LargeTerrainSamples).Document);
 
 		Assert.Equal(FileOf(Entry("canyon")), made);
+		Assert.True(MapFile.TryRead(made, out MapDocument read, out string error), error);
+		Assert.Equal(MapLimits.LargeTerrainSamples, read.Terrain.Width);
 	}
 
 	[Fact]

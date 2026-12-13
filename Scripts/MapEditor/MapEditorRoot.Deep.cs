@@ -59,7 +59,8 @@ public partial class MapEditorRoot
 
 		var mesh = new NavigationMesh();
 		UnitManager.ConfigureBake(mesh, true,
-			Terrain.HasWater ? Editing.Document.Bands.WaterLevelMeters - 1f : float.NegativeInfinity);
+			Terrain.HasWater ? Editing.Document.Bands.WaterLevelMeters - 1f : float.NegativeInfinity,
+			MapLimits.FieldHalf(Editing.Document.Terrain.Width));
 		_navigation.NavigationMesh = mesh;
 
 		Rid map = GetWorld3D().NavigationMap;

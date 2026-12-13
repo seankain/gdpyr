@@ -165,8 +165,12 @@ public sealed class RoadPath
 
 	// ---- the line ------------------------------------------------------------------------------------
 
-	/// <summary>A stored road's line: its points in centimetres, its width in decimetres, its grade limit in tenths of a percent.</summary>
-	public static RoadPath Of(MapRoad road)
+	/// <summary>
+	/// A stored road's line: its points in centimetres, its width in decimetres, its grade limit
+	/// in tenths of a percent, on a field <paramref name="fieldHalfMeters"/> from its middle to
+	/// its edge (<see cref="MapLimits.FieldHalf"/>; a standard map's by default).
+	/// </summary>
+	public static RoadPath Of(MapRoad road, float fieldHalfMeters = MapLimits.FieldHalfMeters)
 	{
 		var points = new Vector2[road.Points.Length];
 		for (int i = 0; i < points.Length; i++)
@@ -174,7 +178,7 @@ public sealed class RoadPath
 			points[i] = new Vector2(road.Points[i].XMeters, road.Points[i].ZMeters);
 		}
 
-		RoadPath path = Of(points, road.WidthDecimeters / 10f, road.GradeLimitPermille / 1000f);
+		RoadPath path = Of(points, road.WidthDecimeters / 10f, road.GradeLimitPermille / 1000f, fieldHalfMeters);
 		if (road.Style != MapRoad.StyleDirt)
 		{
 			path.Shape = RoadResult.Malformed;
@@ -187,12 +191,14 @@ public sealed class RoadPath
 	/// A line through <paramref name="points"/> (x, z) [m], its corners rounded to its width and
 	/// sampled evenly. <see cref="Shape"/> says whether it could be: a road is 2–64 points on the
 	/// field, 4, 6 or 8 m wide, with a grade limit of 6–15 %; and each stretch between two points
-	/// has room for the arcs at its ends.
+	/// has room for the arcs at its ends. The field is <paramref name="fieldHalfMeters"/> from its
+	/// middle to its edge: a standard map's by default.
 	/// </summary>
-	public static RoadPath Of(ReadOnlySpan<Vector2> points, float width, float grade)
+	public static RoadPath Of(ReadOnlySpan<Vector2> points, float width, float grade,
+		float fieldHalfMeters = MapLimits.FieldHalfMeters)
 	{
 		var path = new RoadPath(width, grade);
-		path.Shape = path.Build(points);
+		path.Shape = path.Build(points, fieldHalfMeters);
 		return path;
 	}
 
@@ -205,7 +211,7 @@ public sealed class RoadPath
 			&& permille >= MapRoad.MinGradeLimitPermille && permille <= MapRoad.MaxGradeLimitPermille;
 	}
 
-	private RoadResult Build(ReadOnlySpan<Vector2> points)
+	private RoadResult Build(ReadOnlySpan<Vector2> points, float fieldHalfMeters)
 	{
 		if (points.Length < MapLimits.MinRoadPoints || points.Length > MapLimits.MaxRoadPoints || !IsAllowed(Width, Grade))
 		{
@@ -214,8 +220,8 @@ public sealed class RoadPath
 
 		foreach (Vector2 point in points)
 		{
-			if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || MathF.Abs(point.X) > MapLimits.FieldHalfMeters
-				|| MathF.Abs(point.Y) > MapLimits.FieldHalfMeters)
+			if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || MathF.Abs(point.X) > fieldHalfMeters
+				|| MathF.Abs(point.Y) > fieldHalfMeters)
 			{
 				return RoadResult.Malformed;
 			}
@@ -620,7 +626,7 @@ public sealed class RoadPath
 		var coverage = new float[field.Heights.Length];
 		foreach (MapRoad road in document.Roads)
 		{
-			Of(road).Cover(field, coverage);
+			Of(road, MapLimits.FieldHalf(field.Width)).Cover(field, coverage);
 		}
 
 		return coverage;
@@ -753,7 +759,7 @@ public sealed class RoadPath
 			return check;
 		}
 
-		RoadPath path = Of(road);
+		RoadPath path = Of(road, MapLimits.FieldHalf(document.Terrain.Width));
 		check.Path = path;
 		if (path.Shape != RoadResult.Ok)
 		{
@@ -840,7 +846,7 @@ public sealed class RoadPath
 	{
 		for (int r = 0; r < document.Roads.Count; r++)
 		{
-			RoadPath path = Of(document.Roads[r]);
+			RoadPath path = Of(document.Roads[r], MapLimits.FieldHalf(document.Terrain.Width));
 			if (path.Shape != RoadResult.Ok)
 			{
 				continue;

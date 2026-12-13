@@ -8,14 +8,27 @@ namespace Gdpyr.Sim.Level;
 /// </summary>
 public static class MapLimits
 {
-	/// <summary>Samples along a side of the terrain: 240 cells over the 240 m field (LE-D3).</summary>
+	/// <summary>Samples along a side of the standard terrain: 240 cells over the 240 m field (LE-D3).</summary>
 	public const int TerrainSamples = 241;
+
+	/// <summary>
+	/// Samples along a side of the large terrain: 512 cells over a 512 m field
+	/// (docs/LARGE_MAPS.md §8). The one other size a map may be: 512 is a multiple of the
+	/// collider's 16-cell shapes, and ±256 m is inside what a position can be on the wire.
+	/// </summary>
+	public const int LargeTerrainSamples = 513;
+
+	/// <summary>The most samples along a side any map has: what the reader's bound on TERR is sized for.</summary>
+	public const int MaxTerrainSamples = LargeTerrainSamples;
 
 	/// <summary>How far apart two samples are [mm]. The one spacing a heightfield takes without scaling.</summary>
 	public const int TerrainSpacingMillimeters = 1000;
 
-	/// <summary>The field's edge from its middle [m]: where the walls stand.</summary>
+	/// <summary>The standard field's edge from its middle [m]: where the walls stand.</summary>
 	public const float FieldHalfMeters = 120f;
+
+	/// <summary>The large field's edge from its middle [m].</summary>
+	public const float LargeFieldHalfMeters = 256f;
 
 	/// <summary>A stored height is an <c>int16</c> of these to the metre (LE-D3).</summary>
 	public const int HeightStepsPerMeter = 256;
@@ -49,15 +62,34 @@ public static class MapLimits
 	public const float WalkableSlopeDegrees = 40f;
 
 	/// <summary>
-	/// Half the square a round's pieces stand in [m]: spawns, the locker, the kiosk,
-	/// barracks, nodes, guns, cans and the anchor (MAPS.md §3.1, item 7). It is
-	/// <c>Cargo.FieldHalfExtentMeters</c>, and a test holds the two equal.
+	/// Half the square a round's pieces stand in on the standard field [m]: spawns, the
+	/// locker, the kiosk, barracks, nodes, guns, cans and the anchor (MAPS.md §3.1, item 7).
+	/// It is <c>Cargo.FieldHalfExtentMeters</c>, and a test holds the two equal.
 	/// </summary>
 	public const float PlayHalfMeters = 115f;
 
+	/// <summary>
+	/// Half the square a round is played in on the large field [m]: 500 m × 500 m inside
+	/// walls 512 m apart (docs/LARGE_MAPS.md §8).
+	/// </summary>
+	public const float LargePlayHalfMeters = 250f;
+
+	/// <summary>Whether a terrain may be <paramref name="samples"/> a side: 241 or 513.</summary>
+	public static bool IsTerrainSize(int samples) => samples == TerrainSamples || samples == LargeTerrainSamples;
+
+	/// <summary>
+	/// The field's edge from its middle [m] for a terrain <paramref name="samples"/> a side:
+	/// <see cref="LargeFieldHalfMeters"/> for the large terrain and
+	/// <see cref="FieldHalfMeters"/> for every other, as before there were two.
+	/// </summary>
+	public static float FieldHalf(int samples) => samples == LargeTerrainSamples ? LargeFieldHalfMeters : FieldHalfMeters;
+
+	/// <summary>Half the square a round's pieces stand in [m] for a terrain <paramref name="samples"/> a side.</summary>
+	public static float PlayHalf(int samples) => samples == LargeTerrainSamples ? LargePlayHalfMeters : PlayHalfMeters;
+
 	// ---- the file (docs/LEVEL_EDITOR.md §6.8) ---------------------------------------------
 
-	/// <summary>The largest file a reader takes or a receiver accepts: 1 MiB.</summary>
+	/// <summary>The largest file a reader takes or a receiver accepts: 1 MiB, over the 561,944 B a large map can be (MapFile.MaxMapBytes).</summary>
 	public const int MaxFileBytes = 1 << 20;
 
 	/// <summary>Objects one map may hold.</summary>

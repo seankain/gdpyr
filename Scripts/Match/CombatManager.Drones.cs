@@ -218,7 +218,7 @@ public partial class CombatManager
 			return;
 		}
 
-		if (DroneSim.OutOfBounds(drone.Position, Cargo.FieldHalfExtentMeters))
+		if (DroneSim.OutOfBounds(drone.Position, PlayField.HalfMeters))
 		{
 			EndDrone(slot, DroneEnd.OutOfBounds, tick, drone.Position, null, null, null, null);
 		}

@@ -132,17 +132,17 @@ public static class MapCatalog
 		MapInfo.Data("hills", "Hills", BundledDirectory + "hills.map", BundledHillsHash,
 			"a data map: rolling hills, three nodes, a barracks, cover and a bunker"),
 
-		// docs/LARGE_MAPS.md §4: `gdpyr-map canyon --seed 6 --name Canyon`, made through the
-		// editor's commands. The hash is the file's; BundledMapTests fails if either moves without the other.
+		// docs/LARGE_MAPS.md §4, §8: `gdpyr-map canyon --seed 6 --name Canyon --samples 513`, a large map made
+		// through the editor's commands. The hash is the file's; BundledMapTests fails if either moves without the other.
 		MapInfo.Data("canyon", "Canyon", BundledDirectory + "canyon.map", BundledCanyonHash,
-			"a data map: a canyon 22 m deep with side canyons, two ramps out, three nodes and cover on the floor and the rim"),
+			"a large data map, 500 m by 500 m to play in: a canyon 22 m deep with five side canyons, four ramps out, five nodes and cover on the floor and the plateau"),
 	};
 
 	/// <summary>The bundled hills' SHA-256.</summary>
 	private const string BundledHillsHash = "6d0aa3ff6ebe3487e53d4f4488318b2ebe47ada2e27fb3ae568320a4a8450958";
 
 	/// <summary>The bundled canyon's SHA-256.</summary>
-	private const string BundledCanyonHash = "b735204202c106e80e573f49992e71f62721963a33c6224a29f8611c5b01dd7c";
+	private const string BundledCanyonHash = "d4d979684be690f50756e435de85c97c897fb82e015b27c1629ca820e0b92b4e";
 
 	/// <summary>Every map, in the order the host menu lists them.</summary>
 	public static IReadOnlyList<MapInfo> All => Maps;

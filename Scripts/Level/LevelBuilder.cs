@@ -163,8 +163,9 @@ public static class LevelBuilder
 	}
 
 	/// <summary>
-	/// Four walls as MapBase.tscn has them, centred on the field's edges, 1 m thick, each from
-	/// 1 m under its edge's lowest ground to 4 m over its highest (§7.1).
+	/// Four walls as MapBase.tscn has them, centred on the field's edges — ±120 m, or ±256 m
+	/// on a large map — 1 m thick, each from 1 m under its edge's lowest ground to 4 m over
+	/// its highest (§7.1).
 	/// </summary>
 	private static void BuildPerimeter(Node3D geometry, TerrainNode terrain, PrefabLook look)
 	{
@@ -175,7 +176,7 @@ public static class LevelBuilder
 			CollisionMask = 0,
 		};
 
-		float half = MapLimits.FieldHalfMeters;
+		float half = MapLimits.FieldHalf(terrain.Width);
 		string[] names = { "North", "South", "West", "East" };
 		for (int edge = 0; edge < 4; edge++)
 		{

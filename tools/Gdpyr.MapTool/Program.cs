@@ -17,11 +17,12 @@ namespace Gdpyr.MapTool;
 ///   gdpyr-map hash     &lt;file&gt;      the SHA-256 the wire names it by
 ///   gdpyr-map validate &lt;file&gt;      §6.8's reader and §6.9's validator: exit 0 if it plays
 ///   gdpyr-map generate &lt;file&gt; [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--hills METRES]
-///   gdpyr-map canyon   &lt;file&gt; [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS]
+///   gdpyr-map canyon   &lt;file&gt; [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--samples 241|513]
 ///   gdpyr-map canyon-terrain &lt;file&gt; [--seed N] [--samples N]
 /// </code>
 ///
-/// <c>canyon</c> makes docs/LARGE_MAPS.md's canyon through the map editor's commands;
+/// <c>canyon</c> makes docs/LARGE_MAPS.md's canyon through the map editor's commands, on the
+/// standard field or, with <c>--samples 513</c>, the large one (§8);
 /// <c>canyon-terrain</c> its ground alone on a field of any odd size, as raw little-endian
 /// int16 samples of 1/256 m, row by row — what the large-map engine check builds from — and
 /// prints what a map file of that ground would weigh.
@@ -74,7 +75,7 @@ public static class Program
 		Console.Error.WriteLine("       gdpyr-map hash <file>");
 		Console.Error.WriteLine("       gdpyr-map validate <file>");
 		Console.Error.WriteLine("       gdpyr-map generate <file> [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--hills METRES]");
-		Console.Error.WriteLine("       gdpyr-map canyon <file> [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS]");
+		Console.Error.WriteLine("       gdpyr-map canyon <file> [--seed N] [--name TEXT] [--author TEXT] [--time UNIX-SECONDS] [--samples 241|513]");
 		Console.Error.WriteLine("       gdpyr-map canyon-terrain <file> [--seed N] [--samples N]");
 		return Usage;
 	}
@@ -245,6 +246,7 @@ public static class Program
 		string name = null;
 		string author = string.Empty;
 		long time = 0;
+		int samples = MapLimits.TerrainSamples;
 		for (int i = 0; i < options.Length; i++)
 		{
 			string value = i + 1 < options.Length ? options[i + 1] : null;
@@ -254,6 +256,8 @@ public static class Program
 				"--name" => (name = value) != null,
 				"--author" => (author = value) != null,
 				"--time" => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out time),
+				"--samples" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out samples)
+					&& MapLimits.IsTerrainSize(samples),
 				_ => false,
 			};
 			if (!ok)
@@ -268,7 +272,7 @@ public static class Program
 		CanyonGenerator.Result made;
 		try
 		{
-			made = CanyonGenerator.Generate(seed, name, time, author);
+			made = CanyonGenerator.Generate(seed, name, time, author, samples);
 		}
 		catch (InvalidOperationException exception)
 		{
@@ -285,10 +289,12 @@ public static class Program
 
 		File.WriteAllBytes(path, file);
 		MapReport report = MapValidator.Validate(document);
-		Console.WriteLine($"{path}: '{document.Name}', seed {seed}, {file.Length:N0} bytes, sha-256 {MapFile.HashHex(file)}");
+		Console.WriteLine($"{path}: '{document.Name}', seed {seed}, {samples} x {samples} samples, {file.Length:N0} bytes, "
+			+ $"sha-256 {MapFile.HashHex(file)}");
 		Console.WriteLine($"editor commands: {made.Strokes} strokes of {made.Dabs:N0} dabs, {made.Ramps} ramps "
 			+ $"({made.RampsRefused} refused as too steep), {document.Objects.Count} objects of which {made.Cover} cover "
-			+ $"({made.CoverRefused} placements refused); {made.Network.Sides.Count} side canyons, {made.Network.Buttes.Count} buttes");
+			+ $"({made.CoverRefused} placements refused), {document.CountOf(PrefabGroup.ResourceNode)} nodes; "
+			+ $"{made.Network.Sides.Count} side canyons, {made.Network.Buttes.Count} buttes");
 		Console.WriteLine($"cliffs: {made.SteepFacesCarved:N0} faces over {MapLimits.WalkableSlopeDegrees:0}° carved, "
 			+ $"{made.SteepFacesFurnished:N0} once furnished ({100d * made.SteepFacesFurnished / Math.Max(1, made.SteepFacesCarved):0.0} %)");
 		Console.WriteLine(Summary(report));

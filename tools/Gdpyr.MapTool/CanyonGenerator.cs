@@ -28,9 +28,13 @@ namespace Gdpyr.MapTool;
 /// each where the prefab tool takes it and at least <see cref="CoverSpacingMeters"/> from the
 /// next.
 ///
-/// <see cref="Terrain"/> makes the same ground on a field of any size, with the features'
-/// count scaled to the field and their size kept: what docs/LARGE_MAPS.md measures a 2 km field
-/// with. Only the 241-sample field is a map a round can be played on.
+/// <see cref="Generate"/> makes a playable map on either field a map may be: the standard
+/// 241 samples or the large 513 (docs/LARGE_MAPS.md §8). On the large one the sites are as far
+/// from the middle for its size — the bases' layout about them unchanged — and the canyon has
+/// more side canyons, exits, pillars and buttes, five nodes and up to <see cref="LargeMaxCover"/>
+/// pieces of cover. <see cref="Terrain"/> makes the same ground on a field of any size, with the
+/// features' count scaled to the field and their size kept: what docs/LARGE_MAPS.md measures a
+/// 2 km field with.
 ///
 /// The same seed, name, time and size give the same document, and in one build the same bytes.
 /// </summary>
@@ -75,17 +79,32 @@ public static class CanyonGenerator
 	/// <summary>The fewest metres between a piece of cover on the plateau and any other.</summary>
 	public const float PlateauSpacingMeters = 16f;
 
-	/// <summary>The most cover the generator puts on the canyon floors.</summary>
+	/// <summary>The most cover the generator puts on the canyon floors of a standard map.</summary>
 	public const int FloorCover = 34;
 
-	/// <summary>The most cover the generator puts down: under the validator's 96 (§6.9).</summary>
+	/// <summary>The most cover the generator puts down on a standard map: under the validator's 96 (§6.9).</summary>
 	public const int MaxCover = 72;
 
-	/// <summary>Where the barracks stands: MapGenerator's.</summary>
+	/// <summary>The most cover on the canyon floors of a large map.</summary>
+	public const int LargeFloorCover = 44;
+
+	/// <summary>The most cover on a large map: the validator's 96 (§6.9), the cover board's capacity.</summary>
+	public const int LargeMaxCover = 96;
+
+	/// <summary>Nodes on a large map: the basin's and two on each plateau.</summary>
+	public const int LargeNodes = 5;
+
+	/// <summary>Where the barracks stands on a standard map: MapGenerator's.</summary>
 	public static readonly Vector2 BarracksSite = new(90f, -90f);
 
-	/// <summary>The middle of the ground force's base: MapGenerator's spawn line, locker and kiosk.</summary>
+	/// <summary>The middle of the ground force's base on a standard map: MapGenerator's spawn line, locker and kiosk.</summary>
 	public static readonly Vector2 BaseSite = new(-78f, 88f);
+
+	/// <summary>The barracks' site on a field <paramref name="half"/> from its middle to its edge: as far out for its size.</summary>
+	public static Vector2 BarracksSiteFor(float half) => BarracksSite * (half / MapLimits.FieldHalfMeters);
+
+	/// <summary>The base's middle on a field <paramref name="half"/> from its middle to its edge.</summary>
+	public static Vector2 BaseSiteFor(float half) => BaseSite * (half / MapLimits.FieldHalfMeters);
 
 	private const float DabSeconds = MapEditSession.DabSeconds;
 
@@ -132,11 +151,34 @@ public static class CanyonGenerator
 		public int SteepFacesFurnished { get; set; }
 	}
 
-	/// <summary>A playable canyon map on the 241-sample field: the ground, a round's pieces and the cover.</summary>
-	public static Result Generate(int seed, string name = null, long unixSeconds = 0, string author = "")
+	/// <summary>
+	/// A playable canyon map on a field of <paramref name="samples"/> a side — 241, or 513 for a
+	/// large map: the ground, a round's pieces and the cover.
+	/// </summary>
+	public static Result Generate(int seed, string name = null, long unixSeconds = 0, string author = "",
+		int samples = MapLimits.TerrainSamples)
 	{
+		if (!MapLimits.IsTerrainSize(samples))
+		{
+			throw new ArgumentOutOfRangeException(nameof(samples), samples,
+				$"a map is {MapLimits.TerrainSamples} or {MapLimits.LargeTerrainSamples} samples a side");
+		}
+
 		var random = new Random(seed);
 		MapDocument document = MapDocument.Create(Lineage(random), name ?? $"canyon-{seed}", unixSeconds);
+		if (samples != MapLimits.TerrainSamples)
+		{
+			document = new MapDocument(new HeightField(samples, samples))
+			{
+				Id = document.Id,
+				Name = document.Name,
+				CreatedUnixSeconds = document.CreatedUnixSeconds,
+				ModifiedUnixSeconds = document.ModifiedUnixSeconds,
+				PrefabCatalogCount = document.PrefabCatalogCount,
+				Bands = document.Bands,
+			};
+		}
+
 		var session = new MapEditSession(document);
 		if (!session.TrySetText(document.Name, author ?? string.Empty,
 				$"A canyon made by gdpyr-map canyon from seed {seed}, through the map editor's commands.", out string error))
@@ -144,7 +186,7 @@ public static class CanyonGenerator
 			throw new ArgumentException(error, nameof(name));
 		}
 
-		Result result = Carve(session, random, MapLimits.FieldHalfMeters, playable: true);
+		Result result = Carve(session, random, MapLimits.FieldHalf(samples), playable: true);
 		Furnish(session, random, result);
 		result.SteepFacesFurnished = SteepFaces(document.Terrain);
 		return result;
@@ -280,7 +322,8 @@ public static class CanyonGenerator
 	/// <summary>
 	/// West to east: a long meander as wide as a fifth of the field and a short one of 7 m, a
 	/// point every 1.5 m. On the playable field it keeps 20 m off the base's side of the middle
-	/// west of x = −40 and off the barracks' side east of x = 40.
+	/// west of x = −40 and off the barracks' side east of x = 40 — on a large field, those
+	/// numbers scaled as the sites are.
 	/// </summary>
 	private static void MainLine(List<Vector2> line, Random random, float half, bool playable)
 	{
@@ -300,7 +343,8 @@ public static class CanyonGenerator
 			{
 				float z = offset + (a1 * MathF.Sin((MathF.Tau * x / l1) + p1)) + (A2 * MathF.Sin((MathF.Tau * x / L2) + p2));
 				widest = MathF.Max(widest, MathF.Abs(z));
-				if (playable && ((x < -40f && z > 20f) || (x > 40f && z < -20f)))
+				float scale = half / MapLimits.FieldHalfMeters;
+				if (playable && ((x < -40f * scale && z > 20f * scale) || (x > 40f * scale && z < -20f * scale)))
 				{
 					widest = float.PositiveInfinity;
 				}
@@ -367,7 +411,7 @@ public static class CanyonGenerator
 					break;
 				}
 
-				if (playable && (point.DistanceTo(BarracksSite) < 55f || point.DistanceTo(BaseSite) < 55f))
+				if (playable && (point.DistanceTo(BarracksSiteFor(half)) < 55f || point.DistanceTo(BaseSiteFor(half)) < 55f))
 				{
 					clear = false;
 					break;
@@ -406,8 +450,9 @@ public static class CanyonGenerator
 	/// Exits: ramps 8 m wide from the main floor up to the plateau at no more than
 	/// <see cref="ExitDegrees"/>, <see cref="ExitAngleDegrees"/> off the canyon's line and long
 	/// enough for the ground at their top end, which goes whichever way along the canyon keeps it
-	/// further from the bases. Two on the playable field, one up each wall, 60 m or more either
-	/// side of the basin; on a larger field one in 200 m of canyon, up alternate walls.
+	/// further from the bases. Two on the standard field, one up each wall, 60 m or more either
+	/// side of the basin, and on the large one more every 130 m out from those; on a field that
+	/// is not played on, one in 200 m of canyon, up alternate walls.
 	///
 	/// At that angle a ramp is under the wall beside it from 9 m up its length, so the ramp tool
 	/// cuts it into the wall: at 40° it stood over the floor for 17 m and its skirt filled the
@@ -428,8 +473,19 @@ public static class CanyonGenerator
 		if (playable)
 		{
 			// South wall west of the basin, for the base; north wall east of it, for the barracks.
+			// On a large field, further out every 130 m while there is canyon 60 m past them: up
+			// the other wall each time, so that both walls have a way up either side of the basin.
 			feet.Add((network.Basin.X - 62f, 1f));
 			feet.Add((network.Basin.X + 62f, -1f));
+			for (int k = 1; network.Basin.X - 62f - (130f * k) > -half + 60f; k++)
+			{
+				feet.Add((network.Basin.X - 62f - (130f * k), (k & 1) == 0 ? 1f : -1f));
+			}
+
+			for (int k = 1; network.Basin.X + 62f + (130f * k) < half - 60f; k++)
+			{
+				feet.Add((network.Basin.X + 62f + (130f * k), (k & 1) == 0 ? -1f : 1f));
+			}
 		}
 		else
 		{
@@ -470,7 +526,7 @@ public static class CanyonGenerator
 					}
 
 					float clear = playable
-						? MathF.Min(top.DistanceTo(BarracksSite) - 45f, top.DistanceTo(BaseSite) - 36f)
+						? MathF.Min(top.DistanceTo(BarracksSiteFor(half)) - 45f, top.DistanceTo(BaseSiteFor(half)) - 36f)
 						: (float)random.NextDouble();
 					clear = MathF.Min(clear, SegmentDistance(foot, top, network.Basin) - 40f);
 					if (clear > 0f && clear > bestClear)
@@ -545,7 +601,7 @@ public static class CanyonGenerator
 			var point = new Vector2((float)((random.NextDouble() * 2d) - 1d) * (half - 20f),
 				(float)((random.NextDouble() * 2d) - 1d) * (half - 20f));
 			if (DistanceToNetwork(network, point) < 42f || NearExit(network, point, 28f)
-				|| (playable && (point.DistanceTo(BarracksSite) < 50f || point.DistanceTo(BaseSite) < 60f
+				|| (playable && (point.DistanceTo(BarracksSiteFor(half)) < 50f || point.DistanceTo(BaseSiteFor(half)) < 60f
 					|| (MathF.Abs(point.Y - network.Basin.Y) < 50f && MathF.Abs(point.X) < 40f))))
 			{
 				continue;
@@ -579,30 +635,57 @@ public static class CanyonGenerator
 	{
 		Network network = result.Network;
 		HeightField field = session.Document.Terrain;
+		float half = MapLimits.FieldHalf(field.Width);
+		bool large = field.Width == MapLimits.LargeTerrainSamples;
+		int floorCover = large ? LargeFloorCover : FloorCover;
+		int maxCover = large ? LargeMaxCover : MaxCover;
+
+		// The sites as far out for the field's size; the base's pieces and the barracks' kept
+		// where MapGenerator has them about their site.
+		Vector2 barracks = BarracksSiteFor(half);
+		Vector2 home = BaseSiteFor(half);
 
 		// The sites made level first, as a person would with the Level brush before placing.
-		Level(session, BaseSite, 40f, 0.85f, 3, result);
-		Level(session, BarracksSite, 40f, 0.8f, 3, result);
+		Level(session, home, 40f, 0.85f, 3, result);
+		Level(session, barracks, 40f, 0.8f, 3, result);
 
-		Vector2[] nodes = { network.Basin, PlateauNode(session, network, random, north: true), PlateauNode(session, network, random, north: false) };
-		Level(session, nodes[1], 16f, 0.8f, 3, result);
-		Level(session, nodes[2], 16f, 0.8f, 3, result);
+		var nodes = new List<Vector2>
+		{
+			network.Basin,
+			PlateauNode(session, network, random, north: true, half, null),
+			PlateauNode(session, network, random, north: false, half, null),
+		};
 
-		Place(session, PrefabSpecs.Barracks, BarracksSite.X, BarracksSite.Y, MathF.PI);
-		Place(session, PrefabSpecs.SpawnLine, -90f, 90f, 0f);
-		Place(session, PrefabSpecs.WeaponLocker, -90f, 96f, MathF.PI);
-		Place(session, PrefabSpecs.VehicleKiosk, -62f, 92f, MathF.PI);
+		// On a large field two more, one on each plateau, 120 m or more from the others.
+		for (int i = 0; large && nodes.Count < LargeNodes; i++)
+		{
+			nodes.Add(PlateauNode(session, network, random, north: (i & 1) == 0, half, nodes));
+		}
+
+		for (int i = 1; i < nodes.Count; i++)
+		{
+			Level(session, nodes[i], 16f, 0.8f, 3, result);
+		}
+
+		Place(session, PrefabSpecs.Barracks, barracks.X, barracks.Y, MathF.PI);
+		Place(session, PrefabSpecs.SpawnLine, home.X - 12f, home.Y + 2f, 0f);
+		Place(session, PrefabSpecs.WeaponLocker, home.X - 12f, home.Y + 8f, MathF.PI);
+		Place(session, PrefabSpecs.VehicleKiosk, home.X + 16f, home.Y + 4f, MathF.PI);
 		Place(session, PrefabSpecs.ResourceNode, nodes[0].X, nodes[0].Y, 0f);
 		Place(session, PrefabSpecs.ResourceNode, nodes[1].X, nodes[1].Y, 0f,
 			new[] { new MapParameter(PrefabSpecs.NodePerkKey, (int)Gdpyr.Sim.NodePerk.Drone) });
-		Place(session, PrefabSpecs.ResourceNode, nodes[2].X, nodes[2].Y, 0f);
-		Place(session, PrefabSpecs.StrategistAnchor, 60f, -60f, 0f);
-		Place(session, PrefabSpecs.HeavyGun, -80f, 75f, MathF.PI);
-		Place(session, PrefabSpecs.MortarLauncher, -100f, 75f, MathF.PI);
-		Place(session, PrefabSpecs.AmmoCan, -86f, 96f, 0f);
-		Place(session, PrefabSpecs.AmmoCan, -94f, 96f, 0f);
-		Place(session, PrefabSpecs.StructurePillbox, 78f, -66f, MathF.PI);
-		Place(session, PrefabSpecs.StructureSandbagWall, 70f, -76f, MathF.PI * 0.5f);
+		for (int i = 2; i < nodes.Count; i++)
+		{
+			Place(session, PrefabSpecs.ResourceNode, nodes[i].X, nodes[i].Y, 0f);
+		}
+
+		Place(session, PrefabSpecs.StrategistAnchor, barracks.X - 30f, barracks.Y + 30f, 0f);
+		Place(session, PrefabSpecs.HeavyGun, home.X - 2f, home.Y - 13f, MathF.PI);
+		Place(session, PrefabSpecs.MortarLauncher, home.X - 22f, home.Y - 13f, MathF.PI);
+		Place(session, PrefabSpecs.AmmoCan, home.X - 8f, home.Y + 8f, 0f);
+		Place(session, PrefabSpecs.AmmoCan, home.X - 16f, home.Y + 8f, 0f);
+		Place(session, PrefabSpecs.StructurePillbox, barracks.X - 12f, barracks.Y + 24f, MathF.PI);
+		Place(session, PrefabSpecs.StructureSandbagWall, barracks.X - 20f, barracks.Y + 14f, MathF.PI * 0.5f);
 		RimTower(session, network, random);
 
 		var cover = new List<Vector2>();
@@ -611,7 +694,7 @@ public static class CanyonGenerator
 			for (int i = 0; i < 4; i++)
 			{
 				TryCover(session, random, network, cover, i < 3 ? PrefabSpecs.CoverLowWall : PrefabSpecs.CoverBlock,
-					node, 12f, 22f, result);
+					node, 12f, 22f, maxCover, result);
 			}
 		}
 
@@ -619,14 +702,14 @@ public static class CanyonGenerator
 		// either side of it, where the prefab tool takes it and 9 m from the next.
 		var lines = new List<List<Vector2>> { network.Main };
 		lines.AddRange(network.Sides);
-		int floorCover = 0;
-		for (int tries = 0; floorCover < FloorCover && result.Cover < MaxCover && tries < 2000; tries++)
+		int onFloors = 0;
+		for (int tries = 0; onFloors < floorCover && result.Cover < maxCover && tries < 2000; tries++)
 		{
 			List<Vector2> line = lines[random.Next(lines.Count)];
 			int at = random.Next(2, line.Count - 2);
 			Vector2 along = (line[at + 2] - line[at - 2]).Normalized();
 			Vector2 point = line[at] + (new Vector2(-along.Y, along.X) * (((float)random.NextDouble() * 9f) - 4.5f));
-			if (MathF.Abs(point.X) > MapLimits.FieldHalfMeters - 6f || MathF.Abs(point.Y) > MapLimits.FieldHalfMeters - 6f)
+			if (MathF.Abs(point.X) > half - 6f || MathF.Abs(point.Y) > half - 6f)
 			{
 				continue;
 			}
@@ -635,38 +718,45 @@ public static class CanyonGenerator
 
 			// A low wall across the canyon, give or take 30°: cover from fire along it, with the floor open beside it.
 			float yaw = MathF.Atan2(along.X, along.Y) + ((float)(random.NextDouble() - 0.5) * MathF.PI / 3f);
-			floorCover += TryCoverAt(session, network, cover, prefab, point, yaw, CoverSpacingMeters, result) ? 1 : 0;
+			onFloors += TryCoverAt(session, network, cover, prefab, point, yaw, CoverSpacingMeters, maxCover, result) ? 1 : 0;
 		}
 
 		// Sporadic, on the plateau: anywhere the seed picks that is plateau ground, not a butte's
 		// top and not the base, kept further apart, until the cover is all down.
-		for (int tries = 0; result.Cover < MaxCover && tries < 4000; tries++)
+		for (int tries = 0; result.Cover < maxCover && tries < 4000; tries++)
 		{
-			var point = new Vector2((float)((random.NextDouble() * 2d) - 1d) * (MapLimits.FieldHalfMeters - 6f),
-				(float)((random.NextDouble() * 2d) - 1d) * (MapLimits.FieldHalfMeters - 6f));
-			if (field.Sample(point.X, point.Y) < PlateauMeters - 8f || point.DistanceTo(BaseSite) < 30f
+			var point = new Vector2((float)((random.NextDouble() * 2d) - 1d) * (half - 6f),
+				(float)((random.NextDouble() * 2d) - 1d) * (half - 6f));
+			if (field.Sample(point.X, point.Y) < PlateauMeters - 8f || point.DistanceTo(home) < 30f
 				|| network.Buttes.Exists(b => b.DistanceTo(point) < 20f))
 			{
 				continue;
 			}
 
 			ushort prefab = random.NextDouble() < 0.55 ? PrefabSpecs.CoverLowWall : PrefabSpecs.CoverBlock;
-			TryCoverAt(session, network, cover, prefab, point, random.Next(24) * (MathF.PI / 12f), PlateauSpacingMeters, result);
+			TryCoverAt(session, network, cover, prefab, point, random.Next(24) * (MathF.PI / 12f), PlateauSpacingMeters, maxCover, result);
 		}
 	}
 
-	/// <summary>A node on the plateau north or south of the canyon: away from it, the barracks' ring, the base and the side canyons.</summary>
-	private static Vector2 PlateauNode(MapEditSession session, Network network, Random random, bool north)
+	/// <summary>
+	/// A node on the plateau north or south of the canyon: away from it, the barracks' ring, the
+	/// base and the side canyons, and 120 m or more from each of <paramref name="apart"/>.
+	/// </summary>
+	private static Vector2 PlateauNode(MapEditSession session, Network network, Random random, bool north, float fieldHalf,
+		List<Vector2> apart)
 	{
-		float half = MapLimits.PlayHalfMeters - 15f;
+		float half = MapLimits.PlayHalf(session.Document.Terrain.Width) - 15f;
+		Vector2 barracks = BarracksSiteFor(fieldHalf);
+		Vector2 home = BaseSiteFor(fieldHalf);
 		for (int tries = 0; tries < 20_000; tries++)
 		{
 			var point = new Vector2((float)((random.NextDouble() * 2d) - 1d) * half, (float)((random.NextDouble() * 2d) - 1d) * half);
 			int at = ClosestIndex(network.Main, point.X);
 			bool rightSide = north ? point.Y < network.Main[at].Y - 45f : point.Y > network.Main[at].Y + 45f;
 			if (!rightSide || DistanceToNetwork(network, point) < 32f || NearExit(network, point, 24f)
-				|| point.DistanceTo(BarracksSite) < PrefabSpecs.BarracksDefendedRadiusMeters + 8f
-				|| point.DistanceTo(BaseSite) < 55f || point.DistanceTo(network.Basin) < 50f)
+				|| point.DistanceTo(barracks) < PrefabSpecs.BarracksDefendedRadiusMeters + 8f
+				|| point.DistanceTo(home) < 55f || point.DistanceTo(network.Basin) < 50f
+				|| (apart != null && apart.Exists(other => other.DistanceTo(point) < 120f)))
 			{
 				continue;
 			}
@@ -732,14 +822,15 @@ public static class CanyonGenerator
 	}
 
 	private static bool TryCover(MapEditSession session, Random random, Network network, List<Vector2> cover, ushort prefab,
-		Vector2 centre, float near, float far, Result result)
+		Vector2 centre, float near, float far, int maxCover, Result result)
 	{
 		for (int tries = 0; tries < 40; tries++)
 		{
 			float angle = (float)(random.NextDouble() * Math.Tau);
 			float distance = near + ((float)random.NextDouble() * (far - near));
 			var point = centre + (new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * distance);
-			if (TryCoverAt(session, network, cover, prefab, point, random.Next(24) * (MathF.PI / 12f), CoverSpacingMeters, result))
+			if (TryCoverAt(session, network, cover, prefab, point, random.Next(24) * (MathF.PI / 12f), CoverSpacingMeters, maxCover,
+					result))
 			{
 				return true;
 			}
@@ -749,9 +840,9 @@ public static class CanyonGenerator
 	}
 
 	private static bool TryCoverAt(MapEditSession session, Network network, List<Vector2> cover, ushort prefab, Vector2 point,
-		float yaw, float spacing, Result result)
+		float yaw, float spacing, int maxCover, Result result)
 	{
-		if (result.Cover >= MaxCover || NearExit(network, point, 6f))
+		if (result.Cover >= maxCover || NearExit(network, point, 6f))
 		{
 			return false;
 		}
